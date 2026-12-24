@@ -1,9 +1,25 @@
 import type { Control } from '../input/gate';
-import type { Rng } from './scheduler';
+import { weightedPick, type Rng } from './scheduler';
 
 export type TaskKind = 'jump' | 'rush' | 'whiff';
 
 export const taskLimits: Record<TaskKind, number> = { jump: 1400, rush: 1200, whiff: 2000 };
+
+/**
+ * How long each kind's "wind-up" (the tell) lasts, in ms, before the task itself goes live.
+ * Kept well under the shortest possible gap between tasks (taskGapByTempo's fastest base.min
+ * is 450ms) so a wind-up never has to start before the previous task even finished.
+ */
+export const windupRanges: Record<TaskKind, readonly [number, number]> = {
+  jump: [160, 300],
+  rush: [120, 220],
+  whiff: [180, 340],
+};
+
+export function drawWindupMs(kind: TaskKind, rng: Rng): number {
+  const [min, max] = windupRanges[kind];
+  return min + rng() * (max - min);
+}
 
 export interface NeutralTask {
   kind: TaskKind;
@@ -28,9 +44,39 @@ export function canKeisei(now: number, taskActive: boolean, lastTaskEndedAt: num
   return true;
 }
 
-export function makeTask(now: number, rng: Rng): NeutralTask {
-  const kinds: TaskKind[] = ['jump', 'rush', 'whiff'];
-  return { kind: kinds[Math.floor(rng() * kinds.length)]!, shownAt: now, backed: false };
+export interface TaskWeights {
+  jump: number;
+  rush: number;
+  whiff: number;
+}
+
+/**
+ * How likely each neutral task kind is, given the opponent's current distance (0 = close,
+ * 100 = far). jump/rush (both close-range reactions) favor short distance; whiff (a read on a
+ * big swing) favors long distance. Every kind keeps a floor weight so no distance makes a kind
+ * impossible to see, which would let a player stop reading for it entirely.
+ */
+export function taskWeights(distance: number): TaskWeights {
+  const d = Math.max(0, Math.min(100, distance));
+  const close = 1 - d / 100;
+  const far = d / 100;
+  const floor = 0.12;
+  return {
+    jump: floor + close * 0.6,
+    rush: floor + close * 0.6,
+    whiff: floor + far * 0.9,
+  };
+}
+
+const taskKinds: TaskKind[] = ['jump', 'rush', 'whiff'];
+
+export function pickTaskKind(rng: Rng, distance = 50): TaskKind {
+  const weights = taskWeights(distance);
+  return weightedPick(taskKinds, (kind) => weights[kind], rng);
+}
+
+export function makeTask(now: number, rng: Rng, distance = 50): NeutralTask {
+  return { kind: pickTaskKind(rng, distance), shownAt: now, backed: false };
 }
 
 /** Feeds one fresh press to the task. Movement alone never fails a task. */

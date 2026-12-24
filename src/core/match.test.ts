@@ -296,3 +296,101 @@ describe('neutral tasks', () => {
     expect(answerTask(task('rush'), 'light', false)).toBe('hit');
   });
 });
+
+describe('the upcoming task lookahead (Unit C)', () => {
+  test('upcomingTask.kind matches the kind that actually goes live', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const match = new Match(sf6, { ...config, seed }, 0);
+      let now = 0;
+      while (match.phase !== 'neutral') match.tick((now += 10));
+      for (let i = 0; i < 5; i++) {
+        const upcoming = match.upcomingTask;
+        expect(upcoming).not.toBeNull();
+        while (match.task === null) match.tick((now += 10));
+        expect(match.task!.kind).toBe(upcoming!.kind);
+        clearTask(match, now);
+        if (match.phase !== 'neutral') break;
+      }
+    }
+  });
+
+  test("upcomingTask.at is never pulled earlier than the offense window's end", () => {
+    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    let now = 0;
+    while (match.offenseWindowUntil === null) {
+      now += 10;
+      match.tick(now);
+      if (match.phase === 'neutral' && match.task) clearTask(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    expect(match.upcomingTask).not.toBeNull();
+    expect(match.upcomingTask!.at).toBeGreaterThanOrEqual(match.offenseWindowUntil!);
+  });
+
+  test('pressing light or heavy during the wind-up is an early miss, not a keisei or a hit', () => {
+    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    // Walk forward until we're inside the wind-up window but the task isn't live yet.
+    while (!(match.task === null && match.upcomingTask && now >= match.upcomingTask.at - match.upcomingTask.windupMs)) {
+      now += 5;
+      match.tick(now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    expect(match.task).toBeNull();
+    const kind = match.upcomingTask!.kind;
+    match.press('light', now);
+    match.release('light');
+    expect(match.lastTask).toEqual({ result: 'miss', at: now, kind, reason: 'early' });
+    expect(match.offenseWindowUntil).toBeNull();
+    expect(match.task).toBeNull();
+  });
+
+  test('canPokeNow is false during the wind-up', () => {
+    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    while (!(match.task === null && match.upcomingTask && now >= match.upcomingTask.at - match.upcomingTask.windupMs)) {
+      now += 5;
+      match.tick(now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    expect(match.canPokeNow(now)).toBe(false);
+  });
+});
+
+describe('distance-driven task selection (Unit C)', () => {
+  test('over many autoplayed matches, every task kind still appears at least 15% of the time, and slot B is at least 20% of routed slots', () => {
+    const kindCounts = { jump: 0, rush: 0, whiff: 0 };
+    const slotCounts: Record<string, number> = {};
+    let slotTotal = 0;
+    for (let seed = 0; seed < 100; seed++) {
+      const match = new Match(sf6, { levelId: 'middle', rounds: 3, tempo: 'fast', seed }, 0);
+      let now = 0;
+      let prevTaskKind: string | null = null;
+      while (match.phase !== 'matchResult') {
+        now += 10;
+        match.tick(now);
+        if (match.phase === 'neutral' && match.task && match.task.kind !== prevTaskKind) {
+          kindCounts[match.task.kind] += 1;
+          prevTaskKind = match.task.kind;
+        }
+        if (!match.task) prevTaskKind = null;
+        if (match.phase === 'neutral' && match.task) clearTask(match, now);
+        if (match.phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil) {
+          const slotId = match.offenseSlot!;
+          slotCounts[slotId] = (slotCounts[slotId] ?? 0) + 1;
+          slotTotal += 1;
+          match.press('offense', now);
+          match.release('offense');
+        }
+        if (now > 2_000_000) throw new Error('match stalled');
+      }
+    }
+    const kindTotal = kindCounts.jump + kindCounts.rush + kindCounts.whiff;
+    for (const kind of ['jump', 'rush', 'whiff'] as const) {
+      expect(kindCounts[kind] / kindTotal).toBeGreaterThanOrEqual(0.15);
+    }
+    expect((slotCounts.B ?? 0) / slotTotal).toBeGreaterThanOrEqual(0.2);
+  });
+});

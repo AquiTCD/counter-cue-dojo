@@ -1,7 +1,8 @@
 import { InputGate, type Control } from '../input/gate';
 import { adaptedHabit, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
-import { answerTask, canKeisei, makeTask, taskLimits, type NeutralTask, type TaskKind } from './neutral';
-import { dealHabits, mulberry32, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
+import { answerTask, canKeisei, drawWindupMs, pickTaskKind, taskLimits, type NeutralTask, type TaskKind } from './neutral';
+import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
+import { Spacing } from './spacing';
 import type { Grade, Level, OptionId, Pack, Slot } from './types';
 
 export const timing = {
@@ -81,7 +82,8 @@ export class Match {
   roundEndsAt = 0;
   slot: Slot | null = null;
   task: NeutralTask | null = null;
-  lastTask: { result: 'hit' | 'miss'; at: number; kind: TaskKind; reason?: 'late' | 'wrongButton' } | null = null;
+  lastTask: { result: 'hit' | 'miss'; at: number; kind: TaskKind; reason?: 'late' | 'wrongButton' | 'early' } | null =
+    null;
   neutralHits = 0;
   neutralMisses = 0;
   /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
@@ -93,7 +95,12 @@ export class Match {
   voided = false;
   private events: MatchEvent[] = [{ type: 'roundStart' }];
   private rng: Rng;
-  private nextTaskAt = 0;
+  private spacing: Spacing;
+  /** ms accumulated only while phase is 'neutral'; frozen (not reset) outside it. Feeds `distance`. */
+  private neutralElapsedMs = 0;
+  private neutralTickAt = -Infinity;
+  /** The next task's kind and timing, drawn before the task exists, so its wind-up can be a real tell. */
+  private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number } | null = null;
   private taskShownAt = -Infinity;
   private decideFrom = 0;
   private offenseSlotId: string | null = null;
@@ -114,6 +121,7 @@ export class Match {
     this.rng = mulberry32(config.seed);
     this.slots = slotsFor(pack, config.rounds);
     this.habits = dealHabits(pack, level, this.slots, this.rng);
+    this.spacing = new Spacing(config.seed ^ (this.round * 0x1000193));
     this.phaseStartedAt = now;
   }
 
@@ -125,6 +133,21 @@ export class Match {
     return this.decisions[this.decisions.length - 1];
   }
 
+  /** The opponent's current spacing, 0 (close) to 100 (far). Only moves while phase is 'neutral'. */
+  get distance(): number {
+    return this.spacing.distanceAt(this.neutralElapsedMs);
+  }
+
+  /** The next task's kind and timing, known before it's shown, so its wind-up can be read as a tell. */
+  get upcomingTask(): { kind: TaskKind; at: number; windupMs: number } | null {
+    return this.upcomingTaskInfo;
+  }
+
+  /** The slot a won neutral exchange is about to cut in to, while the offense button is lit. */
+  get offenseSlot(): string | null {
+    return this.offenseSlotId;
+  }
+
   tick(now: number): void {
     const elapsed = now - this.phaseStartedAt;
     switch (this.phase) {
@@ -133,6 +156,9 @@ export class Match {
           const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
           this.roundEndsAt = now + timing.round + bonus;
           this.roundNeutralStartedAt = now;
+          // Fresh distance curve each round; only this reset carries no memory of the last round.
+          this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
+          this.neutralElapsedMs = 0;
           this.enterNeutral(now);
         }
         break;
@@ -173,6 +199,15 @@ export class Match {
     } else if (this.phase === 'neutral' && this.task) {
       const result = answerTask(this.task, control, this.gate.held('down'), this.gate.held('back'));
       if (result) this.finishTask(result, now, result === 'miss' ? 'wrongButton' : undefined);
+    } else if (
+      this.phase === 'neutral' &&
+      !this.task &&
+      this.inWindup(now) &&
+      (control === 'light' || control === 'heavy')
+    ) {
+      // Reading the tell and pressing before the task is actually live doesn't skip ahead:
+      // it's a miss, so "mash the instant you see the wind-up" isn't a shortcut around reacting.
+      this.earlyPress(now);
     } else if (this.phase === 'neutral' && control === 'light' && this.canPokeNow(now)) {
       this.keisei(now);
     } else if (this.phase === 'decide') {
@@ -201,9 +236,14 @@ export class Match {
       this.enter('resume', now);
     } else if (this.phase === 'neutral') {
       this.task = null;
-      this.nextTaskAt = now + timing.taskGap[1];
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
+      // Freezes distance across the pause itself: phase stays 'neutral' the whole time, but no
+      // tick() comes in while paused, so without this the next tick would add that real-world
+      // gap to neutralElapsedMs in one jump.
+      this.neutralTickAt = -Infinity;
+      // A longer-than-usual gap after an interrupt, so resuming doesn't ambush the player.
+      this.scheduleUpcoming(now, taskGapByTempo[this.config.tempo].base[1]);
     }
   }
 
@@ -217,12 +257,32 @@ export class Match {
     this.enter('neutral', now);
     this.slot = null;
     this.task = null;
-    this.nextTaskAt = now + timing.taskGap[0];
+    // Freezes the distance clock across whatever just happened (cut-in/decide/result/resume);
+    // the next tickNeutral call only records a fresh baseline, adding no fake elapsed time.
+    this.neutralTickAt = -Infinity;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
+    this.scheduleUpcoming(now);
+  }
+
+  /** Draws the next task's kind and wind-up length now, before it's shown, and schedules it. */
+  private scheduleUpcoming(now: number, gapOverride?: number): void {
+    const kind = pickTaskKind(this.rng, this.distance);
+    const windupMs = drawWindupMs(kind, this.rng);
+    const gap = gapOverride ?? nextTaskGap(this.rng, this.config.tempo);
+    this.upcomingTaskInfo = { kind, at: now + gap, windupMs };
+  }
+
+  /** Whether `now` falls in the upcoming task's wind-up, after it's shown but before it's live. */
+  private inWindup(now: number): boolean {
+    const u = this.upcomingTaskInfo;
+    return u !== null && now >= u.at - u.windupMs && now < u.at;
   }
 
   private tickNeutral(now: number): void {
+    if (this.neutralTickAt !== -Infinity) this.neutralElapsedMs += now - this.neutralTickAt;
+    this.neutralTickAt = now;
+
     if (this.offenseWindowUntil !== null && now > this.offenseWindowUntil) {
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
@@ -231,9 +291,10 @@ export class Match {
       this.endRound(now);
     } else if (this.task) {
       if (now - this.task.shownAt >= taskLimits[this.task.kind]) this.finishTask('miss', now, 'late');
-    } else if (now >= this.nextTaskAt) {
-      this.task = makeTask(now, this.rng);
+    } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at) {
+      this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
       this.taskShownAt = now;
+      this.upcomingTaskInfo = null;
     }
   }
 
@@ -249,8 +310,17 @@ export class Match {
       this.task === null &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
       !this.inGrace(now) &&
+      !this.inWindup(now) &&
       canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
     );
+  }
+
+  /** An attack button pressed during the wind-up, before the task is live: a miss, not a shortcut. */
+  private earlyPress(now: number): void {
+    const kind = this.upcomingTaskInfo!.kind;
+    this.neutralMisses += 1;
+    this.lastTask = { result: 'miss', at: now, kind, reason: 'early' };
+    this.events.push({ type: 'task', result: 'miss' });
   }
 
   private finishTask(result: 'hit' | 'miss', now: number, reason?: 'late' | 'wrongButton'): void {
@@ -259,9 +329,8 @@ export class Match {
     else this.neutralMisses += 1;
     this.task = null;
     this.lastTask = reason ? { result, at: now, kind, reason } : { result, at: now, kind };
-    const [min, max] = timing.taskGap;
-    this.nextTaskAt = now + min + this.rng() * (max - min);
-    // Pushes nextTaskAt out past the window too, so it opens after finishTask sets it.
+    this.scheduleUpcoming(now);
+    // Pushes the next wind-up out past the window too, so it opens after finishTask sets it.
     if (result === 'hit' && !this.inGrace(now)) this.openOffenseWindow(now, routeSlot[kind]);
     this.events.push({ type: 'task', result });
   }
@@ -282,7 +351,9 @@ export class Match {
   private openOffenseWindow(now: number, slotId: string): void {
     this.offenseWindowUntil = now + timing.offenseWindow;
     this.offenseSlotId = slotId;
-    this.nextTaskAt = Math.max(this.nextTaskAt, this.offenseWindowUntil);
+    if (this.upcomingTaskInfo && this.upcomingTaskInfo.at < this.offenseWindowUntil) {
+      this.upcomingTaskInfo = { ...this.upcomingTaskInfo, at: this.offenseWindowUntil };
+    }
   }
 
   private tryOffense(now: number): void {
@@ -339,6 +410,7 @@ export class Match {
   private endRound(now: number): void {
     this.task = null;
     this.slot = null;
+    this.upcomingTaskInfo = null;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
     const last = this.round >= this.config.rounds;

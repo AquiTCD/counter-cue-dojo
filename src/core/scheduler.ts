@@ -64,3 +64,24 @@ export function nextInterval(tempo: Tempo, rng: Rng): number {
   const [min, max] = tempoRanges[tempo];
   return min + rng() * (max - min);
 }
+
+export interface TaskGapConfig {
+  /** The usual gap between neutral tasks, in ms. */
+  readonly base: readonly [number, number];
+  /** How often the gap is drawn from `long` instead of `base` (0-1): an occasional, longer wait. */
+  readonly longChance: number;
+  /** An occasional longer gap, so the rhythm isn't a steady metronome. */
+  readonly long: readonly [number, number];
+}
+
+/** Replaces the old fixed taskGap: wider, tempo-dependent, and occasionally stretches out. */
+export const taskGapByTempo: Record<Tempo, TaskGapConfig> = {
+  fast: { base: [450, 950], long: [1500, 2500], longChance: 0.1 },
+  slow: { base: [600, 1200], long: [2000, 3500], longChance: 0.15 },
+};
+
+export function nextTaskGap(rng: Rng, tempo: Tempo): number {
+  const cfg = taskGapByTempo[tempo];
+  const [min, max] = rng() < cfg.longChance ? cfg.long : cfg.base;
+  return min + rng() * (max - min);
+}
