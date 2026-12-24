@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
 import { Match, timing, type MatchConfig } from './match';
 import { tempoRanges } from './scheduler';
+import { autoplayStep } from './testSupport';
 import type { Grade, OptionId } from './types';
 
 const config: MatchConfig = { levelId: 'intro', rounds: 2, tempo: 'fast', seed: 5 };
@@ -12,7 +13,7 @@ function start(overrides: Partial<MatchConfig> = {}) {
   const until = (done: () => boolean) => {
     while (!done()) {
       now += 10;
-      match.tick(now);
+      autoplayStep(match, now);
       if (now > 1_000_000) throw new Error('match stalled');
     }
     return now;
@@ -34,8 +35,9 @@ describe('learning across a match', () => {
     const { choose, everyHabit } = start();
     everyHabit('delayTech');
     const seenSlots = new Set<string>();
+    // Only A and B are reachable without a keisei poke, so expect two distinct slots, not three.
     for (let i = 0; i < 6; i++) {
-      const first = seenSlots.size < 3;
+      const first = seenSlots.size < 2;
       const decision = choose(first ? 'throw' : 'back');
       if (!seenSlots.has(decision.slotId)) seenSlots.add(decision.slotId);
       else if (decision.option === 'shimmy') {
@@ -68,17 +70,6 @@ describe('round end and pause', () => {
     expect(match.decisions.length).toBeGreaterThan(0);
   });
 
-  test('a task discarded by a cut-in is not a miss', () => {
-    const { match, until } = start();
-    until(() => match.task !== null);
-    const misses = match.neutralMisses;
-    // Force the cut-in while the task is still open.
-    Object.assign(match, { nextCutInAt: 0 });
-    until(() => match.phase === 'cutIn');
-    expect(match.task).toBeNull();
-    expect(match.neutralMisses).toBe(misses);
-  });
-
   test('a paused interrupt leaves nothing seen behind', () => {
     const { match, until, choose, now } = start({ rounds: 1 });
     until(() => match.phase === 'decide');
@@ -90,20 +81,22 @@ describe('round end and pause', () => {
   });
 
   test('down held from before a phase change does not count', () => {
-    const { match, until, now } = start();
-    match.press('down', now());
-    until(() => match.task !== null);
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    match.press('down', now);
+    while (match.task === null) match.tick((now += 10));
     match.task!.kind = 'jump';
-    match.press('heavy', now());
+    match.press('heavy', now);
     expect(match.lastTask?.result).toBe('miss');
   });
 
   test('holding back through the punish counts', () => {
-    const { match, until, now } = start();
-    until(() => match.task !== null);
-    match.press('back', now());
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) match.tick((now += 10));
+    match.press('back', now);
     match.task = { ...match.task!, kind: 'whiff', backed: false };
-    match.press('heavy', now());
+    match.press('heavy', now);
     expect(match.lastTask?.result).toBe('hit');
   });
 });

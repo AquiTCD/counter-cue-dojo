@@ -1,4 +1,4 @@
-export type Control = 'back' | 'forward' | 'down' | 'up' | 'light' | 'heavy' | 'throw';
+export type Control = 'back' | 'forward' | 'down' | 'up' | 'light' | 'heavy' | 'throw' | 'offense';
 
 /**
  * Tracks which controls are held. After `invalidate`, a control that was already

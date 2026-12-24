@@ -3,6 +3,7 @@ import { sf6 } from '../packs/sf6';
 import { judge, readRate, remember, type Observed, type Verdict } from './judge';
 import { Match } from './match';
 import { dealHabits, mulberry32, pickSlot, slotsFor } from './scheduler';
+import { autoplayStep } from './testSupport';
 
 const intro = sf6.levels[0]!;
 const thrown: Observed = { option: 'throw', observation: 'thrown' };
@@ -52,11 +53,12 @@ function throwAll(seed: number) {
   let now = 0;
   while (match.phase !== 'matchResult') {
     now += 10;
-    match.tick(now);
+    autoplayStep(match, now);
     if (match.phase === 'decide') {
       match.press('throw', now);
       match.release('throw');
     }
+    if (now > 1_000_000) throw new Error('match stalled');
   }
   return Object.keys(initial)
     .filter((slot) => initial[slot] !== match.habits[slot])
@@ -76,7 +78,10 @@ test('only a pause by hand during a choice voids the match', () => {
   const match = new Match(sf6, { levelId: 'intro', rounds: 1, tempo: 'fast', seed: 1 }, 0);
   let now = 0;
   const toDecide = () => {
-    while (match.phase !== 'decide') match.tick((now += 10));
+    while (match.phase !== 'decide') {
+      autoplayStep(match, (now += 10));
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
   };
   toDecide();
   match.interrupt(now);

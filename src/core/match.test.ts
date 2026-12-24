@@ -1,34 +1,23 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
 import { Match, timing, type MatchConfig } from './match';
-import { answerTask, makeTask } from './neutral';
+import { answerTask, makeTask, taskLimits } from './neutral';
+import { autoplayStep, autoplayUntil, clearTask } from './testSupport';
 
 const config: MatchConfig = { levelId: 'intro', rounds: 2, tempo: 'slow', seed: 42 };
-
-/** Advances in 10ms steps until the predicate holds. */
-function until(match: Match, from: number, done: () => boolean): number {
-  let now = from;
-  while (!done()) {
-    now += 10;
-    match.tick(now);
-    if (now > 1_000_000) throw new Error('match stalled');
-  }
-  return now;
-}
 
 describe('match flow', () => {
   test('runs every round and ends', () => {
     const match = new Match(sf6, config, 0);
-    until(match, 0, () => match.phase === 'matchResult');
+    autoplayUntil(match, 0, () => match.phase === 'matchResult');
     expect(match.round).toBe(2);
-    expect(match.decisions.length).toBeGreaterThan(4);
-    expect(match.decisions.every((d) => d.verdict === 'timeout')).toBe(true);
+    expect(match.decisions.length).toBeGreaterThan(0);
   });
 
   test('same seed and inputs give the same match', () => {
     const play = () => {
       const match = new Match(sf6, config, 0);
-      until(match, 0, () => match.phase === 'matchResult');
+      autoplayUntil(match, 0, () => match.phase === 'matchResult');
       return match.decisions.map((d) => `${d.slotId}:${d.habitId}:${d.sinceLastMs}`);
     };
     expect(play()).toEqual(play());
@@ -36,9 +25,9 @@ describe('match flow', () => {
 
   test('presses during the cut-in and held buttons choose nothing', () => {
     const match = new Match(sf6, config, 0);
-    let now = until(match, 0, () => match.phase === 'cutIn');
+    let now = autoplayUntil(match, 0, () => match.phase === 'cutIn');
     match.press('throw', now);
-    now = until(match, now, () => match.phase === 'decide');
+    now = autoplayUntil(match, now, () => match.phase === 'decide');
     match.press('throw', now);
     expect(match.phase).toBe('decide');
     match.release('throw');
@@ -50,11 +39,14 @@ describe('match flow', () => {
     for (let seed = 0; seed < 100; seed++) {
       const match = new Match(sf6, { ...config, seed }, 0);
       let taskAt = -Infinity;
-      let now = until(match, 0, () => {
+      let now = 0;
+      while (match.phase !== 'cutIn') {
+        now += 10;
         if (match.task) taskAt = match.task.shownAt;
-        return match.phase === 'cutIn';
-      });
-      now = until(match, now, () => match.phase === 'decide');
+        autoplayStep(match, now);
+        if (now > 1_000_000) throw new Error('match stalled');
+      }
+      now = autoplayUntil(match, now, () => match.phase === 'decide');
       expect(now - taskAt).toBeGreaterThanOrEqual(timing.afterTask);
     }
   });
@@ -62,7 +54,7 @@ describe('match flow', () => {
   test('a late strike is delayed only where the level has it', () => {
     for (const [levelId, expected] of [['intro', 'meaty'], ['middle', 'delayed']] as const) {
       const match = new Match(sf6, { ...config, levelId }, 0);
-      const now = until(match, 0, () => match.phase === 'decide');
+      const now = autoplayUntil(match, 0, () => match.phase === 'decide');
       match.press('light', now + timing.delayedFrom);
       expect(match.lastDecision()?.option).toBe(expected);
     }
@@ -70,12 +62,111 @@ describe('match flow', () => {
 
   test('a paused interrupt is dropped without being recorded', () => {
     const match = new Match(sf6, config, 0);
-    let now = until(match, 0, () => match.phase === 'decide');
+    let now = autoplayUntil(match, 0, () => match.phase === 'decide');
     match.interrupt(now);
     expect(match.decisions).toHaveLength(0);
-    now = until(match, now, () => match.phase === 'decide');
+    now = autoplayUntil(match, now, () => match.phase === 'decide');
     match.press('light', now);
     expect(match.lastDecision()?.appearance).toBe(1);
+  });
+
+  test('the offense window closes after timing.offenseWindow and nothing happens late', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.offenseWindowUntil === null) {
+      now += 10;
+      match.tick(now);
+      if (match.phase === 'neutral' && match.task) clearTask(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    now = match.offenseWindowUntil! + 1;
+    match.press('offense', now);
+    expect(match.phase).toBe('neutral');
+  });
+});
+
+describe('offense window', () => {
+  test('jump and whiff route to A, rush routes to B', () => {
+    const route: Record<'jump' | 'rush' | 'whiff', string> = { jump: 'A', rush: 'B', whiff: 'A' };
+    for (const kind of ['jump', 'rush', 'whiff'] as const) {
+      const match = new Match(sf6, config, 0);
+      let now = 0;
+      while (match.task === null) match.tick((now += 10));
+      match.task!.kind = kind;
+      if (kind === 'jump') {
+        match.press('down', now);
+        match.press('heavy', now);
+      } else if (kind === 'rush') {
+        match.press('light', now);
+      } else {
+        match.press('back', now);
+        match.release('back');
+        match.press('heavy', now);
+      }
+      expect(match.offenseWindowUntil).not.toBeNull();
+      match.press('offense', now);
+      expect(match.slot?.id).toBe(route[kind]);
+    }
+  });
+
+  test('a next task never spawns inside an open offense window (H2)', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.offenseWindowUntil === null) {
+      now += 10;
+      match.tick(now);
+      if (match.phase === 'neutral' && match.task) clearTask(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    const windowEnd = match.offenseWindowUntil!;
+    // Strictly before the window's last instant: right at it, a task may fairly start.
+    while (now + 10 < windowEnd) {
+      now += 10;
+      match.tick(now);
+      expect(match.task).toBeNull();
+    }
+  });
+
+  test('keisei resolves to B in a 1-round match without crashing (C1)', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const match = new Match(sf6, { levelId: 'intro', rounds: 1, tempo: 'slow', seed }, 0);
+      let now = 0;
+      while (match.task === null) match.tick((now += 10));
+      // Let the task time out (a miss), then poke once the cooldowns have cleared.
+      now = match.task!.shownAt + taskLimits[match.task!.kind] + 10;
+      match.tick(now);
+      expect(match.task).toBeNull();
+      now += 200;
+      match.tick(now);
+      match.press('light', now);
+      match.release('light');
+      expect(match.offenseWindowUntil).not.toBeNull();
+      match.press('offense', now);
+      expect(match.slot?.id).toBe('B');
+    }
+  });
+
+  test('a light press while a task is live answers the task, not a keisei', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) match.tick((now += 10));
+    match.task!.kind = 'rush';
+    match.press('light', now);
+    expect(match.lastTask?.result).toBe('hit');
+    expect(match.offenseWindowUntil).not.toBeNull();
+  });
+
+  test('a light press right after a task ends is too soon to be a keisei (H3)', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) match.tick((now += 10));
+    match.task!.kind = 'whiff';
+    now = match.task!.shownAt + taskLimits.whiff + 10;
+    match.tick(now);
+    expect(match.task).toBeNull();
+    match.press('light', now);
+    match.release('light');
+    expect(match.offenseWindowUntil).toBeNull();
   });
 });
 

@@ -1,7 +1,7 @@
 import { InputGate, type Control } from '../input/gate';
 import { adaptedHabit, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
-import { answerTask, makeTask, taskLimits, type NeutralTask } from './neutral';
-import { dealHabits, mulberry32, nextInterval, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
+import { answerTask, canKeisei, makeTask, taskLimits, type NeutralTask, type TaskKind } from './neutral';
+import { dealHabits, mulberry32, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
 import type { Grade, Level, OptionId, Pack, Slot } from './types';
 
 export const timing = {
@@ -16,7 +16,16 @@ export const timing = {
   resume: 300,
   roundBreak: 4000,
   taskGap: [500, 1100] as const,
+  /** How long the offense button stays lit after winning a neutral exchange. */
+  offenseWindow: 800,
 };
+
+/**
+ * Which slot a won neutral exchange opens the offense window on. Tied to this pack's
+ * convention that slot 'A' is the knockdown situation and 'B' is the guard-advantage one;
+ * a future pack with different slot ids would need this made configurable.
+ */
+const routeSlot: Record<TaskKind, string> = { jump: 'A', rush: 'B', whiff: 'A' };
 
 export type Phase = 'roundStart' | 'neutral' | 'cutIn' | 'decide' | 'result' | 'resume' | 'roundBreak' | 'matchResult';
 
@@ -50,6 +59,7 @@ export interface Decision {
 export type MatchEvent =
   | { type: 'roundStart' | 'cutIn' | 'roundBreak' | 'matchResult' }
   | { type: 'task'; result: 'hit' | 'miss' }
+  | { type: 'keisei'; result: 'guard' | 'hit' }
   | { type: 'decided'; decision: Decision };
 
 const optionFor: Partial<Record<Control, OptionId>> = { light: 'meaty', throw: 'throw', back: 'shimmy' };
@@ -70,14 +80,19 @@ export class Match {
   lastTask: { result: 'hit' | 'miss'; at: number } | null = null;
   neutralHits = 0;
   neutralMisses = 0;
+  /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
+  offenseWindowUntil: number | null = null;
+  /** How many keisei pokes landed (display only; never affects read rate). */
+  keiseiHits = 0;
   /** A voided match keeps playing but never counts as a record. */
   voided = false;
   private events: MatchEvent[] = [{ type: 'roundStart' }];
   private rng: Rng;
-  private nextCutInAt = 0;
   private nextTaskAt = 0;
   private taskShownAt = -Infinity;
   private decideFrom = 0;
+  private offenseSlotId: string | null = null;
+  private lastKeiseiAt = -Infinity;
   private shown: string[] = [];
   private history: Record<string, Observed[]> = {};
   private lastSeenAt: Record<string, number> = {};
@@ -145,9 +160,18 @@ export class Match {
 
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
-    if (this.phase === 'neutral' && this.task) {
+    if (this.phase === 'neutral' && control === 'offense') {
+      this.tryOffense(now);
+    } else if (this.phase === 'neutral' && this.task) {
       const result = answerTask(this.task, control, this.gate.held('down'), this.gate.held('back'));
       if (result) this.finishTask(result, now);
+    } else if (
+      this.phase === 'neutral' &&
+      control === 'light' &&
+      this.offenseWindowUntil === null &&
+      canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
+    ) {
+      this.keisei(now);
     } else if (this.phase === 'decide') {
       let option = optionFor[control];
       if (!option) return;
@@ -175,6 +199,8 @@ export class Match {
     } else if (this.phase === 'neutral') {
       this.task = null;
       this.nextTaskAt = now + timing.taskGap[1];
+      this.offenseWindowUntil = null;
+      this.offenseSlotId = null;
     }
   }
 
@@ -189,14 +215,13 @@ export class Match {
     this.slot = null;
     this.task = null;
     this.nextTaskAt = now + timing.taskGap[0];
-    this.nextCutInAt = now + nextInterval(this.config.tempo, this.rng);
+    this.offenseWindowUntil = null;
+    this.offenseSlotId = null;
   }
 
   private tickNeutral(now: number): void {
     if (now >= this.roundEndsAt) {
       this.endRound(now);
-    } else if (now >= this.nextCutInAt) {
-      this.cutIn(now);
     } else if (this.task) {
       if (now - this.task.shownAt >= taskLimits[this.task.kind]) this.finishTask('miss', now);
     } else if (now >= this.nextTaskAt) {
@@ -206,17 +231,46 @@ export class Match {
   }
 
   private finishTask(result: 'hit' | 'miss', now: number): void {
+    const kind = this.task!.kind;
     if (result === 'hit') this.neutralHits += 1;
     else this.neutralMisses += 1;
     this.task = null;
     this.lastTask = { result, at: now };
     const [min, max] = timing.taskGap;
     this.nextTaskAt = now + min + this.rng() * (max - min);
+    // Pushes nextTaskAt out past the window too, so it opens after finishTask sets it.
+    if (result === 'hit') this.openOffenseWindow(now, routeSlot[kind]);
     this.events.push({ type: 'task', result });
   }
 
-  private cutIn(now: number): void {
-    this.slot = pickSlot(this.slots, this.shown, this.rng);
+  /** A poke thrown into empty neutral: lands on whichever of B/C hasn't been visited lately. */
+  private keisei(now: number): void {
+    this.lastKeiseiAt = now;
+    const choices = this.slots.filter((s) => s.id !== 'A');
+    const slot = choices.length > 1 ? pickSlot(choices, this.shown, this.rng) : choices[0]!;
+    const result = slot.id === 'C' ? 'hit' : 'guard';
+    if (result === 'hit') this.keiseiHits += 1;
+    this.openOffenseWindow(now, slot.id);
+    this.events.push({ type: 'keisei', result });
+  }
+
+  /** Lights the offense button up until `timing.offenseWindow` passes, holding off the next task meanwhile. */
+  private openOffenseWindow(now: number, slotId: string): void {
+    this.offenseWindowUntil = now + timing.offenseWindow;
+    this.offenseSlotId = slotId;
+    this.nextTaskAt = Math.max(this.nextTaskAt, this.offenseWindowUntil);
+  }
+
+  private tryOffense(now: number): void {
+    if (this.offenseWindowUntil === null || now > this.offenseWindowUntil) return;
+    const slotId = this.offenseSlotId!;
+    this.offenseWindowUntil = null;
+    this.offenseSlotId = null;
+    this.cutIn(now, slotId);
+  }
+
+  private cutIn(now: number, slotId: string): void {
+    this.slot = this.slots.find((s) => s.id === slotId)!;
     this.shown.push(this.slot.id);
     this.task = null;
     this.decideFrom = Math.max(now + timing.cutIn, this.taskShownAt + timing.afterTask);
@@ -261,6 +315,8 @@ export class Match {
   private endRound(now: number): void {
     this.task = null;
     this.slot = null;
+    this.offenseWindowUntil = null;
+    this.offenseSlotId = null;
     const last = this.round >= this.config.rounds;
     this.enter(last ? 'matchResult' : 'roundBreak', now);
     this.events.push({ type: last ? 'matchResult' : 'roundBreak' });
