@@ -1,0 +1,15 @@
+import type { Verdict } from '../core/judge';
+import type { Grade } from '../core/types';
+
+export const gradeMarks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '✕' };
+
+export const verdictLabels: Record<Verdict, string> = {
+  read: '読み切り！',
+  safe: '安全な選択',
+  probe: '仕掛け',
+  lucky: 'たまたま',
+  miss: '見落とし',
+  timeout: '時間切れ',
+};
+
+export const percent = (rate: number | null): string => (rate === null ? '―' : `${Math.round(rate * 100)}%`);

@@ -1,0 +1,80 @@
+import type { Decision, MatchConfig } from './core/match';
+import type { Tempo } from './core/scheduler';
+
+export const schemaVersion = 1;
+const prefix = `ccd.v${schemaVersion}.`;
+const logLimit = 50;
+
+export interface Settings {
+  levelId: string;
+  rounds: number;
+  tempo: Tempo;
+  sound: boolean;
+  seenHowTo: boolean;
+}
+
+export const defaultSettings: Settings = {
+  levelId: 'intro',
+  rounds: 2,
+  tempo: 'slow',
+  sound: true,
+  seenHowTo: false,
+};
+
+export interface MatchLog extends MatchConfig {
+  packId: string;
+  packVersion: number;
+  playedAt: string;
+  neutralHits: number;
+  neutralMisses: number;
+  decisions: Decision[];
+}
+
+export type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** Storage can be unavailable or hold stale data; the game must still start. */
+function read<T>(store: Store, key: string, fallback: T, valid: (value: unknown) => boolean): T {
+  try {
+    const raw = store.getItem(prefix + key);
+    if (raw === null) return fallback;
+    const value: unknown = JSON.parse(raw);
+    return valid(value) ? (value as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(store: Store, key: string, value: unknown): void {
+  try {
+    store.setItem(prefix + key, JSON.stringify(value));
+  } catch {
+    // Private mode or a full quota: keep playing without saving.
+  }
+}
+
+const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export const loadSettings = (store: Store): Settings => ({
+  ...defaultSettings,
+  ...read<Partial<Settings>>(store, 'settings', {}, isObject),
+});
+
+export const saveSettings = (store: Store, settings: Settings): void => write(store, 'settings', settings);
+
+export const modeKey = (c: Pick<MatchConfig, 'levelId' | 'rounds' | 'tempo'>): string =>
+  `${c.levelId}-${c.rounds}-${c.tempo}`;
+
+export const loadBests = (store: Store): Record<string, number> => read(store, 'bests', {}, isObject);
+
+/** Saves the rate if it beats the mode's best, and returns the previous best. */
+export function recordBest(store: Store, mode: string, rate: number): number | null {
+  const bests = loadBests(store);
+  const previous = bests[mode] ?? null;
+  if (previous === null || rate > previous) write(store, 'bests', { ...bests, [mode]: rate });
+  return previous;
+}
+
+export const loadLogs = (store: Store): MatchLog[] => read(store, 'logs', [], Array.isArray);
+
+export const appendLog = (store: Store, log: MatchLog): void =>
+  write(store, 'logs', [...loadLogs(store), log].slice(-logLimit));

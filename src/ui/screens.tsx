@@ -1,0 +1,216 @@
+import { useState } from 'react';
+import type { Summary } from '../core/summary';
+import { neutralFloor } from '../core/summary';
+import { sf6 } from '../packs/sf6';
+import { loadLogs, type Settings } from '../storage';
+import { gradeMarks, percent, verdictLabels } from './text';
+
+const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
+
+export function Title(props: {
+  sound: boolean;
+  onStart: () => void;
+  onHowTo: () => void;
+  onToggleSound: () => void;
+}) {
+  return (
+    <div className="screen">
+      <h1 className="title">カンキュー道場</h1>
+      <p className="lead">見る・判別する・次に活かす</p>
+      <button className="button primary large" onClick={props.onStart}>
+        稽古を始める
+      </button>
+      <div className="row">
+        <button className="button" onClick={props.onHowTo}>
+          遊び方
+        </button>
+        <button className="button" aria-pressed={props.sound} onClick={props.onToggleSound}>
+          音: {props.sound ? 'あり' : 'なし'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function HowTo({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="screen">
+      <h2>遊び方</h2>
+      <div className="columns">
+        <section>
+          <h3>普段の差し合い</h3>
+          <ul>
+            <li>「飛」は ▼ を押しながら 強</li>
+            <li>「突」は 弱</li>
+            <li>「振」は ◀ で下がってから 強</li>
+          </ul>
+        </section>
+        <section>
+          <h3>起・守・当 が出たら</h3>
+          <ul>
+            <li>弱 = 打撃、投 = 投げ、◀ = シミー</li>
+            <li>相手の反応から癖を見抜き、次の同じ場面に活かす</li>
+            <li>シミーは、刺さる根拠がある時だけ読み切りになる</li>
+          </ul>
+        </section>
+      </div>
+      <button className="button primary" onClick={onClose}>
+        わかった
+      </button>
+    </div>
+  );
+}
+
+function Choice<T extends string | number>(props: {
+  name: string;
+  value: T;
+  options: [T, string][];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="choice" role="group" aria-label={props.name}>
+      <span>{props.name}</span>
+      {props.options.map(([value, label]) => (
+        <button
+          key={value}
+          className={value === props.value ? 'button selected' : 'button'}
+          aria-pressed={value === props.value}
+          onClick={() => props.onChange(value)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Setup(props: {
+  settings: Settings;
+  onChange: (settings: Settings) => void;
+  onStart: () => void;
+  onBack: () => void;
+}) {
+  const { settings, onChange } = props;
+  return (
+    <div className="screen">
+      <h2>稽古の設定</h2>
+      <Choice
+        name="レベル"
+        value={settings.levelId}
+        options={sf6.levels.map((l) => [l.id, l.id === 'intro' ? l.label : `${l.label}(調整中)`])}
+        onChange={(levelId) => onChange({ ...settings, levelId })}
+      />
+      <Choice
+        name="本数"
+        value={settings.rounds}
+        options={[
+          [1, '1戦(お試し)'],
+          [2, '2戦'],
+          [3, '3戦'],
+        ]}
+        onChange={(rounds) => onChange({ ...settings, rounds })}
+      />
+      <Choice
+        name="展開"
+        value={settings.tempo}
+        options={[
+          ['slow', '遅い'],
+          ['fast', '速い'],
+        ]}
+        onChange={(tempo) => onChange({ ...settings, tempo })}
+      />
+      <div className="row">
+        <button className="button" onClick={props.onBack}>
+          戻る
+        </button>
+        <button className="button primary large" onClick={props.onStart}>
+          始め
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function Result(props: {
+  summary: Summary;
+  previousBest: number | null;
+  onAgain: () => void;
+  onTitle: () => void;
+}) {
+  const { summary, previousBest } = props;
+  const [copied, setCopied] = useState('');
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(loadLogs(window.localStorage)));
+      setCopied('コピーしました');
+    } catch {
+      setCopied('コピーできませんでした');
+    }
+  };
+
+  return (
+    <div className="screen result">
+      <div className="row totals">
+        <span>
+          読み率 <strong>{percent(summary.readRate)}</strong>
+        </span>
+        <span>
+          差し合い <strong>{percent(summary.neutralRate)}</strong>
+        </span>
+        <span>{summary.official ? `これまでの最高 ${percent(previousBest)}` : `参考記録(差し合い ${percent(neutralFloor)} 未満)`}</span>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>状況</th>
+            <th>相手の癖</th>
+            <th>最善</th>
+            <th>読み切り</th>
+            <th>経過</th>
+          </tr>
+        </thead>
+        <tbody>
+          {summary.slots.map((s) => {
+            const slot = sf6.slots.find((x) => x.id === s.slotId)!;
+            return (
+              <tr key={s.slotId}>
+                <th>
+                  <span className="seal small" style={{ background: slot.color }}>
+                    {slot.kanji}
+                  </span>
+                </th>
+                <td>{labelOf(sf6.habits, s.habitId)}</td>
+                <td>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</td>
+                <td>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</td>
+                <td className="history">
+                  {s.decisions.map((d, i) => (
+                    <span key={i} className={`chip ${d.verdict}`} title={verdictLabels[d.verdict]}>
+                      {d.option ? labelOf(sf6.options, d.option).slice(0, 1) : '無'}
+                      {d.grade ? gradeMarks[d.grade] : ''}
+                    </span>
+                  ))}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="legend">経過の色: 朱 = 読み切り、藍 = 安全な選択、灰 = その他</p>
+
+      <div className="row">
+        <button className="button" onClick={props.onTitle}>
+          タイトルへ
+        </button>
+        <button className="button" onClick={copy}>
+          記録をコピー
+        </button>
+        <button className="button primary" onClick={props.onAgain}>
+          もう一度
+        </button>
+        <span role="status">{copied}</span>
+      </div>
+    </div>
+  );
+}
