@@ -19,7 +19,7 @@ export function makeTask(now: number, rng: Rng): NeutralTask {
 }
 
 /** Feeds one fresh press to the task. Movement alone never fails a task. */
-export function answerTask(task: NeutralTask, control: Control, downHeld: boolean): TaskResult {
+export function answerTask(task: NeutralTask, control: Control, downHeld: boolean, backHeld = false): TaskResult {
   if (control === 'back') {
     task.backed = true;
     return null;
@@ -27,5 +27,5 @@ export function answerTask(task: NeutralTask, control: Control, downHeld: boolea
   if (control === 'forward' || control === 'down' || control === 'up') return null;
   if (task.kind === 'jump') return control === 'heavy' && downHeld ? 'hit' : 'miss';
   if (task.kind === 'rush') return control === 'light' ? 'hit' : 'miss';
-  return control === 'heavy' && task.backed ? 'hit' : 'miss';
+  return control === 'heavy' && (task.backed || backHeld) ? 'hit' : 'miss';
 }

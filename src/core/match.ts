@@ -144,7 +144,7 @@ export class Match {
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
     if (this.phase === 'neutral' && this.task) {
-      const result = answerTask(this.task, control, this.gate.held('down'));
+      const result = answerTask(this.task, control, this.gate.held('down'), this.gate.held('back'));
       if (result) this.finishTask(result, now);
     } else if (this.phase === 'decide') {
       let option = optionFor[control];
