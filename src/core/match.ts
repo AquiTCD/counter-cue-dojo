@@ -84,6 +84,7 @@ export class Match {
   offenseWindowUntil: number | null = null;
   /** How many keisei pokes landed (display only; never affects read rate). */
   keiseiHits = 0;
+  lastKeisei: { result: 'guard' | 'hit'; at: number } | null = null;
   /** A voided match keeps playing but never counts as a record. */
   voided = false;
   private events: MatchEvent[] = [{ type: 'roundStart' }];
@@ -250,6 +251,7 @@ export class Match {
     const slot = choices.length > 1 ? pickSlot(choices, this.shown, this.rng) : choices[0]!;
     const result = slot.id === 'C' ? 'hit' : 'guard';
     if (result === 'hit') this.keiseiHits += 1;
+    this.lastKeisei = { result, at: now };
     this.openOffenseWindow(now, slot.id);
     this.events.push({ type: 'keisei', result });
   }

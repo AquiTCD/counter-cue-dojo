@@ -1,4 +1,4 @@
-export type Sound = 'clapper' | 'taiko' | 'hit' | 'bad' | 'read' | 'soft';
+export type Sound = 'clapper' | 'taiko' | 'hit' | 'bad' | 'read' | 'soft' | 'poke';
 
 let context: AudioContext | null = null;
 let enabled = true;
@@ -40,6 +40,10 @@ const sounds: Record<Sound, () => void> = {
   hit: () => tone(240, 70, 0.12, 0.6, 'triangle'),
   bad: () => tone(130, 90, 0.22, 0.25, 'sawtooth'),
   soft: () => tone(520, 420, 0.07, 0.2, 'sine'),
+  poke: () => {
+    tone(700, 900, 0.05, 0.3, 'square');
+    tone(900, 700, 0.1, 0.4, 'triangle', 0.05);
+  },
   read: () => {
     tone(150, 48, 0.4, 1, 'sine');
     tone(880, 880, 0.18, 0.3, 'triangle', 0.06);

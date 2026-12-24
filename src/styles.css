@@ -202,6 +202,12 @@ button {
   color: var(--shu);
 }
 
+.task-feedback.bonus {
+  color: var(--shu);
+  font-size: 46px;
+  animation: stamp 220ms ease-out;
+}
+
 .cutin {
   position: absolute;
   left: 0;
@@ -364,7 +370,8 @@ button {
 
 .pad-heavy,
 .pad-throw,
-.pad-light {
+.pad-light,
+.pad-offense {
   width: 76px;
   height: 76px;
   font-size: 26px;
@@ -383,6 +390,15 @@ button {
 .pad-light {
   left: 742px;
   top: 294px;
+}
+
+.pad-offense {
+  left: 660px;
+  top: 182px;
+}
+
+.pad.glow {
+  animation: glow 420ms ease-in-out infinite alternate;
 }
 
 .overlay {
@@ -532,6 +548,18 @@ td {
   from {
     transform: scale(2);
     opacity: 0;
+  }
+}
+
+@keyframes glow {
+  from {
+    background: var(--paper);
+    box-shadow: 0 0 0 0 rgb(169 42 25 / 0%);
+  }
+  to {
+    background: var(--shu);
+    color: #fff5e6;
+    box-shadow: 0 0 16px 6px rgb(169 42 25 / 70%);
   }
 }
 

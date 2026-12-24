@@ -16,6 +16,7 @@ const keys: Record<string, Control> = {
   j: 'light',
   k: 'heavy',
   l: 'throw',
+  i: 'offense',
 };
 
 const taskViews: Record<TaskKind, { pose: Pose; x: number; label: string }> = {
@@ -106,9 +107,9 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
     // The match and its callbacks are stable for the lifetime of this screen.
   }, [match]);
 
-  const pad = (control: Control, label: string, name: string, className: string) => (
+  const pad = (control: Control, label: string, name: string, className: string, extra = '') => (
     <button
-      className={`pad ${className}`}
+      className={`pad ${className} ${extra}`}
       aria-label={name}
       onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();
@@ -151,6 +152,9 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
   }
 
   const feedback = phase === 'neutral' && match.lastTask && now - match.lastTask.at < 450 ? match.lastTask : null;
+  const keiseiFeedback =
+    phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 450 ? match.lastKeisei : null;
+  const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
 
   let banner: ReactNode = null;
   if (phase === 'roundStart') banner = <div className="banner">第 {match.round} 戦</div>;
@@ -172,6 +176,11 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
 
       {phase === 'neutral' && task && <div className="task-mark">{taskViews[task.kind].label}</div>}
       {feedback && <div className={`task-feedback ${feedback.result}`}>{feedback.result === 'hit' ? '○' : '✕'}</div>}
+      {keiseiFeedback && (
+        <div className={`task-feedback ${keiseiFeedback.result === 'hit' ? 'bonus' : ''}`}>
+          {keiseiFeedback.result === 'hit' ? '当' : '守'}
+        </div>
+      )}
 
       {interrupted && slot && !decision && (
         <div className="cutin" key={match.decisions.length}>
@@ -217,6 +226,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
         {pad('heavy', '強', '強攻撃', 'pad-heavy')}
         {pad('throw', '投', '投げ', 'pad-throw')}
         {pad('light', '弱', '弱攻撃', 'pad-light')}
+        {pad('offense', '攻', '攻め', 'pad-offense', offenseLit ? 'glow' : '')}
       </div>
 
       {isPaused && (
@@ -239,6 +249,7 @@ function react(event: MatchEvent): void {
   if (event.type === 'roundStart') play('clapper');
   if (event.type === 'cutIn') play('taiko');
   if (event.type === 'task') play(event.result === 'hit' ? 'soft' : 'bad');
+  if (event.type === 'keisei') play(event.result === 'hit' ? 'poke' : 'soft');
   if (event.type === 'decided') {
     const { verdict, grade } = event.decision;
     if (verdict === 'read') play('read');
