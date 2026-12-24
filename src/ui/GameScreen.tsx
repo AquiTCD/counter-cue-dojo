@@ -6,7 +6,7 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { Fighter, type Pose } from './Fighter';
 import { FOE, INK, scenes, slotPoses } from './scenes';
-import { failureReasonLabels, gradeMarks, verdictLabels } from './text';
+import { failureReasonLabels, gradeMarks, taskCorrectInputLabels, verdictLabels } from './text';
 
 const keys: Record<string, Control> = {
   a: 'back',
@@ -133,7 +133,8 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
   const interrupted = slot !== null && (phase === 'cutIn' || phase === 'decide' || decision !== undefined);
   const hasDelayed = match.level.optionIds.includes('delayed');
   const read = decision?.verdict === 'read';
-  const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? timing.round : match.roundEndsAt - now;
+  const roundLength = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
+  const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? roundLength : match.roundEndsAt - now;
 
   let me: Pose = 'stand';
   let meX = 230;
@@ -152,10 +153,14 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
     foeX = taskViews[task.kind].x;
   }
 
-  const feedback = phase === 'neutral' && match.lastTask && now - match.lastTask.at < 450 ? match.lastTask : null;
+  const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
   const keiseiFeedback =
     phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 450 ? match.lastKeisei : null;
-  const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
+  // A keisei callout takes priority: it always follows a miss (a task can't be hit and missed at once).
+  const feedback =
+    !keiseiFeedback && phase === 'neutral' && match.lastTask && now - match.lastTask.at < 450
+      ? match.lastTask
+      : null;
 
   const showHints = hintsOn && match.level.id === 'intro';
   const hintFor = (control: Control): boolean => {
@@ -165,11 +170,13 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       if (control === 'down') return task.kind === 'jump';
       if (control === 'back') return task.kind === 'whiff';
       if (control === 'light') return task.kind === 'rush';
+      return false;
     }
-    return false;
+    if (offenseLit) return control === 'offense';
+    return control === 'light'; // no task up: a keisei poke is always an option
   };
   const decideLabels: Partial<Record<Control, string>> = { light: '打撃', throw: '投げ', back: 'シミー' };
-  const decideDims: Control[] = ['up', 'down', 'forward', 'offense'];
+  const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];
 
   let banner: ReactNode = null;
   if (phase === 'roundStart') banner = <div className="banner">第 {match.round} 戦</div>;
@@ -198,7 +205,11 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       {feedback && (
         <div className={`task-feedback ${feedback.result}`}>
           {feedback.result === 'hit' ? '○' : '✕'}
-          {feedback.reason && <span className="task-feedback-reason">{failureReasonLabels[feedback.reason]}</span>}
+          {feedback.reason && (
+            <span className="task-feedback-reason">
+              {failureReasonLabels[feedback.reason]} {match.level.id === 'intro' && taskCorrectInputLabels[feedback.kind]}
+            </span>
+          )}
         </div>
       )}
       {keiseiFeedback && (
@@ -262,7 +273,15 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
             .filter(Boolean)
             .join(' '),
         )}
-        {pad('heavy', '強', '強攻撃', 'pad-heavy', hintFor('heavy') ? 'hint' : '')}
+        {pad(
+          'heavy',
+          '強',
+          '強攻撃',
+          'pad-heavy',
+          [hintFor('heavy') && 'hint', phase === 'decide' && decideDims.includes('heavy') && 'dim']
+            .filter(Boolean)
+            .join(' '),
+        )}
         {pad('throw', phase === 'decide' ? decideLabels.throw! : '投', '投げ', 'pad-throw')}
         {pad(
           'light',

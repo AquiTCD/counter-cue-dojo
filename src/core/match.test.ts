@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
 import { Match, timing, type MatchConfig } from './match';
-import { answerTask, makeTask, taskLimits } from './neutral';
-import { autoplayStep, autoplayUntil, clearTask } from './testSupport';
+import { answerTask, keiseiCooldownAfterTask, makeTask, taskLimits } from './neutral';
+import { autoplayUntil, clearTask } from './testSupport';
 
 const config: MatchConfig = { levelId: 'intro', rounds: 2, tempo: 'slow', seed: 42 };
 
@@ -11,7 +11,9 @@ describe('match flow', () => {
     const match = new Match(sf6, config, 0);
     autoplayUntil(match, 0, () => match.phase === 'matchResult');
     expect(match.round).toBe(2);
-    expect(match.decisions.length).toBeGreaterThan(0);
+    expect(match.decisions.length).toBeGreaterThan(4);
+    // autoplayStep never answers a decide, so every one of them times out.
+    expect(match.decisions.every((d) => d.verdict === 'timeout')).toBe(true);
   });
 
   test('same seed and inputs give the same match', () => {
@@ -37,15 +39,25 @@ describe('match flow', () => {
 
   test('choices open no sooner than 700ms after the last neutral task', () => {
     for (let seed = 0; seed < 100; seed++) {
-      const match = new Match(sf6, { ...config, seed }, 0);
+      // 'middle' keeps this test clear of the intro-only opening grace.
+      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
       let taskAt = -Infinity;
       let now = 0;
       while (match.phase !== 'cutIn') {
         now += 10;
-        if (match.task) taskAt = match.task.shownAt;
-        autoplayStep(match, now);
+        match.tick(now);
+        // autoplayStep would clear the task in this same step, hiding it from the check below.
+        if (match.phase === 'neutral' && match.task) {
+          taskAt = match.task.shownAt;
+          clearTask(match, now);
+        }
+        if (match.phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil) {
+          match.press('offense', now);
+          match.release('offense');
+        }
         if (now > 1_000_000) throw new Error('match stalled');
       }
+      expect(taskAt).toBeGreaterThan(-Infinity);
       now = autoplayUntil(match, now, () => match.phase === 'decide');
       expect(now - taskAt).toBeGreaterThanOrEqual(timing.afterTask);
     }
@@ -82,10 +94,36 @@ describe('match flow', () => {
     now = match.offenseWindowUntil! + 1;
     match.press('offense', now);
     expect(match.phase).toBe('neutral');
+    // A lapsed window must clear itself on the next tick, or light would never be a keisei again.
+    match.tick(now);
+    expect(match.offenseWindowUntil).toBeNull();
   });
 });
 
 describe('offense window', () => {
+  test('a keisei poke can land on C and raises keiseiHits', () => {
+    let sawC = false;
+    for (let seed = 0; seed < 50 && !sawC; seed++) {
+      // A fresh match's 'shown' history is empty, so the first poke is an even B/C pick.
+      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      let now = 0;
+      while (match.task === null) match.tick((now += 10));
+      now = match.task!.shownAt + taskLimits[match.task!.kind] + 10;
+      match.tick(now);
+      now += 200;
+      match.tick(now);
+      match.press('light', now);
+      match.release('light');
+      if (match.offenseWindowUntil === null) continue;
+      match.press('offense', now);
+      if (match.slot?.id === 'C') {
+        sawC = true;
+        expect(match.keiseiHits).toBe(1);
+      }
+    }
+    expect(sawC).toBe(true);
+  });
+
   test('jump and whiff route to A, rush routes to B', () => {
     const route: Record<'jump' | 'rush' | 'whiff', string> = { jump: 'A', rush: 'B', whiff: 'A' };
     for (const kind of ['jump', 'rush', 'whiff'] as const) {
@@ -158,17 +196,25 @@ describe('offense window', () => {
     expect(match.offenseWindowUntil).not.toBeNull();
   });
 
-  test('a light press right after a task ends is too soon to be a keisei (H3)', () => {
-    const match = new Match(sf6, config, 0);
+  test('a light press right after a task ends is too soon to be a keisei, but fine once cooled down (H3)', () => {
+    // 'middle', not 'intro': isolates this from the intro-only opening grace.
+    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
     let now = 0;
     while (match.task === null) match.tick((now += 10));
     match.task!.kind = 'whiff';
     now = match.task!.shownAt + taskLimits.whiff + 10;
     match.tick(now);
     expect(match.task).toBeNull();
+
     match.press('light', now);
     match.release('light');
     expect(match.offenseWindowUntil).toBeNull();
+
+    now += keiseiCooldownAfterTask;
+    match.tick(now);
+    match.press('light', now);
+    match.release('light');
+    expect(match.offenseWindowUntil).not.toBeNull();
   });
 });
 
@@ -213,7 +259,7 @@ describe('intro level adjustments', () => {
     while (match.task === null) match.tick((now += 10));
     now = match.task!.shownAt + taskLimits[match.task!.kind] + 10;
     match.tick(now);
-    expect(match.lastTask).toEqual({ result: 'miss', at: now, reason: 'late' });
+    expect(match.lastTask).toEqual({ result: 'miss', at: now, kind: match.lastTask?.kind, reason: 'late' });
   });
 
   test('a wrong button on a live task reports reason "wrongButton"', () => {

@@ -81,7 +81,7 @@ export class Match {
   roundEndsAt = 0;
   slot: Slot | null = null;
   task: NeutralTask | null = null;
-  lastTask: { result: 'hit' | 'miss'; at: number; reason?: 'late' | 'wrongButton' } | null = null;
+  lastTask: { result: 'hit' | 'miss'; at: number; kind: TaskKind; reason?: 'late' | 'wrongButton' } | null = null;
   neutralHits = 0;
   neutralMisses = 0;
   /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
@@ -229,6 +229,10 @@ export class Match {
   }
 
   private tickNeutral(now: number): void {
+    if (this.offenseWindowUntil !== null && now > this.offenseWindowUntil) {
+      this.offenseWindowUntil = null;
+      this.offenseSlotId = null;
+    }
     if (now >= this.roundEndsAt) {
       this.endRound(now);
     } else if (this.task) {
@@ -249,7 +253,7 @@ export class Match {
     if (result === 'hit') this.neutralHits += 1;
     else this.neutralMisses += 1;
     this.task = null;
-    this.lastTask = reason ? { result, at: now, reason } : { result, at: now };
+    this.lastTask = reason ? { result, at: now, kind, reason } : { result, at: now, kind };
     const [min, max] = timing.taskGap;
     this.nextTaskAt = now + min + this.rng() * (max - min);
     // Pushes nextTaskAt out past the window too, so it opens after finishTask sets it.

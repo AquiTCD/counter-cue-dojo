@@ -19,3 +19,9 @@ export const failureReasonLabels: Record<'late' | 'wrongButton', string> = {
   late: '遅い',
   wrongButton: 'ボタン違い',
 };
+
+export const taskCorrectInputLabels: Record<'jump' | 'rush' | 'whiff', string> = {
+  jump: '正しくは ▼+強',
+  rush: '正しくは 弱',
+  whiff: '正しくは ◀→強',
+};
