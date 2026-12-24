@@ -1,6 +1,6 @@
 import type { Cell, Grade, Level, OptionId, Pack } from './types';
 
-export type Verdict = 'read' | 'safe' | 'probe' | 'lucky' | 'miss' | 'timeout';
+export type Verdict = 'read' | 'safe' | 'probe' | 'repeat' | 'lucky' | 'miss' | 'timeout';
 
 export interface Observed {
   option: OptionId;
@@ -35,6 +35,19 @@ export function commonBest(pack: Pack, level: Level, habitIds: readonly string[]
   );
 }
 
+/** How many times in a row the slot has just seen this option. */
+export function streak(history: readonly Observed[], option: OptionId): number {
+  let count = 0;
+  while (count < history.length && history[history.length - 1 - count]!.option === option) count += 1;
+  return count;
+}
+
+/** Adds what was just seen. A reaction no habit explains means the opponent changed. */
+export function remember(pack: Pack, level: Level, history: readonly Observed[], seen: Observed): Observed[] {
+  const next = [...history, seen];
+  return candidates(pack, level, next).length > 0 ? next : [seen];
+}
+
 /** Judges a choice by what the player could know before making it. */
 export function judge(
   pack: Pack,
@@ -52,6 +65,12 @@ export function judge(
 
   if (!informed) return landed && !justified ? 'lucky' : 'probe';
 
+  // Seeing your own repetition coming back at you is a read too.
+  const anticipated = pack.adaptations.some(
+    (a) => a.to === habitId && streak(history, a.option) >= 2 && bestOptions(pack, level, a.to).includes(option),
+  );
+  if (anticipated && landed) return 'read';
+
   const agreed = commonBest(pack, level, pool);
   if (agreed.length > 0) {
     if (agreed.includes(option)) return 'read';
@@ -61,7 +80,14 @@ export function judge(
 
   const noRisk = grades.every((grade) => grade !== 'loss');
   if (!noRisk) return 'miss';
-  return !needsEvidence && grades.some((grade) => value[grade] > 0) ? 'safe' : 'probe';
+  if (needsEvidence || !grades.some((grade) => value[grade] > 0)) return 'probe';
+
+  // A choice that cannot narrow things down is a safe cover once, not a habit.
+  const narrows = new Set(pool.map((habit) => cellOf(pack, habit, option).observation)).size > 1;
+  const covered = history.some(
+    (seen, i) => seen.option === option && candidates(pack, level, history.slice(0, i)).join() === pool.join(),
+  );
+  return !narrows && covered ? 'repeat' : 'safe';
 }
 
 /** Read rate: justified choices over every decision made after something was seen. */

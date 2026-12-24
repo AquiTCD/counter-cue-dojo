@@ -7,6 +7,7 @@ export const verdictLabels: Record<Verdict, string> = {
   read: '読み切り！',
   safe: '安全な選択',
   probe: '仕掛け',
+  repeat: '単調',
   lucky: 'たまたま',
   miss: '見落とし',
   timeout: '時間切れ',

@@ -59,6 +59,7 @@ export function App() {
       playedAt: new Date().toISOString(),
       neutralHits: match.neutralHits,
       neutralMisses: match.neutralMisses,
+      voided: match.voided,
       decisions: match.decisions,
     });
     const previousBest =

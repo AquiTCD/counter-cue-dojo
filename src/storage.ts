@@ -27,6 +27,7 @@ export interface MatchLog extends MatchConfig {
   playedAt: string;
   neutralHits: number;
   neutralMisses: number;
+  voided: boolean;
   decisions: Decision[];
 }
 

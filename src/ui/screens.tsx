@@ -51,6 +51,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             <li>弱 = 打撃、投 = 投げ、◀ = シミー</li>
             <li>相手の反応から癖を見抜き、次の同じ場面に活かす</li>
             <li>シミーは、刺さる根拠がある時だけ読み切りになる</li>
+            <li>同じ手を続けると単調になる。投げ続けると相手が対応してくる</li>
           </ul>
         </section>
       </div>
@@ -158,7 +159,13 @@ export function Result(props: {
         <span>
           差し合い <strong>{percent(summary.neutralRate)}</strong>
         </span>
-        <span>{summary.official ? `これまでの最高 ${percent(previousBest)}` : `参考記録(差し合い ${percent(neutralFloor)} 未満)`}</span>
+        <span>
+          {summary.voided
+            ? '無効試合'
+            : summary.official
+              ? `これまでの最高 ${percent(previousBest)}`
+              : `参考記録(差し合い ${percent(neutralFloor)} 未満)`}
+        </span>
       </div>
 
       <table>
@@ -181,7 +188,7 @@ export function Result(props: {
                     {slot.kanji}
                   </span>
                 </th>
-                <td>{labelOf(sf6.habits, s.habitId)}</td>
+                <td>{s.habitIds.map((id) => labelOf(sf6.habits, id)).join(' → ')}</td>
                 <td>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</td>
                 <td>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</td>
                 <td className="history">

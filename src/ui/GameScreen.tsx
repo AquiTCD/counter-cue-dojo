@@ -68,10 +68,10 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
   const finish = useRef(onFinish);
   finish.current = onFinish;
 
-  const pause = () => {
+  const pause = (byHand = false) => {
     if (paused.current) return;
     paused.current = true;
-    match.interrupt(clock.current);
+    match.interrupt(clock.current, byHand);
     setPaused(true);
   };
 
@@ -116,14 +116,15 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
     };
     onPortrait();
     document.addEventListener('visibilitychange', onHidden);
-    window.addEventListener('blur', pause);
+    const onBlur = () => pause();
+    window.addEventListener('blur', onBlur);
     portrait.addEventListener('change', onPortrait);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('blur', pause);
+      window.removeEventListener('blur', onBlur);
       portrait.removeEventListener('change', onPortrait);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
@@ -187,7 +188,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
         第 {match.round} / {config.rounds} 戦
       </div>
       <div className="hud hud-time">{Math.max(0, Math.ceil(timeLeft / 1000))}</div>
-      <button className="hud hud-pause" onClick={pause}>
+      <button className="hud hud-pause" onClick={() => pause(true)}>
         一時停止
       </button>
 
@@ -247,6 +248,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       {isPaused && (
         <div className="overlay">
           <p>一時停止中</p>
+          {match.voided && <p>選択中に停止したため、この試合は無効です</p>}
           <button className="button primary" onClick={resume}>
             再開する
           </button>

@@ -36,9 +36,17 @@ export interface Level {
   habitWeights: Record<string, number>;
 }
 
+/** Repeating `option` in one slot can push the opponent into another habit. */
+export interface Adaptation {
+  option: OptionId;
+  from: string[];
+  to: string;
+}
+
 export interface Pack {
   id: string;
   version: number;
+  adaptations: Adaptation[];
   options: Option[];
   habits: Habit[];
   slots: Slot[];

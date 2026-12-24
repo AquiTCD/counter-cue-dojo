@@ -7,7 +7,8 @@ export const neutralFloor = 0.7;
 
 export interface SlotSummary {
   slotId: string;
-  habitId: string;
+  /** Every habit the slot went through, oldest first. */
+  habitIds: string[];
   best: OptionId[];
   decisions: Decision[];
   /** Appearance number of the first read, or null if it never happened. */
@@ -17,6 +18,7 @@ export interface SlotSummary {
 export interface Summary {
   readRate: number | null;
   neutralRate: number | null;
+  voided: boolean;
   official: boolean;
   slots: SlotSummary[];
 }
@@ -27,13 +29,14 @@ export function summarize(match: Match): Summary {
   return {
     readRate: readRate(match.decisions),
     neutralRate,
-    official: neutralRate !== null && neutralRate >= neutralFloor,
+    voided: match.voided,
+    official: !match.voided && neutralRate !== null && neutralRate >= neutralFloor,
     slots: match.slots.map((slot) => {
       const habitId = match.habits[slot.id]!;
       const decisions = match.decisions.filter((d) => d.slotId === slot.id);
       return {
         slotId: slot.id,
-        habitId,
+        habitIds: [...decisions.map((d) => d.habitId), habitId].filter((id, i, all) => id !== all[i - 1]),
         best: bestOptions(match.pack, match.level, habitId),
         decisions,
         firstRead: decisions.find((d) => d.verdict === 'read')?.appearance ?? null,

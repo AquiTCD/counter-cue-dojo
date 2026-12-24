@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { candidates, cellOf, judge, type Observed, type Verdict } from './judge';
+import { candidates, cellOf, judge, remember, streak, type Observed, type Verdict } from './judge';
 import { answerTask, makeTask, taskLimits, type NeutralTask } from './neutral';
 import { dealHabits, mulberry32, nextInterval, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
 import type { Grade, Level, OptionId, Pack, Slot } from './types';
@@ -70,6 +70,8 @@ export class Match {
   lastTask: { result: 'hit' | 'miss'; at: number } | null = null;
   neutralHits = 0;
   neutralMisses = 0;
+  /** A voided match keeps playing but never counts as a record. */
+  voided = false;
   private events: MatchEvent[] = [{ type: 'roundStart' }];
   private rng: Rng;
   private nextCutInAt = 0;
@@ -159,10 +161,14 @@ export class Match {
     this.gate.release(control);
   }
 
-  /** Drops an interrupt cut short by a pause, so it never counts as seen. */
-  interrupt(now: number): void {
+  /**
+   * Drops an interrupt cut short by a pause, so it never counts as seen.
+   * Pausing by hand while a choice is pending would buy thinking time, so it voids the match.
+   */
+  interrupt(now: number, byHand = false): void {
     this.gate.reset();
     if (this.phase === 'cutIn' || this.phase === 'decide') {
+      if (byHand) this.voided = true;
       this.shown.pop();
       this.slot = null;
       this.enter('resume', now);
@@ -241,11 +247,22 @@ export class Match {
       neutralHits: this.neutralHits,
       neutralMisses: this.neutralMisses,
     };
-    if (option && cell) history.push({ option, observation: cell.observation });
+    if (option && cell) {
+      const next = remember(this.pack, this.level, history, { option, observation: cell.observation });
+      this.history[slot.id] = next;
+      this.adapt(slot.id, option, next);
+    }
     this.lastSeenAt[slot.id] = now;
     this.decisions.push(decision);
     this.enter('result', now);
     this.events.push({ type: 'decided', decision });
+  }
+
+  private adapt(slotId: string, option: OptionId, history: readonly Observed[]): void {
+    const rule = this.pack.adaptations.find((a) => a.option === option && a.from.includes(this.habits[slotId]!));
+    if (!rule) return;
+    const chance = Math.min(0.7, 0.35 * (streak(history, option) - 1));
+    if (chance > 0 && this.rng() < chance) this.habits[slotId] = rule.to;
   }
 
   private endRound(now: number): void {
