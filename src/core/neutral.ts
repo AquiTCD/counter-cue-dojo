@@ -13,6 +13,21 @@ export interface NeutralTask {
 
 export type TaskResult = 'hit' | 'miss' | null;
 
+/** How long after a task ends, or after the last keisei, before another keisei can fire. */
+export const keiseiCooldownAfterTask = 150;
+export const keiseiCooldown = 600;
+
+/**
+ * Whether a fresh `light` press away from any shown task should count as a keisei poke.
+ * Keeps a just-expired task's input, and a mashed light, from spamming the offense flow.
+ */
+export function canKeisei(now: number, taskActive: boolean, lastTaskEndedAt: number, lastKeiseiAt: number): boolean {
+  if (taskActive) return false;
+  if (now - lastTaskEndedAt < keiseiCooldownAfterTask) return false;
+  if (now - lastKeiseiAt < keiseiCooldown) return false;
+  return true;
+}
+
 export function makeTask(now: number, rng: Rng): NeutralTask {
   const kinds: TaskKind[] = ['jump', 'rush', 'whiff'];
   return { kind: kinds[Math.floor(rng() * kinds.length)]!, shownAt: now, backed: false };
