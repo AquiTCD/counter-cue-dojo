@@ -1,11 +1,21 @@
 import { Application, extend } from '@pixi/react';
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { Component, type ReactNode } from 'react';
 import { Fighter } from '../Fighter';
 import { FOE, INK } from '../scenes';
 import { toBasePose, type StageView } from './stageView';
 
-extend({ Container, Graphics, Text });
+extend({ Container, Graphics, Sprite, Text });
+
+// Real sprites generated so far (NanoBanana via the agy CLI, see .scratch/pixi-rework/sprite-spec.md
+// for the rest of the plan). Only a few poses exist today; everything else still falls back to a
+// tinted placeholder block below. These are 128x128 transparent PNGs, foe-only, facing left.
+const foeTextureUrls: Partial<Record<string, string>> = {
+  stand: '/sprites/foe/stand.png',
+  'jump-windup': '/sprites/foe/jump-windup.png',
+  'rush-windup': '/sprites/foe/rush-windup.png',
+  'whiff-windup': '/sprites/foe/whiff-windup.png',
+};
 
 // Placeholder tints, one per pose, so each wind-up/live pose reads as visually distinct before
 // real sprite sheets (Unit D2) land. Pixi-only poses get their own tint too.
@@ -36,14 +46,37 @@ function FighterBody({
   view,
   baseColor,
   facingLeft,
+  isFoe,
 }: {
   view: { pose: string; x: number };
   baseColor: string;
   facingLeft?: boolean;
+  isFoe?: boolean;
 }) {
-  const tint = poseColors[view.pose] ?? hexColor(baseColor);
+  const spriteUrl = isFoe ? foeTextureUrls[view.pose] : undefined;
+  // Generated sprites were already drawn facing left, so they don't need the mirror flip
+  // the placeholder block (drawn direction-less) uses to face the foe toward the player.
+  const flip = spriteUrl ? 1 : facingLeft ? -1 : 1;
   return (
-    <pixiContainer x={view.x} y={fighterY} scale={{ x: facingLeft ? -1 : 1, y: 1 }}>
+    <pixiContainer x={view.x} y={fighterY} scale={{ x: flip, y: 1 }}>
+      {spriteUrl ? (
+        <pixiSprite
+          texture={Texture.from(spriteUrl)}
+          anchor={{ x: 0.5, y: 1 }}
+          width={fighterHeight}
+          height={fighterHeight}
+        />
+      ) : (
+        <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
+      )}
+    </pixiContainer>
+  );
+}
+
+function PlaceholderBlock({ pose, baseColor }: { pose: string; baseColor: string }) {
+  const tint = poseColors[pose] ?? hexColor(baseColor);
+  return (
+    <>
       <pixiGraphics
         draw={(g) => {
           g.clear();
@@ -51,13 +84,13 @@ function FighterBody({
         }}
       />
       <pixiText
-        text={view.pose}
+        text={pose}
         anchor={0.5}
         x={0}
         y={-fighterHeight - 12}
         style={{ fontSize: 11, fill: baseColor, fontFamily: 'sans-serif' }}
       />
-    </pixiContainer>
+    </>
   );
 }
 
@@ -82,7 +115,7 @@ function PixiStage({ view }: { view: StageView }) {
       <Application width={844} height={390} backgroundAlpha={0} antialias>
         <pixiContainer>
           <FighterBody view={view.me} baseColor={INK} />
-          <FighterBody view={view.foe} baseColor={FOE} facingLeft />
+          <FighterBody view={view.foe} baseColor={FOE} facingLeft isFoe />
           {view.preview && <PreviewBadge preview={view.preview} />}
         </pixiContainer>
       </Application>
