@@ -14,3 +14,8 @@ export const verdictLabels: Record<Verdict, string> = {
 };
 
 export const percent = (rate: number | null): string => (rate === null ? '―' : `${Math.round(rate * 100)}%`);
+
+export const failureReasonLabels: Record<'late' | 'wrongButton', string> = {
+  late: '遅い',
+  wrongButton: 'ボタン違い',
+};

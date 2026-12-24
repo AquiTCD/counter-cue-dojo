@@ -89,7 +89,8 @@ describe('offense window', () => {
   test('jump and whiff route to A, rush routes to B', () => {
     const route: Record<'jump' | 'rush' | 'whiff', string> = { jump: 'A', rush: 'B', whiff: 'A' };
     for (const kind of ['jump', 'rush', 'whiff'] as const) {
-      const match = new Match(sf6, config, 0);
+      // The intro level's opening grace suppresses the window; use 'middle' to test routing alone.
+      const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
       let now = 0;
       while (match.task === null) match.tick((now += 10));
       match.task!.kind = kind;
@@ -129,7 +130,8 @@ describe('offense window', () => {
 
   test('keisei resolves to B in a 1-round match without crashing (C1)', () => {
     for (let seed = 0; seed < 50; seed++) {
-      const match = new Match(sf6, { levelId: 'intro', rounds: 1, tempo: 'slow', seed }, 0);
+      // 'middle', not 'intro', to isolate this from the intro-only opening grace.
+      const match = new Match(sf6, { levelId: 'middle', rounds: 1, tempo: 'slow', seed }, 0);
       let now = 0;
       while (match.task === null) match.tick((now += 10));
       // Let the task time out (a miss), then poke once the cooldowns have cleared.
@@ -147,7 +149,7 @@ describe('offense window', () => {
   });
 
   test('a light press while a task is live answers the task, not a keisei', () => {
-    const match = new Match(sf6, config, 0);
+    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
     let now = 0;
     while (match.task === null) match.tick((now += 10));
     match.task!.kind = 'rush';
@@ -167,6 +169,61 @@ describe('offense window', () => {
     match.press('light', now);
     match.release('light');
     expect(match.offenseWindowUntil).toBeNull();
+  });
+});
+
+describe('intro level adjustments', () => {
+  test("the intro level's round runs introBonusTime longer than another level's", () => {
+    const intro = new Match(sf6, config, 0);
+    let now1 = 0;
+    while (intro.phase === 'roundStart') intro.tick((now1 += 10));
+
+    const middle = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    let now2 = 0;
+    while (middle.phase === 'roundStart') middle.tick((now2 += 10));
+
+    expect(intro.roundEndsAt - now1 - (middle.roundEndsAt - now2)).toBe(timing.introBonusTime);
+  });
+
+  test('the opening grace keeps the offense window from opening on the intro level', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) match.tick((now += 10));
+    match.task!.kind = 'rush';
+    match.press('light', now);
+    expect(match.lastTask?.result).toBe('hit');
+    expect(match.offenseWindowUntil).toBeNull();
+  });
+
+  test('the grace lifts once timing.introGrace has passed', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    now += timing.introGrace;
+    match.tick(now);
+    while (match.task === null) match.tick((now += 10));
+    match.task!.kind = 'rush';
+    match.press('light', now);
+    expect(match.offenseWindowUntil).not.toBeNull();
+  });
+
+  test('a timed-out task reports reason "late"', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) match.tick((now += 10));
+    now = match.task!.shownAt + taskLimits[match.task!.kind] + 10;
+    match.tick(now);
+    expect(match.lastTask).toEqual({ result: 'miss', at: now, reason: 'late' });
+  });
+
+  test('a wrong button on a live task reports reason "wrongButton"', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) match.tick((now += 10));
+    match.task!.kind = 'jump';
+    match.press('throw', now);
+    expect(match.lastTask?.result).toBe('miss');
+    expect(match.lastTask?.reason).toBe('wrongButton');
   });
 });
 

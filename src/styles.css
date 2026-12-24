@@ -161,6 +161,17 @@ button {
   z-index: 1;
 }
 
+.hud-hints {
+  right: 20px;
+  top: 56px;
+  min-height: 32px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+  z-index: 1;
+}
+
 .floor {
   position: absolute;
   left: 110px;
@@ -206,6 +217,16 @@ button {
   color: var(--shu);
   font-size: 46px;
   animation: stamp 220ms ease-out;
+}
+
+.task-feedback-reason {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 14px;
+  color: var(--shu);
 }
 
 .cutin {
@@ -399,6 +420,15 @@ button {
 
 .pad.glow {
   animation: glow 420ms ease-in-out infinite alternate;
+}
+
+.pad.hint {
+  border-color: var(--ai);
+  box-shadow: 0 0 0 3px rgb(31 74 122 / 35%);
+}
+
+.pad.dim {
+  opacity: 0.35;
 }
 
 .overlay {

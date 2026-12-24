@@ -18,6 +18,10 @@ export const timing = {
   taskGap: [500, 1100] as const,
   /** How long the offense button stays lit after winning a neutral exchange. */
   offenseWindow: 800,
+  /** Extra round length for the intro level, so first-timers aren't rushed. */
+  introBonusTime: 15_000,
+  /** The intro level's first stretch of each round is neutral tasks only, no offense. */
+  introGrace: 15_000,
 };
 
 /**
@@ -77,7 +81,7 @@ export class Match {
   roundEndsAt = 0;
   slot: Slot | null = null;
   task: NeutralTask | null = null;
-  lastTask: { result: 'hit' | 'miss'; at: number } | null = null;
+  lastTask: { result: 'hit' | 'miss'; at: number; reason?: 'late' | 'wrongButton' } | null = null;
   neutralHits = 0;
   neutralMisses = 0;
   /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
@@ -94,6 +98,7 @@ export class Match {
   private decideFrom = 0;
   private offenseSlotId: string | null = null;
   private lastKeiseiAt = -Infinity;
+  private roundNeutralStartedAt = -Infinity;
   private shown: string[] = [];
   private history: Record<string, Observed[]> = {};
   private lastSeenAt: Record<string, number> = {};
@@ -125,7 +130,9 @@ export class Match {
     switch (this.phase) {
       case 'roundStart':
         if (elapsed >= timing.roundStart) {
-          this.roundEndsAt = now + timing.round;
+          const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
+          this.roundEndsAt = now + timing.round + bonus;
+          this.roundNeutralStartedAt = now;
           this.enterNeutral(now);
         }
         break;
@@ -165,11 +172,12 @@ export class Match {
       this.tryOffense(now);
     } else if (this.phase === 'neutral' && this.task) {
       const result = answerTask(this.task, control, this.gate.held('down'), this.gate.held('back'));
-      if (result) this.finishTask(result, now);
+      if (result) this.finishTask(result, now, result === 'miss' ? 'wrongButton' : undefined);
     } else if (
       this.phase === 'neutral' &&
       control === 'light' &&
       this.offenseWindowUntil === null &&
+      !this.inGrace(now) &&
       canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
     ) {
       this.keisei(now);
@@ -224,23 +232,28 @@ export class Match {
     if (now >= this.roundEndsAt) {
       this.endRound(now);
     } else if (this.task) {
-      if (now - this.task.shownAt >= taskLimits[this.task.kind]) this.finishTask('miss', now);
+      if (now - this.task.shownAt >= taskLimits[this.task.kind]) this.finishTask('miss', now, 'late');
     } else if (now >= this.nextTaskAt) {
       this.task = makeTask(now, this.rng);
       this.taskShownAt = now;
     }
   }
 
-  private finishTask(result: 'hit' | 'miss', now: number): void {
+  /** Whether the intro level's opening stretch of this round should stay task-only, no offense. */
+  private inGrace(now: number): boolean {
+    return this.level.id === 'intro' && now - this.roundNeutralStartedAt < timing.introGrace;
+  }
+
+  private finishTask(result: 'hit' | 'miss', now: number, reason?: 'late' | 'wrongButton'): void {
     const kind = this.task!.kind;
     if (result === 'hit') this.neutralHits += 1;
     else this.neutralMisses += 1;
     this.task = null;
-    this.lastTask = { result, at: now };
+    this.lastTask = reason ? { result, at: now, reason } : { result, at: now };
     const [min, max] = timing.taskGap;
     this.nextTaskAt = now + min + this.rng() * (max - min);
     // Pushes nextTaskAt out past the window too, so it opens after finishTask sets it.
-    if (result === 'hit') this.openOffenseWindow(now, routeSlot[kind]);
+    if (result === 'hit' && !this.inGrace(now)) this.openOffenseWindow(now, routeSlot[kind]);
     this.events.push({ type: 'task', result });
   }
 

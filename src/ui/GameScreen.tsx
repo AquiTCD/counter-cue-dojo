@@ -6,7 +6,7 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { Fighter, type Pose } from './Fighter';
 import { FOE, INK, scenes, slotPoses } from './scenes';
-import { gradeMarks, verdictLabels } from './text';
+import { failureReasonLabels, gradeMarks, verdictLabels } from './text';
 
 const keys: Record<string, Control> = {
   a: 'back',
@@ -39,6 +39,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
   const paused = useRef(false);
   const finished = useRef(false);
   const [isPaused, setPaused] = useState(false);
+  const [hintsOn, setHintsOn] = useState(true);
   const [, setFrame] = useState(0);
   const finish = useRef(onFinish);
   finish.current = onFinish;
@@ -156,6 +157,20 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
     phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 450 ? match.lastKeisei : null;
   const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
 
+  const showHints = hintsOn && match.level.id === 'intro';
+  const hintFor = (control: Control): boolean => {
+    if (!showHints || phase !== 'neutral') return false;
+    if (task) {
+      if (control === 'heavy') return task.kind === 'jump' || task.kind === 'whiff';
+      if (control === 'down') return task.kind === 'jump';
+      if (control === 'back') return task.kind === 'whiff';
+      if (control === 'light') return task.kind === 'rush';
+    }
+    return false;
+  };
+  const decideLabels: Partial<Record<Control, string>> = { light: '打撃', throw: '投げ', back: 'シミー' };
+  const decideDims: Control[] = ['up', 'down', 'forward', 'offense'];
+
   let banner: ReactNode = null;
   if (phase === 'roundStart') banner = <div className="banner">第 {match.round} 戦</div>;
   if (phase === 'roundBreak') banner = <div className="banner">仕切り直し</div>;
@@ -169,13 +184,23 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       <button className="hud hud-pause" onClick={() => pause(true)}>
         一時停止
       </button>
+      {match.level.id === 'intro' && (
+        <button className="hud hud-hints" aria-pressed={hintsOn} onClick={() => setHintsOn((v) => !v)}>
+          ヒント: {hintsOn ? 'あり' : 'なし'}
+        </button>
+      )}
 
       <div className="floor" />
       <Fighter pose={me} color={INK} x={meX} />
       <Fighter pose={foe} color={FOE} x={foeX} facingLeft />
 
       {phase === 'neutral' && task && <div className="task-mark">{taskViews[task.kind].label}</div>}
-      {feedback && <div className={`task-feedback ${feedback.result}`}>{feedback.result === 'hit' ? '○' : '✕'}</div>}
+      {feedback && (
+        <div className={`task-feedback ${feedback.result}`}>
+          {feedback.result === 'hit' ? '○' : '✕'}
+          {feedback.reason && <span className="task-feedback-reason">{failureReasonLabels[feedback.reason]}</span>}
+        </div>
+      )}
       {keiseiFeedback && (
         <div className={`task-feedback ${keiseiFeedback.result === 'hit' ? 'bonus' : ''}`}>
           {keiseiFeedback.result === 'hit' ? '当' : '守'}
@@ -219,14 +244,42 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       {banner}
 
       <div className={phase === 'cutIn' ? 'controls locked' : 'controls'}>
-        {pad('back', '◀', '後ろ', 'pad-back')}
-        {pad('forward', '▶', '前', 'pad-forward')}
-        {pad('up', '▲', '上', 'pad-up')}
-        {pad('down', '▼', 'しゃがみ', 'pad-down')}
-        {pad('heavy', '強', '強攻撃', 'pad-heavy')}
-        {pad('throw', '投', '投げ', 'pad-throw')}
-        {pad('light', '弱', '弱攻撃', 'pad-light')}
-        {pad('offense', '攻', '攻め', 'pad-offense', offenseLit ? 'glow' : '')}
+        {pad(
+          'back',
+          phase === 'decide' ? decideLabels.back! : '◀',
+          '後ろ',
+          'pad-back',
+          hintFor('back') ? 'hint' : '',
+        )}
+        {pad('forward', '▶', '前', 'pad-forward', phase === 'decide' && decideDims.includes('forward') ? 'dim' : '')}
+        {pad('up', '▲', '上', 'pad-up', phase === 'decide' && decideDims.includes('up') ? 'dim' : '')}
+        {pad(
+          'down',
+          '▼',
+          'しゃがみ',
+          'pad-down',
+          [hintFor('down') && 'hint', phase === 'decide' && decideDims.includes('down') && 'dim']
+            .filter(Boolean)
+            .join(' '),
+        )}
+        {pad('heavy', '強', '強攻撃', 'pad-heavy', hintFor('heavy') ? 'hint' : '')}
+        {pad('throw', phase === 'decide' ? decideLabels.throw! : '投', '投げ', 'pad-throw')}
+        {pad(
+          'light',
+          phase === 'decide' ? decideLabels.light! : '弱',
+          '弱攻撃',
+          'pad-light',
+          hintFor('light') ? 'hint' : '',
+        )}
+        {pad(
+          'offense',
+          '攻',
+          '攻め',
+          'pad-offense',
+          [offenseLit && 'glow', phase === 'decide' && decideDims.includes('offense') && 'dim']
+            .filter(Boolean)
+            .join(' '),
+        )}
       </div>
 
       {isPaused && (
