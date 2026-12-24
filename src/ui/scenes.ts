@@ -1,4 +1,4 @@
-import type { Pose } from './Fighter';
+export type Pose = 'stand' | 'jump' | 'down' | 'guard' | 'reel' | 'attack' | 'rush' | 'windup' | 'parry';
 
 export const INK = '#1d1a16';
 export const FOE = '#6e1c12';

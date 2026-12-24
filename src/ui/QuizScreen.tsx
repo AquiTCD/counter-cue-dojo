@@ -4,8 +4,8 @@ import { Quiz } from '../core/quiz';
 import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
-import { Fighter, type Pose } from './Fighter';
-import { FOE, INK, scenes, slotPoses } from './scenes';
+import { Fighter } from './Fighter';
+import { FOE, INK, scenes, slotPoses, type Pose } from './scenes';
 import { gradeMarks } from './text';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;

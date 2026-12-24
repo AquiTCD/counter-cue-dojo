@@ -1,6 +1,6 @@
-export type Pose = 'stand' | 'jump' | 'down' | 'guard' | 'reel' | 'attack' | 'rush' | 'windup' | 'parry';
+import type { Pose } from './scenes';
 
-// Placeholder silhouettes, facing right. Generated art can replace this component.
+// Placeholder silhouettes, facing right. Kept as the no-Pixi fallback; see src/ui/pixi/FighterSprite.tsx.
 const figures: Record<Pose, { path: string; head: [number, number] }> = {
   stand: { path: 'M58 46 L54 80 L36 120 M54 80 L76 120 M56 52 L84 66 L94 46 M56 52 L36 72 L52 80', head: [60, 26] },
   jump: { path: 'M62 46 L52 74 L28 80 L34 102 M52 74 L74 90 L60 110 M60 50 L90 40 M60 50 L34 34', head: [68, 24] },

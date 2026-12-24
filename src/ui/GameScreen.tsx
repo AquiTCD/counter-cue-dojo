@@ -4,9 +4,8 @@ import type { TaskKind } from '../core/neutral';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
-import { Fighter, type Pose } from './Fighter';
-import { PixiSmoke } from './pixi/Smoke';
-import { FOE, INK, scenes, slotPoses } from './scenes';
+import { Stage } from './pixi/FighterSprite';
+import { stageView } from './pixi/stageView';
 import { failureReasonLabels, gradeMarks, taskCorrectInputLabels, verdictLabels } from './text';
 
 const keys: Record<string, Control> = {
@@ -20,11 +19,7 @@ const keys: Record<string, Control> = {
   i: 'offense',
 };
 
-const taskViews: Record<TaskKind, { pose: Pose; x: number; label: string }> = {
-  jump: { pose: 'jump', x: 420, label: '飛' },
-  rush: { pose: 'rush', x: 390, label: '突' },
-  whiff: { pose: 'windup', x: 450, label: '振' },
-};
+const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
 
 const portraitQuery = '(orientation: portrait)';
 
@@ -137,22 +132,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
   const roundLength = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? roundLength : match.roundEndsAt - now;
 
-  let me: Pose = 'stand';
-  let meX = 230;
-  let foe: Pose = 'stand';
-  let foeX = 490;
-  if (decision?.observation) {
-    [me, foe] = scenes[decision.observation]!;
-    meX = decision.option === 'shimmy' ? 240 : 320;
-    foeX = 420;
-  } else if (interrupted && slot) {
-    foe = slotPoses[slot.id]!;
-    meX = 300;
-    foeX = 420;
-  } else if (phase === 'neutral' && task) {
-    foe = taskViews[task.kind].pose;
-    foeX = taskViews[task.kind].x;
-  }
+  const view = stageView(match, now);
 
   const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
   const keiseiFeedback =
@@ -201,11 +181,9 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       )}
 
       <div className="floor" />
-      <PixiSmoke />
-      <Fighter pose={me} color={INK} x={meX} />
-      <Fighter pose={foe} color={FOE} x={foeX} facingLeft />
+      <Stage view={view} />
 
-      {phase === 'neutral' && task && <div className="task-mark">{taskViews[task.kind].label}</div>}
+      {phase === 'neutral' && task && <div className="task-mark">{taskLabels[task.kind]}</div>}
       {feedback && (
         <div className={`task-feedback ${feedback.result}`}>
           {feedback.result === 'hit' ? '○' : '✕'}
