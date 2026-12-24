@@ -173,13 +173,7 @@ export class Match {
     } else if (this.phase === 'neutral' && this.task) {
       const result = answerTask(this.task, control, this.gate.held('down'), this.gate.held('back'));
       if (result) this.finishTask(result, now, result === 'miss' ? 'wrongButton' : undefined);
-    } else if (
-      this.phase === 'neutral' &&
-      control === 'light' &&
-      this.offenseWindowUntil === null &&
-      !this.inGrace(now) &&
-      canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
-    ) {
+    } else if (this.phase === 'neutral' && control === 'light' && this.canPokeNow(now)) {
       this.keisei(now);
     } else if (this.phase === 'decide') {
       let option = optionFor[control];
@@ -246,6 +240,17 @@ export class Match {
   /** Whether the intro level's opening stretch of this round should stay task-only, no offense. */
   private inGrace(now: number): boolean {
     return this.level.id === 'intro' && now - this.roundNeutralStartedAt < timing.introGrace;
+  }
+
+  /** Whether a fresh light press right now would land as a keisei poke. The UI hints off this too. */
+  canPokeNow(now: number): boolean {
+    return (
+      this.phase === 'neutral' &&
+      this.task === null &&
+      (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
+      !this.inGrace(now) &&
+      canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
+    );
   }
 
   private finishTask(result: 'hit' | 'miss', now: number, reason?: 'late' | 'wrongButton'): void {

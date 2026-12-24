@@ -156,9 +156,11 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
   const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
   const keiseiFeedback =
     phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 450 ? match.lastKeisei : null;
+  // Intro gets longer to read the miss reason and correct input; other levels keep the snappier timing.
+  const feedbackDuration = match.level.id === 'intro' ? 1200 : 450;
   // A keisei callout takes priority: it always follows a miss (a task can't be hit and missed at once).
   const feedback =
-    !keiseiFeedback && phase === 'neutral' && match.lastTask && now - match.lastTask.at < 450
+    !keiseiFeedback && phase === 'neutral' && match.lastTask && now - match.lastTask.at < feedbackDuration
       ? match.lastTask
       : null;
 
@@ -173,7 +175,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       return false;
     }
     if (offenseLit) return control === 'offense';
-    return control === 'light'; // no task up: a keisei poke is always an option
+    return control === 'light' && match.canPokeNow(now);
   };
   const decideLabels: Partial<Record<Control, string>> = { light: '打撃', throw: '投げ', back: 'シミー' };
   const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];

@@ -119,6 +119,9 @@ describe('offense window', () => {
       if (match.slot?.id === 'C') {
         sawC = true;
         expect(match.keiseiHits).toBe(1);
+      } else {
+        expect(match.slot?.id).toBe('B');
+        expect(match.keiseiHits).toBe(0);
       }
     }
     expect(sawC).toBe(true);
@@ -257,9 +260,10 @@ describe('intro level adjustments', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.task === null) match.tick((now += 10));
-    now = match.task!.shownAt + taskLimits[match.task!.kind] + 10;
+    const kind = match.task!.kind;
+    now = match.task!.shownAt + taskLimits[kind] + 10;
     match.tick(now);
-    expect(match.lastTask).toEqual({ result: 'miss', at: now, kind: match.lastTask?.kind, reason: 'late' });
+    expect(match.lastTask).toEqual({ result: 'miss', at: now, kind, reason: 'late' });
   });
 
   test('a wrong button on a live task reports reason "wrongButton"', () => {
