@@ -34,24 +34,35 @@ describe('stageView', () => {
     expect(stageView(match, now).foe.pose).toBe(match.task!.kind === 'whiff' ? 'windup' : match.task!.kind);
   });
 
-  it("foe.x moves monotonically with distance while idle (no task, no wind-up yet)", () => {
-    // Pin a Match-less scenario is not possible (foe.x reads match.distance), so just check the
-    // formula's monotonicity directly via two synthetic views at the type level isn't feasible
-    // either; instead assert over a real match that foe.x stays within the configured bounds.
+  it('foe.x is a non-increasing function of match.distance while idle (no task, no wind-up yet)', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
+    let prevDistance = -1;
+    let prevX = -Infinity;
+    let sawIdleSample = false;
     for (let i = 0; i < 2000; i++) {
       now += 5;
       match.tick(now);
       if (match.phase === 'neutral' && match.task) clearTask(match, now);
+      const u = match.upcomingTask;
+      const inWindup = u !== null && now >= u.at - u.windupMs && now < u.at;
+      if (match.phase !== 'neutral' || match.task || inWindup) continue;
+
       const view = stageView(match, now);
       expect(view.foe.x).toBeGreaterThanOrEqual(300);
       expect(view.foe.x).toBeLessThanOrEqual(490);
+      // Closer (lower distance) must never put the foe farther away (higher x) than a sample
+      // that was already farther (higher distance) came in at.
+      if (match.distance >= prevDistance) expect(view.foe.x).toBeGreaterThanOrEqual(prevX);
+      prevDistance = match.distance;
+      prevX = view.foe.x;
+      sawIdleSample = true;
     }
+    expect(sawIdleSample).toBe(true);
   });
 
-  it('preview.alpha > 0 exactly when the offense button would be lit', () => {
+  it('preview.alpha is 0 right when the offense window opens and rises from there', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.offenseWindowUntil === null) {

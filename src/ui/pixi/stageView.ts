@@ -83,7 +83,8 @@ export function stageView(match: Match, now: number): StageView {
       foeX = taskLivePose[u.kind].x;
     } else {
       foe = 'stand';
-      foeX = foeNearX + (1 - match.distance / 100) * (foeFarX - foeNearX);
+      // distance: 0 = close, 100 = far, so x rises with it (foeNearX at 0, foeFarX at 100).
+      foeX = foeNearX + (match.distance / 100) * (foeFarX - foeNearX);
     }
   }
 

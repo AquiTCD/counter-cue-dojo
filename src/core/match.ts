@@ -238,10 +238,9 @@ export class Match {
       this.task = null;
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
-      // Freezes distance across the pause itself: phase stays 'neutral' the whole time, but no
-      // tick() comes in while paused, so without this the next tick would add that real-world
-      // gap to neutralElapsedMs in one jump.
-      this.neutralTickAt = -Infinity;
+      // Re-anchors the distance clock at this instant: GameScreen doesn't call tick() while
+      // paused, so there is no real-world gap to skip, just a baseline to restart counting from.
+      this.neutralTickAt = now;
       // A longer-than-usual gap after an interrupt, so resuming doesn't ambush the player.
       this.scheduleUpcoming(now, taskGapByTempo[this.config.tempo].base[1]);
     }
@@ -257,9 +256,9 @@ export class Match {
     this.enter('neutral', now);
     this.slot = null;
     this.task = null;
-    // Freezes the distance clock across whatever just happened (cut-in/decide/result/resume);
-    // the next tickNeutral call only records a fresh baseline, adding no fake elapsed time.
-    this.neutralTickAt = -Infinity;
+    // Re-anchors at this instant, so the elapsed time added on the next tickNeutral call is only
+    // what passes from here on, not the cut-in/decide/result stretch that just finished too.
+    this.neutralTickAt = now;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
     this.scheduleUpcoming(now);
@@ -280,7 +279,11 @@ export class Match {
   }
 
   private tickNeutral(now: number): void {
-    if (this.neutralTickAt !== -Infinity) this.neutralElapsedMs += now - this.neutralTickAt;
+    // neutralTickAt is always re-anchored to `now` by enterNeutral/interrupt, so this adds
+    // exactly the real time elapsed since neutral was (re-)entered, with no cadence-dependent
+    // rounding: the delta here is never skipped, unlike an earlier version that used -Infinity
+    // as a "first tick, add nothing" sentinel and dropped up to one tick's worth each re-entry.
+    this.neutralElapsedMs += now - this.neutralTickAt;
     this.neutralTickAt = now;
 
     if (this.offenseWindowUntil !== null && now > this.offenseWindowUntil) {
@@ -315,11 +318,16 @@ export class Match {
     );
   }
 
-  /** An attack button pressed during the wind-up, before the task is live: a miss, not a shortcut. */
+  /**
+   * An attack button pressed during the wind-up, before the task is live: a miss, not a shortcut.
+   * Forfeits this exchange (a fresh upcoming task is drawn) so it can't also be answered once
+   * live: at most one outcome per task, the same as finishTask gives a task that's actually shown.
+   */
   private earlyPress(now: number): void {
     const kind = this.upcomingTaskInfo!.kind;
     this.neutralMisses += 1;
     this.lastTask = { result: 'miss', at: now, kind, reason: 'early' };
+    this.scheduleUpcoming(now);
     this.events.push({ type: 'task', result: 'miss' });
   }
 
@@ -347,12 +355,19 @@ export class Match {
     this.events.push({ type: 'keisei', result });
   }
 
-  /** Lights the offense button up until `timing.offenseWindow` passes, holding off the next task meanwhile. */
+  /**
+   * Lights the offense button up until `timing.offenseWindow` passes, holding off the next
+   * task's wind-up until after the window closes too, not just the task itself: otherwise the
+   * tell would play, and an early press would be scored, while the offense button is still lit.
+   */
   private openOffenseWindow(now: number, slotId: string): void {
     this.offenseWindowUntil = now + timing.offenseWindow;
     this.offenseSlotId = slotId;
-    if (this.upcomingTaskInfo && this.upcomingTaskInfo.at < this.offenseWindowUntil) {
-      this.upcomingTaskInfo = { ...this.upcomingTaskInfo, at: this.offenseWindowUntil };
+    if (this.upcomingTaskInfo) {
+      const minAt = this.offenseWindowUntil + this.upcomingTaskInfo.windupMs;
+      if (this.upcomingTaskInfo.at < minAt) {
+        this.upcomingTaskInfo = { ...this.upcomingTaskInfo, at: minAt };
+      }
     }
   }
 

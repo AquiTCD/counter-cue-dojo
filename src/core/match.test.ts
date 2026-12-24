@@ -314,17 +314,20 @@ describe('the upcoming task lookahead (Unit C)', () => {
     }
   });
 
-  test("upcomingTask.at is never pulled earlier than the offense window's end", () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    while (match.offenseWindowUntil === null) {
-      now += 10;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) clearTask(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
+  test("the wind-up never starts before the offense window's end (not just the task itself)", () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      let now = 0;
+      while (match.offenseWindowUntil === null) {
+        now += 10;
+        match.tick(now);
+        if (match.phase === 'neutral' && match.task) clearTask(match, now);
+        if (now > 1_000_000) throw new Error('match stalled');
+      }
+      expect(match.upcomingTask).not.toBeNull();
+      const u = match.upcomingTask!;
+      expect(u.at - u.windupMs).toBeGreaterThanOrEqual(match.offenseWindowUntil!);
     }
-    expect(match.upcomingTask).not.toBeNull();
-    expect(match.upcomingTask!.at).toBeGreaterThanOrEqual(match.offenseWindowUntil!);
   });
 
   test('pressing light or heavy during the wind-up is an early miss, not a keisei or a hit', () => {
@@ -344,6 +347,40 @@ describe('the upcoming task lookahead (Unit C)', () => {
     expect(match.lastTask).toEqual({ result: 'miss', at: now, kind, reason: 'early' });
     expect(match.offenseWindowUntil).toBeNull();
     expect(match.task).toBeNull();
+  });
+
+  test('an early press forfeits the exchange: the old task kind never goes live, and it counts once', () => {
+    for (const earlyControl of ['light', 'heavy'] as const) {
+      const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+      let now = 0;
+      while (match.phase !== 'neutral') match.tick((now += 10));
+      while (!(match.task === null && match.upcomingTask && now >= match.upcomingTask.at - match.upcomingTask.windupMs)) {
+        now += 5;
+        match.tick(now);
+        if (now > 1_000_000) throw new Error('match stalled');
+      }
+      const forfeitedAt = match.upcomingTask!.at;
+      const before = match.neutralHits + match.neutralMisses;
+      match.press(earlyControl, now);
+      match.release(earlyControl);
+      // The forfeited task's original 'at' must never go live: a fresh one was drawn instead.
+      expect(match.upcomingTask).not.toBeNull();
+      expect(match.upcomingTask!.at).not.toBe(forfeitedAt);
+      while (now < forfeitedAt + 50) {
+        now += 5;
+        match.tick(now);
+        expect(match.task).toBeNull(); // never arms at the old time, since it was forfeited
+      }
+      // Exactly one outcome was recorded for this exchange, not one for the early press and
+      // another once the (forfeited) task would otherwise have gone live.
+      while (match.task === null) {
+        now += 5;
+        match.tick(now);
+        if (now > 1_000_000) throw new Error('match stalled');
+      }
+      clearTask(match, now);
+      expect(match.neutralHits + match.neutralMisses).toBe(before + 2); // the early miss, then this one task
+    }
   });
 
   test('canPokeNow is false during the wind-up', () => {
