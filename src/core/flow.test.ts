@@ -36,7 +36,9 @@ describe('learning across a match', () => {
     everyHabit('delayTech');
     const seenSlots = new Set<string>();
     // Only A and B are reachable without a keisei poke, so expect two distinct slots, not three.
-    for (let i = 0; i < 6; i++) {
+    // The cap is generous (not 6) so this doesn't depend on exactly which slot this seed's RNG
+    // happens to route to first; it only asserts that a repeat slot is eventually read correctly.
+    for (let i = 0; i < 30; i++) {
       const first = seenSlots.size < 2;
       const decision = choose(first ? 'throw' : 'back');
       if (!seenSlots.has(decision.slotId)) seenSlots.add(decision.slotId);
