@@ -4,13 +4,14 @@ import { summarize, type Summary } from './core/summary';
 import { appendLog, loadSettings, modeKey, recordBest, saveSettings, type Settings } from './storage';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { GameScreen } from './ui/GameScreen';
+import { QuizScreen } from './ui/QuizScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
 
 const WIDTH = 844;
 const HEIGHT = 390;
 
 type View =
-  | { name: 'title' | 'setup' }
+  | { name: 'title' | 'setup' | 'quiz' }
   | { name: 'howTo'; next: 'title' | 'setup' }
   | { name: 'game'; config: MatchConfig }
   | { name: 'result'; config: MatchConfig; summary: Summary; previousBest: number | null };
@@ -78,6 +79,7 @@ export function App() {
           <Title
             sound={settings.sound}
             onStart={openSetup}
+            onQuiz={() => setView({ name: 'quiz' })}
             onHowTo={() => setView({ name: 'howTo', next: 'title' })}
             onToggleSound={() => update({ ...settings, sound: !settings.sound })}
           />
@@ -92,6 +94,9 @@ export function App() {
         )}
         {view.name === 'setup' && (
           <Setup settings={settings} onChange={update} onStart={start} onBack={() => setView({ name: 'title' })} />
+        )}
+        {view.name === 'quiz' && (
+          <QuizScreen levelId={settings.levelId} onQuit={() => setView({ name: 'title' })} />
         )}
         {view.name === 'game' && (
           <GameScreen config={view.config} onFinish={finish} onQuit={() => setView({ name: 'title' })} />

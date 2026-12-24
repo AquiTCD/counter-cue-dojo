@@ -5,10 +5,8 @@ import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { Fighter, type Pose } from './Fighter';
+import { FOE, INK, scenes, slotPoses } from './scenes';
 import { gradeMarks, verdictLabels } from './text';
-
-const INK = '#1d1a16';
-const FOE = '#6e1c12';
 
 const keys: Record<string, Control> = {
   a: 'back',
@@ -24,30 +22,6 @@ const taskViews: Record<TaskKind, { pose: Pose; x: number; label: string }> = {
   jump: { pose: 'jump', x: 420, label: '飛' },
   rush: { pose: 'rush', x: 390, label: '突' },
   whiff: { pose: 'windup', x: 450, label: '振' },
-};
-
-const slotPoses: Record<string, Pose> = { A: 'down', B: 'guard', C: 'reel' };
-
-/** What is visible after a choice: [player, opponent]. Keyed by observation so hidden habits look alike. */
-const scenes: Record<string, [Pose, Pose]> = {
-  blocked: ['attack', 'guard'],
-  guarding: ['stand', 'guard'],
-  thrown: ['attack', 'down'],
-  teched: ['reel', 'reel'],
-  techWhiff: ['stand', 'attack'],
-  counterHit: ['attack', 'reel'],
-  gotHit: ['reel', 'attack'],
-  jabHit: ['reel', 'attack'],
-  lateJab: ['stand', 'attack'],
-  reversal: ['reel', 'jump'],
-  reversalWhiff: ['stand', 'jump'],
-  jumpCaught: ['attack', 'reel'],
-  jumped: ['attack', 'jump'],
-  jumpedAway: ['stand', 'jump'],
-  throwJumped: ['attack', 'jump'],
-  parried: ['reel', 'parry'],
-  parryThrown: ['attack', 'down'],
-  parryWhiff: ['stand', 'parry'],
 };
 
 const portraitQuery = '(orientation: portrait)';

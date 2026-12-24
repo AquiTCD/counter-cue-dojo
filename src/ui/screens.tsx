@@ -10,6 +10,7 @@ const labelOf = (list: { id: string; label: string }[], id: string) => list.find
 export function Title(props: {
   sound: boolean;
   onStart: () => void;
+  onQuiz: () => void;
   onHowTo: () => void;
   onToggleSound: () => void;
 }) {
@@ -21,6 +22,9 @@ export function Title(props: {
         稽古を始める
       </button>
       <div className="row">
+        <button className="button" onClick={props.onQuiz}>
+          座学(クイズ)
+        </button>
         <button className="button" onClick={props.onHowTo}>
           遊び方
         </button>

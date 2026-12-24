@@ -446,6 +446,66 @@ td {
   font-size: 11px;
 }
 
+.quiz {
+  justify-content: space-between;
+  text-align: center;
+}
+
+.quiz-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  font-size: 20px;
+}
+
+.quiz-score {
+  margin-left: auto;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quiz-stage {
+  position: relative;
+  align-self: stretch;
+  flex: 1;
+  min-height: 130px;
+  margin: 0 -32px;
+}
+
+.quiz-stage .fighter {
+  top: auto;
+  bottom: 0;
+}
+
+.quiz-note {
+  font-size: 15px;
+}
+
+.quiz-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+}
+
+.quiz-answer strong {
+  font-size: 24px;
+}
+
+.quiz-answer .right {
+  color: var(--shu);
+}
+
+.quiz-answer .wrong {
+  color: var(--ai);
+}
+
+.quiz-reason {
+  font-size: 13px;
+}
+
 .rotate {
   display: none;
 }

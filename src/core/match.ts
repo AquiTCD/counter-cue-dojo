@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { candidates, cellOf, judge, remember, streak, type Observed, type Verdict } from './judge';
+import { adaptedHabit, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
 import { answerTask, makeTask, taskLimits, type NeutralTask } from './neutral';
 import { dealHabits, mulberry32, nextInterval, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
 import type { Grade, Level, OptionId, Pack, Slot } from './types';
@@ -250,19 +250,12 @@ export class Match {
     if (option && cell) {
       const next = remember(this.pack, this.level, history, { option, observation: cell.observation });
       this.history[slot.id] = next;
-      this.adapt(slot.id, option, next);
+      this.habits[slot.id] = adaptedHabit(this.pack, habitId, next, option, this.rng);
     }
     this.lastSeenAt[slot.id] = now;
     this.decisions.push(decision);
     this.enter('result', now);
     this.events.push({ type: 'decided', decision });
-  }
-
-  private adapt(slotId: string, option: OptionId, history: readonly Observed[]): void {
-    const rule = this.pack.adaptations.find((a) => a.option === option && a.from.includes(this.habits[slotId]!));
-    if (!rule) return;
-    const chance = Math.min(0.7, 0.35 * (streak(history, option) - 1));
-    if (chance > 0 && this.rng() < chance) this.habits[slotId] = rule.to;
   }
 
   private endRound(now: number): void {

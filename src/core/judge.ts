@@ -48,6 +48,38 @@ export function remember(pack: Pack, level: Level, history: readonly Observed[],
   return candidates(pack, level, next).length > 0 ? next : [seen];
 }
 
+/** The habit the opponent holds after this choice, given the pack's adaptation rules. */
+export function adaptedHabit(
+  pack: Pack,
+  habitId: string,
+  history: readonly Observed[],
+  option: OptionId,
+  rng: () => number,
+): string {
+  const rule = pack.adaptations.find((a) => a.option === option && a.from.includes(habitId));
+  if (!rule) return habitId;
+  const chance = Math.min(0.7, 0.35 * (streak(history, option) - 1));
+  return chance > 0 && rng() < chance ? rule.to : habitId;
+}
+
+/** The choices that are sound with what is known, without peeking at the habit. */
+export function advise(pack: Pack, level: Level, history: readonly Observed[]): OptionId[] {
+  const pool = candidates(pack, level, history);
+  const informed = pool.length < Object.keys(level.habitWeights).length;
+  const needsEvidence = (option: OptionId) => pack.options.find((o) => o.id === option)?.requiresEvidence === true;
+  const grades = (option: OptionId) => pool.map((habit) => cellOf(pack, habit, option).grade);
+
+  // With nothing seen, every choice is a fair way to find out.
+  if (!informed) return level.optionIds;
+  const agreed = commonBest(pack, level, pool);
+  if (agreed.length > 0) return agreed;
+  const safe = level.optionIds.filter(
+    (o) => !needsEvidence(o) && grades(o).every((g) => value[g] >= 0) && grades(o).some((g) => value[g] > 0),
+  );
+  if (safe.length > 0) return safe;
+  return level.optionIds.filter((o) => grades(o).every((g) => value[g] >= 0));
+}
+
 /** Judges a choice by what the player could know before making it. */
 export function judge(
   pack: Pack,
