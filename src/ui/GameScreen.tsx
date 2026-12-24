@@ -5,6 +5,7 @@ import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { Fighter, type Pose } from './Fighter';
+import { PixiSmoke } from './pixi/Smoke';
 import { FOE, INK, scenes, slotPoses } from './scenes';
 import { failureReasonLabels, gradeMarks, taskCorrectInputLabels, verdictLabels } from './text';
 
@@ -200,6 +201,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       )}
 
       <div className="floor" />
+      <PixiSmoke />
       <Fighter pose={me} color={INK} x={meX} />
       <Fighter pose={foe} color={FOE} x={foeX} facingLeft />
 
