@@ -1,0 +1,50 @@
+[tools]
+node = "22.19.0"
+pnpm = "11.25.0"
+
+[env]
+_.path = ["{{config_root}}/node_modules/.bin"]
+
+[tasks.setup]
+description = "Install dependencies from the lockfile"
+run = "pnpm install --frozen-lockfile"
+
+[tasks.dev]
+description = "Start the development server (localhost)"
+run = "vite"
+
+[tasks."dev:lan"]
+description = "Start the development server for devices on the same network (HTTP)"
+run = "vite --host"
+
+[tasks.test]
+description = "Run unit tests"
+run = "vitest run"
+
+[tasks.typecheck]
+description = "Type check without emitting"
+run = "tsc --noEmit"
+
+[tasks.build]
+description = "Type check and build into dist/"
+depends = ["typecheck"]
+run = "vite build"
+
+[tasks.check]
+description = "Everything that must pass before a commit"
+depends = ["test", "build"]
+
+# dev-expose exists only on the Linux host. It serves the built PWA over LAN HTTPS,
+# which real devices need for the service worker and the clipboard.
+[tasks.expose]
+description = "Publish the production build on the LAN with dev-expose (Linux)"
+depends = ["build"]
+run = 'dev-expose start counter-cue-dojo --ttl 4h -- "$(command -v mise)" exec -- vite preview --host 127.0.0.1 --port {PORT} --strictPort'
+
+[tasks."expose:stop"]
+description = "Stop the LAN preview"
+run = "dev-expose stop counter-cue-dojo"
+
+[tasks."expose:list"]
+description = "List running LAN previews"
+run = "dev-expose list"

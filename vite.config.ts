@@ -1,8 +1,20 @@
+import { existsSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** The LAN domain stays on the host that runs dev-expose, never in the repository. */
+function previewHosts(): string[] {
+  const conf = '/etc/dev-expose.conf';
+  const domain =
+    process.env.DEV_EXPOSE_DOMAIN ??
+    (existsSync(conf) ? readFileSync(conf, 'utf8').match(/^DEV_PREVIEW_DOMAIN=["']?([^"'\s]+)/m)?.[1] : undefined);
+  return domain ? [`.dev.${domain}`] : [];
+}
+
 export default defineConfig({
+  server: { allowedHosts: previewHosts() },
+  preview: { allowedHosts: previewHosts() },
   plugins: [
     react(),
     VitePWA({
