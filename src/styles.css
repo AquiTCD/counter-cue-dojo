@@ -265,31 +265,39 @@ button {
    recessed shu inlay ring, and four brass corner rivets — framed like a hung scroll (two small
    tassels dropping from its lower corners), with its own escalation language — frame, inlay and
    tassel color all shift, not just the digits — as time runs out. */
+/* A round medal, not a plate: a thick wood-grain outer ring, a dark recess groove, and an inlaid
+   shu ring around the dial face — matching the reference concept art's timer medallion instead of
+   the squared-off nameplate shape used everywhere else. Four brass studs sit on the ring itself
+   (at 12/3/6/9 o'clock) rather than in the corners a circle doesn't have. */
 .hud-time {
   left: 50%;
   transform: translateX(-50%);
-  width: 92px;
-  padding: 5px 0 6px;
-  border-radius: 4px;
-  border: 3px solid #5a4830;
+  width: 94px;
+  height: 94px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 7px solid #4a3722;
   text-align: center;
-  font-size: 33px;
+  font-size: 32px;
   font-weight: 700;
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   background:
-    radial-gradient(circle 2.5px at 7px 7px, #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at calc(100% - 7px) 7px, #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at 7px calc(100% - 7px), #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at calc(100% - 7px) calc(100% - 7px), #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at 47px 8px, #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at 86px 47px, #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at 47px 86px, #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at 8px 47px, #c9972e 65%, transparent 100%),
     var(--washi),
-    linear-gradient(165deg, #3c3226 0%, #241d15 55%, #1a1510 100%);
+    radial-gradient(circle at 35% 28%, #322a20 0%, var(--ink) 72%);
   color: var(--paper);
   box-shadow:
-    inset 0 0 0 1px #140f0a,
-    inset 0 0 0 4px rgb(169 42 25 / 32%),
-    inset 0 2px 0 rgb(255 255 255 / 14%),
-    inset 0 -4px 8px rgb(0 0 0 / 55%),
+    inset 0 0 0 4px #1a120a,
+    inset 0 0 0 7px var(--shu-deep),
+    inset 0 0 0 8px #140f0a,
+    inset 0 3px 5px rgb(0 0 0 / 50%),
+    inset 0 -2px 4px rgb(255 255 255 / 10%),
     0 1px 0 rgb(255 255 255 / 18%),
     0 4px 10px rgb(29 26 22 / 45%);
   text-shadow:
@@ -309,21 +317,22 @@ button {
 }
 
 .hud-time::before {
-  left: 18px;
+  left: 26px;
 }
 
 .hud-time::after {
-  right: 18px;
+  right: 26px;
 }
 
 .hud-time.warning {
   border-color: #c9972e;
   color: #ffd27a;
   box-shadow:
-    inset 0 0 0 1px #140f0a,
-    inset 0 0 0 4px rgb(201 151 46 / 38%),
-    inset 0 2px 0 rgb(255 255 255 / 14%),
-    inset 0 -4px 8px rgb(0 0 0 / 55%),
+    inset 0 0 0 4px #1a120a,
+    inset 0 0 0 7px rgb(201 151 46 / 55%),
+    inset 0 0 0 8px #140f0a,
+    inset 0 3px 5px rgb(0 0 0 / 50%),
+    inset 0 -2px 4px rgb(255 255 255 / 10%),
     0 1px 0 rgb(255 255 255 / 18%),
     0 0 14px rgb(201 151 46 / 35%);
 }
@@ -399,6 +408,10 @@ button {
    plain paper disc reads as the weakest link the moment anything nearby gets real framing: an
    inner shu ring (the same inlay language as the clock/nameplate) plus the same metal bezel the
    buttons now carry, so it reads as a struck token rather than a circle floating on the stage. */
+/* Matches the reference concept art's glowing "危" warning medallion: a dark dial face (not a
+   paper-colored one) with the kanji itself in shu, a shu inlay ring, and a soft radiating glow
+   that breathes slowly — reads as "something is about to happen," not a neutral info label, which
+   is what a task mark actually is every time one appears. */
 .task-mark {
   position: absolute;
   left: 387px;
@@ -407,18 +420,32 @@ button {
   height: 70px;
   display: grid;
   place-items: center;
-  border: 4px solid var(--ink);
+  border: 4px solid #241a0f;
   border-radius: 50%;
   font-size: 38px;
   font-family: var(--font-display);
-  background: radial-gradient(circle at 35% 25%, #fffaf0 0%, var(--paper) 60%, var(--paper-deep) 100%);
+  color: var(--shu);
+  background: radial-gradient(circle at 35% 25%, #332b22 0%, var(--ink) 75%);
   box-shadow:
-    inset 0 2px 3px rgb(255 255 255 / 60%),
-    inset 0 -3px 6px rgb(29 26 22 / 15%),
-    inset 0 0 0 3px rgb(169 42 25 / 22%),
-    0 1px 0 rgb(255 255 255 / 30%),
-    0 0 0 3px rgb(29 26 22 / 10%),
-    0 3px 8px rgb(29 26 22 / 28%);
+    inset 0 0 0 3px var(--shu-deep),
+    inset 0 2px 3px rgb(255 255 255 / 10%),
+    inset 0 -3px 6px rgb(0 0 0 / 40%),
+    0 1px 0 rgb(255 255 255 / 15%),
+    0 0 14px 3px rgb(169 42 25 / 40%),
+    0 3px 8px rgb(29 26 22 / 30%);
+  animation: task-mark-glow 1400ms ease-in-out infinite;
+}
+
+@keyframes task-mark-glow {
+  50% {
+    box-shadow:
+      inset 0 0 0 3px var(--shu-deep),
+      inset 0 2px 3px rgb(255 255 255 / 10%),
+      inset 0 -3px 6px rgb(0 0 0 / 40%),
+      0 1px 0 rgb(255 255 255 / 15%),
+      0 0 22px 6px rgb(169 42 25 / 60%),
+      0 3px 8px rgb(29 26 22 / 30%);
+  }
 }
 
 /* A judged N-task reads a verdict (hit/miss), not a bare glyph floating over the player: a brush-
@@ -786,6 +813,30 @@ button {
 .pad-control-offense:active {
   background: radial-gradient(circle at 35% 25%, #34302a 0%, var(--ink) 100%);
   color: var(--paper);
+}
+
+/* The 4 directional buttons float as 4 separate discs with nothing tying them together — the
+   reference concept art (NanoBanana) instead mounts them on one round wooden plate, which is
+   what makes them read as a real d-pad instead of 4 incidental circles that happen to be near
+   each other. Sized to the 4 buttons' own bounding circle (centers at x=53/177/115/115,
+   y=281/281/219/343) plus enough margin to read as a plate, not a tight collar. */
+.dpad-base {
+  position: absolute;
+  left: 11px;
+  top: 177px;
+  width: 208px;
+  height: 208px;
+  border-radius: 50%;
+  background:
+    var(--washi),
+    radial-gradient(circle at 32% 28%, #6b5436 0%, #4a3722 55%, #2a1d10 100%);
+  border: 4px solid #241a0f;
+  box-shadow:
+    inset 0 4px 8px rgb(0 0 0 / 45%),
+    inset 0 -2px 5px rgb(255 255 255 / 8%),
+    0 1px 0 rgb(255 255 255 / 15%),
+    0 4px 10px rgb(29 26 22 / 35%);
+  pointer-events: none;
 }
 
 .pad-back {
@@ -1324,6 +1375,7 @@ button {
   .totals strong,
   .slot-card,
   .preview-seal,
+  .task-mark,
   .seal {
     animation: none;
   }

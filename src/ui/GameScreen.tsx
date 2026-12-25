@@ -310,6 +310,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           />
         ) : (
           <>
+            <div className="dpad-base" />
             {pad(
               'back',
               phase === 'decide' ? decideLabels.back! : '◀',
