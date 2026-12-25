@@ -358,6 +358,7 @@ button {
   text-align: center;
   font-size: 56px;
   letter-spacing: 10px;
+  animation: banner-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
 .pad {
@@ -603,6 +604,16 @@ td {
   }
 }
 
+/* Round/break banner entrance: a small anticipation overshoot (cubic-bezier above) before it
+   settles, so the round's own "ritual threshold" moment has a little weight instead of just
+   popping into place. */
+@keyframes banner-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
 @keyframes stamp {
   from {
     transform: scale(2);
@@ -656,7 +667,10 @@ td {
   .shake,
   .cutin,
   .flash,
-  .verdict.read strong {
+  .verdict.read strong,
+  .banner,
+  .task-feedback.hit,
+  .task-feedback.bonus {
     animation: none;
   }
 }

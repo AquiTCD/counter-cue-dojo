@@ -22,6 +22,7 @@ const keys: Record<string, Control> = {
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
 
 const portraitQuery = '(orientation: portrait)';
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
 interface Props {
   config: MatchConfig;
@@ -38,6 +39,9 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
   const finished = useRef(false);
   const [isPaused, setPaused] = useState(false);
   const [hintsOn, setHintsOn] = useState(true);
+  // Pixi's idle sway/impact pulse are JS-driven, not CSS, so they need their own reduced-motion
+  // check (the stylesheet's @media block can't reach them).
+  const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setFrame] = useState(0);
   const finish = useRef(onFinish);
   finish.current = onFinish;
@@ -207,7 +211,7 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
       )}
 
       <div className="floor" />
-      <Stage view={view} scale={scale} now={now} impact={impact} />
+      <Stage view={view} scale={scale} now={reducedMotion ? 0 : now} impact={reducedMotion ? 0 : impact} />
 
       {phase === 'neutral' && task && <div className="task-mark">{taskLabels[task.kind]}</div>}
       {feedback && (
