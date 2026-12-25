@@ -9,8 +9,7 @@ extend({ Container, Graphics, Sprite, Text });
 
 // Real sprites generated so far (NanoBanana via the agy CLI, see .scratch/pixi-rework/sprite-spec.md
 // for the rest of the plan). `parry` is still missing (generation hit a quota limit) and still
-// falls back to a tinted placeholder block below. These are 128x128 transparent PNGs, foe-only,
-// facing left.
+// falls back to a tinted placeholder block below. These are 128x128 transparent PNGs, facing left.
 const foeTextureUrls: Partial<Record<string, string>> = {
   stand: `${import.meta.env.BASE_URL}sprites/foe/stand.png`,
   'jump-windup': `${import.meta.env.BASE_URL}sprites/foe/jump-windup.png`,
@@ -24,12 +23,24 @@ const foeTextureUrls: Partial<Record<string, string>> = {
   reel: `${import.meta.env.BASE_URL}sprites/foe/reel.png`,
 };
 
-/** Loads every known foe sprite once and keeps them keyed by pose; undefined until loaded. */
-function useFoeTextures(): Partial<Record<string, Texture>> | null {
+// The player only ever shows up as one of the few poses scenes.ts's observation map actually
+// assigns them (stand plus whatever `scenes`'s first element uses) — a much smaller set than the
+// foe's full task/windup roster. Drawn facing right (toward the foe), not a mirrored foe asset.
+const inkTextureUrls: Partial<Record<string, string>> = {
+  stand: `${import.meta.env.BASE_URL}sprites/ink/stand.png`,
+  attack: `${import.meta.env.BASE_URL}sprites/ink/attack.png`,
+  reel: `${import.meta.env.BASE_URL}sprites/ink/reel.png`,
+  jump: `${import.meta.env.BASE_URL}sprites/ink/jump.png`,
+};
+
+/** Loads a fixed set of sprites once and keeps them keyed by pose; null until loaded, and a
+ *  pose missing from `urls` (or one whose file 404s) just stays undefined in the result, so
+ *  callers fall back to the tinted placeholder per-pose rather than for the whole fighter. */
+function useTextures(urls: Partial<Record<string, string>>): Partial<Record<string, Texture>> | null {
   const [textures, setTextures] = useState<Partial<Record<string, Texture>> | null>(null);
   useEffect(() => {
     let cancelled = false;
-    const entries = Object.entries(foeTextureUrls) as [string, string][];
+    const entries = Object.entries(urls) as [string, string][];
     Assets.load(entries.map(([, url]) => url)).then((loaded: Record<string, Texture>) => {
       if (cancelled) return;
       const byPose: Partial<Record<string, Texture>> = {};
@@ -39,7 +50,7 @@ function useFoeTextures(): Partial<Record<string, Texture>> | null {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [urls]);
   return textures;
 }
 
@@ -146,6 +157,7 @@ function PreviewBadge({ preview }: { preview: NonNullable<StageView['preview']> 
 interface PixiSceneProps {
   view: StageView;
   foeTextures: Partial<Record<string, Texture>> | null;
+  inkTextures: Partial<Record<string, Texture>> | null;
   now: number;
   /** 0 (nothing just happened) to 1 (right on top of a hit), eases back down to 0 on its own. */
   impact: number;
@@ -189,7 +201,7 @@ function AmbientMotes({ now }: { now: number }) {
 }
 
 /** The actual Pixi scene graph, rendered once `onInit` has fired on the Application around it. */
-function PixiScene({ view, foeTextures, now, impact }: PixiSceneProps) {
+function PixiScene({ view, foeTextures, inkTextures, now, impact }: PixiSceneProps) {
   // A small, brief uniform "breath" on a hit lands, so a read registers on the stage itself and
   // not only in the DOM overlay's flash/shake, which never reached the Pixi-rendered fighters.
   const pulse = 1 + impact * 0.08;
@@ -197,7 +209,7 @@ function PixiScene({ view, foeTextures, now, impact }: PixiSceneProps) {
     <>
       <AmbientMotes now={now} />
       <pixiContainer scale={pulse} pivot={{ x: 422, y: fighterY }} x={422} y={fighterY}>
-        <FighterBody view={view.me} baseColor={INK} now={now} />
+        <FighterBody view={view.me} baseColor={INK} texture={inkTextures?.[view.me.pose]} now={now} />
         <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} now={now} />
         {view.preview && <PreviewBadge preview={view.preview} />}
       </pixiContainer>
@@ -249,7 +261,8 @@ export function Stage({
 }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const foeTextures = useFoeTextures();
+  const foeTextures = useTextures(foeTextureUrls);
+  const inkTextures = useTextures(inkTextureUrls);
   // The canvas is a fixed 844x390 buffer stretched by a CSS scale (App.tsx); resolution needs to
   // account for both that scale and the device's own pixel ratio, or it looks soft on phones.
   const resolution = Math.min(window.devicePixelRatio * scale, 3);
@@ -282,7 +295,7 @@ export function Stage({
               antialias
               onInit={() => setReady(true)}
             >
-              <PixiScene view={view} foeTextures={foeTextures} now={now} impact={impact} />
+              <PixiScene view={view} foeTextures={foeTextures} inkTextures={inkTextures} now={now} impact={impact} />
             </Application>
           </PixiErrorBoundary>
         </div>
