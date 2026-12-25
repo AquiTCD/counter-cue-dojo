@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Match, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import type { TaskKind } from '../core/neutral';
 import type { Control } from '../input/gate';
@@ -44,12 +44,17 @@ const positionClass: Record<keyof ButtonLayout, string> = {
 };
 
 export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, buttonLayout }: Props) {
-  const positionOf = (control: AttackControl): string => {
-    const [position] = (Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]).find(
-      ([, c]) => c === control,
-    )!;
-    return positionClass[position];
-  };
+  // Settings stores the layout position-first (what sits in this corner?), since that's what the
+  // Setup editor swaps; GameScreen needs the reverse (what corner does this control sit in?), so
+  // invert it once per layout change rather than scanning on every pad() call.
+  const classByControl = useMemo(() => {
+    const result = {} as Record<AttackControl, string>;
+    for (const [position, control] of Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]) {
+      result[control] = positionClass[position];
+    }
+    return result;
+  }, [buttonLayout]);
+  const positionOf = (control: AttackControl): string => classByControl[control];
   const [match] = useState(() => new Match(sf6, config, 0));
   const clock = useRef(0);
   const paused = useRef(false);

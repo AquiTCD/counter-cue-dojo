@@ -12,12 +12,13 @@ const directions: { control: Direction; angle: number }[] = [
   { control: 'up', angle: 270 },
 ];
 
-const deadZone = 10; // px of drag before any direction engages, so a resting thumb stays neutral
+export const deadZone = 10; // px of drag before any direction engages, so a resting thumb stays neutral
 
 /** Snaps a drag vector to the nearest of the 4 directions, or none inside the dead zone. Only
  * ever reports one direction at a time (no diagonals): this game's directions are mutually
- * exclusive poses (back/forward/up/down), not a combinable 8-way move set. */
-function snap(dx: number, dy: number): Direction | null {
+ * exclusive poses (back/forward/up/down), not a combinable 8-way move set. Exported for its own
+ * unit test — this is the one bit of real logic in an otherwise DOM-driven component. */
+export function snap(dx: number, dy: number): Direction | null {
   const dist = Math.hypot(dx, dy);
   if (dist < deadZone) return null;
   const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
