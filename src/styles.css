@@ -53,6 +53,14 @@ body,
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
+/* The dojo backdrop (public/bg/dojo.webp, NanoBanana-generated) replaces the old flat radial
+   gradient: a real interior — shoji screens, support beams, a floor receding into depth — instead
+   of an empty tinted plane the fighters stood on with nothing behind them. Generated deliberately
+   low-contrast and desaturated (luminance 104-232, mean 204) so HUD plates and character
+   silhouettes placed on top of it stay legible without the image needing a dedicated scrim.
+   `--washi`'s fiber-noise layer stays on top of it, unlike everything else that still gets flat
+   color: a backdrop photo this large still benefits from the same paper-grain texture the rest of
+   the UI carries, or it reads as a pasted-in image instead of the same material. */
 .stage {
   position: absolute;
   left: 50%;
@@ -62,7 +70,7 @@ body,
   overflow: hidden;
   background:
     var(--washi),
-    radial-gradient(ellipse at 50% 40%, #f6efdd 0%, #eadfc6 62%, #d8c9a6 100%);
+    url('/bg/dojo.webp') center / cover no-repeat;
   /* A thin top light rim (specular) plus a soft inset vignette at the edges, instead of a
      perfectly flat plane. */
   box-shadow:
