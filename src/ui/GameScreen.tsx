@@ -41,6 +41,9 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
   const [, setFrame] = useState(0);
   const finish = useRef(onFinish);
   finish.current = onFinish;
+  // Smooths the foe's idle<->wind-up x so the tell reads as a pose change, not a position jump.
+  const smoothFoeX = useRef<number | null>(null);
+  const smoothFoeXAt = useRef<number | null>(null);
 
   const pause = (byHand = false) => {
     if (paused.current) return;
@@ -134,7 +137,18 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
   const roundLength = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? roundLength : match.roundEndsAt - now;
 
-  const view = stageView(match, now);
+  const rawView = stageView(match, now);
+  // Scene-level transitions (cut-in, decision, round start) snap; the ordinary neutral loop
+  // (idle distance <-> wind-up <-> live task) eases, since it shares one continuous foe lane.
+  const dt = smoothFoeXAt.current === null ? 0 : Math.max(0, now - smoothFoeXAt.current);
+  smoothFoeXAt.current = now;
+  if (smoothFoeX.current === null || !(phase === 'neutral' && !interrupted)) {
+    smoothFoeX.current = rawView.foe.x;
+  } else if (dt > 0) {
+    const tau = 90; // ms
+    smoothFoeX.current += (rawView.foe.x - smoothFoeX.current) * (1 - Math.exp(-dt / tau));
+  }
+  const view = { ...rawView, foe: { ...rawView.foe, x: smoothFoeX.current } };
 
   const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
   const keiseiFeedback =

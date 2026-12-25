@@ -139,8 +139,8 @@ export class Match {
   }
 
   /** The next task's kind and timing, known before it's shown, so its wind-up can be read as a tell. */
-  get upcomingTask(): { kind: TaskKind; at: number; windupMs: number } | null {
-    return this.upcomingTaskInfo;
+  get upcomingTask(): Readonly<{ kind: TaskKind; at: number; windupMs: number }> | null {
+    return this.upcomingTaskInfo ? { ...this.upcomingTaskInfo } : null;
   }
 
   /** The slot a won neutral exchange is about to cut in to, while the offense button is lit. */
