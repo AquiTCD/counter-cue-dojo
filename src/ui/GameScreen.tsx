@@ -27,9 +27,11 @@ interface Props {
   config: MatchConfig;
   onFinish: (match: Match) => void;
   onQuit: () => void;
+  /** The CSS scale the fixed-size stage is drawn at; feeds Pixi's canvas resolution. */
+  scale: number;
 }
 
-export function GameScreen({ config, onFinish, onQuit }: Props) {
+export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
   const [match] = useState(() => new Match(sf6, config, 0));
   const clock = useRef(0);
   const paused = useRef(false);
@@ -181,7 +183,7 @@ export function GameScreen({ config, onFinish, onQuit }: Props) {
       )}
 
       <div className="floor" />
-      <Stage view={view} />
+      <Stage view={view} scale={scale} />
 
       {phase === 'neutral' && task && <div className="task-mark">{taskLabels[task.kind]}</div>}
       {feedback && (

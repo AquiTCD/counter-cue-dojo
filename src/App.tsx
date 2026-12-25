@@ -99,7 +99,7 @@ export function App() {
           <QuizScreen levelId={settings.levelId} onQuit={() => setView({ name: 'title' })} />
         )}
         {view.name === 'game' && (
-          <GameScreen config={view.config} onFinish={finish} onQuit={() => setView({ name: 'title' })} />
+          <GameScreen config={view.config} onFinish={finish} onQuit={() => setView({ name: 'title' })} scale={scale} />
         )}
         {view.name === 'result' && (
           <Result

@@ -78,13 +78,25 @@ function FighterBody({
 }) {
   // Generated sprites were already drawn facing left, so they don't need the mirror flip
   // the placeholder block (drawn direction-less) uses to face the foe toward the player.
+  // The flip is scoped to an inner container so the pose label (a sibling) never mirrors.
   const flip = texture ? 1 : facingLeft ? -1 : 1;
   return (
-    <pixiContainer x={view.x + fighterCenterOffset} y={fighterY} scale={{ x: flip, y: 1 }}>
-      {texture ? (
-        <pixiSprite texture={texture} anchor={{ x: 0.5, y: 1 }} width={fighterHeight} height={fighterHeight} />
-      ) : (
-        <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
+    <pixiContainer x={view.x + fighterCenterOffset} y={fighterY}>
+      <pixiContainer scale={{ x: flip, y: 1 }}>
+        {texture ? (
+          <pixiSprite texture={texture} anchor={{ x: 0.5, y: 1 }} width={fighterHeight} height={fighterHeight} />
+        ) : (
+          <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
+        )}
+      </pixiContainer>
+      {!texture && (
+        <pixiText
+          text={view.pose}
+          anchor={0.5}
+          x={0}
+          y={-fighterHeight - 12}
+          style={{ fontSize: 11, fill: baseColor, fontFamily: 'sans-serif' }}
+        />
       )}
     </pixiContainer>
   );
@@ -93,21 +105,12 @@ function FighterBody({
 function PlaceholderBlock({ pose, baseColor }: { pose: string; baseColor: string }) {
   const tint = poseColors[pose] ?? hexColor(baseColor);
   return (
-    <>
-      <pixiGraphics
-        draw={(g) => {
-          g.clear();
-          g.roundRect(-fighterWidth / 2, -fighterHeight, fighterWidth, fighterHeight, 10).fill({ color: tint });
-        }}
-      />
-      <pixiText
-        text={pose}
-        anchor={0.5}
-        x={0}
-        y={-fighterHeight - 12}
-        style={{ fontSize: 11, fill: baseColor, fontFamily: 'sans-serif' }}
-      />
-    </>
+    <pixiGraphics
+      draw={(g) => {
+        g.clear();
+        g.roundRect(-fighterWidth / 2, -fighterHeight, fighterWidth, fighterHeight, 10).fill({ color: tint });
+      }}
+    />
   );
 }
 
@@ -172,10 +175,13 @@ const initWatchdogMs = 3000;
  * then (and stay forever if Pixi never reports ready, or a component inside it throws), so there
  * is no blank gap during Pixi's async startup and no silent failure if it can't start at all.
  */
-export function Stage({ view }: { view: StageView }) {
+export function Stage({ view, scale }: { view: StageView; scale: number }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const foeTextures = useFoeTextures();
+  // The canvas is a fixed 844x390 buffer stretched by a CSS scale (App.tsx); resolution needs to
+  // account for both that scale and the device's own pixel ratio, or it looks soft on phones.
+  const resolution = Math.min(window.devicePixelRatio * scale, 3);
 
   useEffect(() => {
     if (ready || failed) return;
@@ -196,7 +202,15 @@ export function Stage({ view }: { view: StageView }) {
       {!failed && (
         <div className="pixi-stage" style={{ opacity: ready ? 1 : 0 }}>
           <PixiErrorBoundary onFail={() => setFailed(true)}>
-            <Application width={844} height={390} backgroundAlpha={0} antialias onInit={() => setReady(true)}>
+            <Application
+              width={844}
+              height={390}
+              resolution={resolution}
+              autoDensity
+              backgroundAlpha={0}
+              antialias
+              onInit={() => setReady(true)}
+            >
               <PixiScene view={view} foeTextures={foeTextures} />
             </Application>
           </PixiErrorBoundary>
