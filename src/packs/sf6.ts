@@ -80,14 +80,14 @@ export const sf6: Pack = {
       // Same 4 options as advanced, but the habit mix itself is the harder opponent: light on the
       // easy reads (guard/mash), heavy on the ones that punish a flat answer (parry/fuzzy*/reversal).
       habitWeights: {
-        guard: 8,
-        delayTech: 12,
-        mash: 6,
+        guard: 9,
+        delayTech: 13,
+        mash: 8,
         fuzzyMash: 16,
-        reversal: 14,
+        reversal: 13,
         fastJump: 10,
-        fuzzyJump: 16,
-        parry: 18,
+        fuzzyJump: 15,
+        parry: 16,
       },
     },
   ],
