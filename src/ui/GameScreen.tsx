@@ -3,10 +3,12 @@ import { Match, timing, type MatchConfig, type MatchEvent } from '../core/match'
 import type { TaskKind } from '../core/neutral';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
+import type { ControlScheme } from '../storage';
 import { play, unlockAudio } from './audio';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { failureReasonLabels, gradeMarks, taskCorrectInputLabels, verdictLabels } from './text';
+import { VirtualStick } from './VirtualStick';
 
 const keys: Record<string, Control> = {
   a: 'back',
@@ -30,9 +32,10 @@ interface Props {
   onQuit: () => void;
   /** The CSS scale the fixed-size stage is drawn at; feeds Pixi's canvas resolution. */
   scale: number;
+  controlScheme: ControlScheme;
 }
 
-export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
+export function GameScreen({ config, onFinish, onQuit, scale, controlScheme }: Props) {
   const [match] = useState(() => new Match(sf6, config, 0));
   const clock = useRef(0);
   const paused = useRef(false);
@@ -140,6 +143,7 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
   const read = decision?.verdict === 'read';
   const roundLength = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? roundLength : match.roundEndsAt - now;
+  const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
 
   const rawView = stageView(match, now);
   // Scene-level transitions (cut-in, decision, round start) snap; the ordinary neutral loop
@@ -200,7 +204,11 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
       <div className="hud hud-left">
         第 {match.round} / {config.rounds} 戦
       </div>
-      <div className="hud hud-time">{Math.max(0, Math.ceil(timeLeft / 1000))}</div>
+      <div
+        className={`hud hud-time ${secondsLeft <= 5 ? 'critical' : secondsLeft <= 10 ? 'warning' : ''}`}
+      >
+        {secondsLeft}
+      </div>
       <button className="hud hud-pause" onClick={() => pause(true)}>
         一時停止
       </button>
@@ -267,23 +275,40 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
       {banner}
 
       <div className={phase === 'cutIn' ? 'controls locked' : 'controls'}>
-        {pad(
-          'back',
-          phase === 'decide' ? decideLabels.back! : '◀',
-          '後ろ',
-          'pad-back',
-          hintFor('back') ? 'hint' : '',
-        )}
-        {pad('forward', '▶', '前', 'pad-forward', phase === 'decide' && decideDims.includes('forward') ? 'dim' : '')}
-        {pad('up', '▲', '上', 'pad-up', phase === 'decide' && decideDims.includes('up') ? 'dim' : '')}
-        {pad(
-          'down',
-          '▼',
-          'しゃがみ',
-          'pad-down',
-          [hintFor('down') && 'hint', phase === 'decide' && decideDims.includes('down') && 'dim']
-            .filter(Boolean)
-            .join(' '),
+        {controlScheme === 'stick' ? (
+          <VirtualStick
+            match={match}
+            clock={clock}
+            paused={paused}
+            dim={phase === 'decide' ? (['up', 'down', 'forward'] as const) : []}
+          />
+        ) : (
+          <>
+            {pad(
+              'back',
+              phase === 'decide' ? decideLabels.back! : '◀',
+              '後ろ',
+              'pad-back',
+              hintFor('back') ? 'hint' : '',
+            )}
+            {pad(
+              'forward',
+              '▶',
+              '前',
+              'pad-forward',
+              phase === 'decide' && decideDims.includes('forward') ? 'dim' : '',
+            )}
+            {pad('up', '▲', '上', 'pad-up', phase === 'decide' && decideDims.includes('up') ? 'dim' : '')}
+            {pad(
+              'down',
+              '▼',
+              'しゃがみ',
+              'pad-down',
+              [hintFor('down') && 'hint', phase === 'decide' && decideDims.includes('down') && 'dim']
+                .filter(Boolean)
+                .join(' '),
+            )}
+          </>
         )}
         {pad(
           'heavy',

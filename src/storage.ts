@@ -5,12 +5,18 @@ export const schemaVersion = 1;
 const prefix = `ccd.v${schemaVersion}.`;
 const logLimit = 50;
 
+/** 'lever': discrete direction buttons (a leverless/Hitbox-style control, what this game has
+ *  always had). 'stick': a draggable virtual stick in the same spot, quantized to the same
+ *  8-way discrete directions underneath — both drive the exact same Control set. */
+export type ControlScheme = 'lever' | 'stick';
+
 export interface Settings {
   levelId: string;
   rounds: number;
   tempo: Tempo;
   sound: boolean;
   seenHowTo: boolean;
+  controlScheme: ControlScheme;
 }
 
 export const defaultSettings: Settings = {
@@ -19,6 +25,7 @@ export const defaultSettings: Settings = {
   tempo: 'slow',
   sound: true,
   seenHowTo: false,
+  controlScheme: 'lever',
 };
 
 export interface MatchLog extends MatchConfig {

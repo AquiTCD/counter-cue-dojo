@@ -162,6 +162,15 @@ export function Setup(props: {
         ]}
         onChange={(tempo) => onChange({ ...settings, tempo })}
       />
+      <Choice
+        name="移動"
+        value={settings.controlScheme}
+        options={[
+          ['lever', 'レバーレス'],
+          ['stick', 'スティック'],
+        ]}
+        onChange={(controlScheme) => onChange({ ...settings, controlScheme })}
+      />
       <div className="row">
         <button className="button" onClick={props.onBack}>
           戻る
@@ -212,42 +221,43 @@ export function Result(props: {
         </span>
       </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>状況</th>
-            <th>相手の癖</th>
-            <th>最善</th>
-            <th>読み切り</th>
-            <th>経過</th>
-          </tr>
-        </thead>
-        <tbody>
-          {summary.slots.map((s) => {
-            const slot = sf6.slots.find((x) => x.id === s.slotId)!;
-            return (
-              <tr key={s.slotId}>
-                <th>
-                  <span className="seal small" style={{ background: slot.color }}>
-                    {slot.kanji}
+      <div className="slot-cards">
+        {summary.slots.map((s) => {
+          const slot = sf6.slots.find((x) => x.id === s.slotId)!;
+          return (
+            <div className="slot-card" key={s.slotId}>
+              <div className="slot-card-head">
+                <span className="seal small" style={{ background: slot.color }}>
+                  {slot.kanji}
+                </span>
+                <strong>{slot.label}</strong>
+              </div>
+              <dl className="slot-card-stats">
+                <div>
+                  <dt>相手の癖</dt>
+                  <dd>{s.habitIds.map((id) => labelOf(sf6.habits, id)).join(' → ')}</dd>
+                </div>
+                <div>
+                  <dt>最善</dt>
+                  <dd>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</dd>
+                </div>
+                <div>
+                  <dt>読み切り</dt>
+                  <dd>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</dd>
+                </div>
+              </dl>
+              <div className="slot-card-history">
+                {s.decisions.map((d, i) => (
+                  <span key={i} className={`chip ${d.verdict}`} title={verdictLabels[d.verdict]}>
+                    {d.option ? labelOf(sf6.options, d.option).slice(0, 1) : '無'}
+                    {d.grade ? gradeMarks[d.grade] : ''}
                   </span>
-                </th>
-                <td>{s.habitIds.map((id) => labelOf(sf6.habits, id)).join(' → ')}</td>
-                <td>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</td>
-                <td>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</td>
-                <td className="history">
-                  {s.decisions.map((d, i) => (
-                    <span key={i} className={`chip ${d.verdict}`} title={verdictLabels[d.verdict]}>
-                      {d.option ? labelOf(sf6.options, d.option).slice(0, 1) : '無'}
-                      {d.grade ? gradeMarks[d.grade] : ''}
-                    </span>
-                  ))}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
       <p className="legend">経過の色: 朱 = 読み切り、藍 = 安全な選択、灰 = その他</p>
 
       <div className="row">

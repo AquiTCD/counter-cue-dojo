@@ -214,12 +214,31 @@ button {
   top: 16px;
 }
 
+/* A real "running clock" plate instead of bare digits: a recessed socket so it reads as its
+   own instrument, with its own escalation language as time runs out. */
 .hud-time {
-  left: 0;
-  width: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 84px;
+  padding: 2px 0;
+  border-radius: 8px;
   text-align: center;
-  font-size: 30px;
+  font-size: 32px;
   font-variant-numeric: tabular-nums;
+  background: linear-gradient(165deg, #2a241c 0%, var(--ink) 100%);
+  color: var(--paper);
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 45%),
+    inset 0 -1px 0 rgb(255 255 255 / 10%);
+}
+
+.hud-time.warning {
+  color: #ffd27a;
+}
+
+.hud-time.critical {
+  color: #ff8a65;
+  animation: time-pulse 650ms ease-in-out infinite;
 }
 
 .hud-pause {
@@ -333,6 +352,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 18px;
+  overflow: hidden;
   background: linear-gradient(180deg, #2a241c 0%, var(--ink) 50%, #15120e 100%);
   color: var(--paper);
   font-size: 34px;
@@ -341,6 +361,18 @@ button {
   border-bottom: 1px solid rgb(255 245 230 / 25%);
   box-shadow: 0 10px 24px rgb(0 0 0 / 35%);
   animation: slide-in 160ms ease-out;
+}
+
+/* A single light sweep across the bar on entry: same 2.5px budget as the bar itself, no extra
+   wait, just more incident happening inside the time that was already there. */
+.cutin::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 0%, rgb(255 245 230 / 50%) 48%, transparent 60%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: sweep 420ms ease-out;
 }
 
 .seal {
@@ -354,6 +386,7 @@ button {
   font-size: 58px;
   transform: rotate(-4deg);
   box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
+  animation: stamp 220ms ease-out;
 }
 
 .seal.small {
@@ -510,28 +543,36 @@ button {
   font-size: 26px;
 }
 
-.pad-heavy {
-  left: 746px;
+/* An even 2x2 grid, arcade-stick style (Sanwa/Seimitsu convention: uniform button size, uniform
+   spacing, no staggered fan) rather than a bespoke mobile-only shape. Light/Heavy sit on one
+   diagonal (both fire during ordinary neutral play) and Throw/Offense on the other: the pair
+   that's only live during decide/offense, and the one a panicked thumb is most likely to
+   confuse with its neighbor, end up the furthest apart the grid allows. */
+.pad-light {
+  left: 660px;
+  top: 182px;
+}
+
+.pad-offense {
+  left: 750px;
   top: 182px;
 }
 
 .pad-throw {
   left: 660px;
-  top: 238px;
+  top: 280px;
 }
 
-.pad-light {
-  left: 742px;
-  top: 294px;
-}
-
-.pad-offense {
-  left: 660px;
-  top: 182px;
+.pad-heavy {
+  left: 750px;
+  top: 280px;
 }
 
 .pad.glow {
   animation: glow 420ms ease-in-out infinite alternate;
+  /* Grows the live target along with the visual cue: the moment it matters most is also the
+     moment it's hardest to miss (a soft Fitts-law assist, not just a cosmetic flourish). */
+  z-index: 1;
 }
 
 .pad.hint {
@@ -546,6 +587,76 @@ button {
 /* Tier 0 surface: the one true modal plane, so it gets the full treatment — a washi ground,
    a concentric double-line frame (ink / paper gap / shu, all via stacked inset shadows, no
    extra markup needed), and two corner marks reusing .seal's diamond language. */
+/* Replaces the 4-button d-pad with one draggable stick in the same footprint. Visually analog,
+   but the drag vector is quantized to the same 4 discrete directions underneath (VirtualStick.tsx)
+   — this game's directions are mutually exclusive poses, not a true 8-way move set. */
+.stick-base {
+  position: absolute;
+  left: 45px;
+  top: 211px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: radial-gradient(circle at 50% 50%, var(--paper-deep) 0%, var(--paper) 55%, #fffaf0 100%);
+  box-shadow:
+    inset 0 3px 8px rgb(29 26 22 / 25%),
+    inset 0 -2px 4px rgb(255 255 255 / 40%);
+  touch-action: none;
+}
+
+.stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #fffaf0 0%, var(--paper) 55%, var(--paper-deep) 100%);
+  border: 2px solid var(--ink);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 55%),
+    0 3px 6px rgb(29 26 22 / 30%);
+  pointer-events: none;
+}
+
+.stick-mark {
+  position: absolute;
+  color: var(--ink);
+  font-size: 18px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.stick-mark.dim {
+  opacity: 0.15;
+}
+
+.stick-mark-forward {
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.stick-mark-back {
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.stick-mark-up {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.stick-mark-down {
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .overlay {
   position: absolute;
   inset: 0;
@@ -594,21 +705,67 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-table {
-  border-collapse: collapse;
+/* One Tier 1 card per slot (起/守/当), replacing the flat <table> row. Each stat is its own
+   label/value line stacked vertically (the "縦筆算" format) instead of packed into one row. */
+.slot-cards {
+  display: flex;
+  gap: 12px;
   width: 100%;
-  font-size: 14px;
 }
 
-th,
-td {
-  padding: 5px 8px;
-  border-bottom: 1px solid rgb(29 26 22 / 30%);
-  text-align: left;
+.slot-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(165deg, var(--paper) 0%, var(--paper-deep) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 50%),
+    inset 0 -1px 0 rgb(29 26 22 / 10%),
+    0 2px 6px rgb(29 26 22 / 15%);
+  font-size: 13px;
 }
 
-.history {
-  width: 40%;
+.slot-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.slot-card-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  border-top: 1px solid rgb(29 26 22 / 15%);
+  padding-top: 5px;
+}
+
+.slot-card-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slot-card-stats dt {
+  color: rgb(29 26 22 / 65%);
+}
+
+.slot-card-stats dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.slot-card-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  border-top: 1px solid rgb(29 26 22 / 15%);
+  padding-top: 5px;
 }
 
 .chip {
@@ -746,6 +903,15 @@ td {
   }
 }
 
+@keyframes sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(120%);
+  }
+}
+
 @keyframes stamp {
   from {
     transform: scale(2);
@@ -766,11 +932,19 @@ td {
   from {
     background: var(--paper);
     box-shadow: 0 0 0 0 rgb(169 42 25 / 0%);
+    transform: scale(1);
   }
   to {
     background: var(--shu);
     color: #fff5e6;
     box-shadow: 0 0 16px 6px rgb(169 42 25 / 70%);
+    transform: scale(1.12);
+  }
+}
+
+@keyframes time-pulse {
+  50% {
+    transform: translateX(-50%) scale(1.08);
   }
 }
 
@@ -802,7 +976,10 @@ td {
   .verdict.read strong,
   .banner,
   .task-feedback.hit,
-  .task-feedback.bonus {
+  .task-feedback.bonus,
+  .hud-time.critical,
+  .cutin::before,
+  .seal {
     animation: none;
   }
 }
