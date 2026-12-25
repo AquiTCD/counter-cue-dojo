@@ -203,10 +203,12 @@ export class Match {
       this.phase === 'neutral' &&
       !this.task &&
       this.inWindup(now) &&
-      (control === 'light' || control === 'heavy')
+      (control === 'light' || control === 'heavy' || control === 'throw')
     ) {
       // Reading the tell and pressing before the task is actually live doesn't skip ahead:
       // it's a miss, so "mash the instant you see the wind-up" isn't a shortcut around reacting.
+      // Covers every button answerTask would score once the task goes live (light/heavy/throw),
+      // so a wind-up press is never silently free when the same press would count once live.
       this.earlyPress(now);
     } else if (this.phase === 'neutral' && control === 'light' && this.canPokeNow(now)) {
       this.keisei(now);

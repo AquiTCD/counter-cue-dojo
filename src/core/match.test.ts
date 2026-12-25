@@ -350,7 +350,7 @@ describe('the upcoming task lookahead (Unit C)', () => {
   });
 
   test('an early press forfeits the exchange: the old task kind never goes live, and it counts once', () => {
-    for (const earlyControl of ['light', 'heavy'] as const) {
+    for (const earlyControl of ['light', 'heavy', 'throw'] as const) {
       const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
       let now = 0;
       while (match.phase !== 'neutral') match.tick((now += 10));
