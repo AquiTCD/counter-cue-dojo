@@ -106,6 +106,7 @@ export function App() {
             onQuit={() => setView({ name: 'title' })}
             scale={scale}
             controlScheme={settings.controlScheme}
+            buttonLayout={settings.buttonLayout}
           />
         )}
         {view.name === 'result' && (

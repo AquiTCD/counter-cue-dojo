@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Summary } from '../core/summary';
 import { neutralFloor } from '../core/summary';
 import { sf6 } from '../packs/sf6';
-import { loadLogs, type Settings } from '../storage';
+import { loadLogs, type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
@@ -127,6 +127,45 @@ function Choice<T extends string | number>(props: {
   );
 }
 
+const attackLabels: Record<AttackControl, string> = { light: '弱', heavy: '強', throw: '投', offense: '攻' };
+const layoutPositions: ButtonPosition[] = ['tl', 'tr', 'bl', 'br'];
+
+/** A 2x2 preview of the real in-match grid. Tap one corner, then another, to swap what's
+ *  assigned there — mirrors a 2-choice-at-a-time edit rather than cycling through all four,
+ *  since the player usually knows exactly which two buttons they want to trade. */
+function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange: (value: ButtonLayout) => void }) {
+  const [selected, setSelected] = useState<ButtonPosition | null>(null);
+  const tap = (pos: ButtonPosition) => {
+    if (selected === null) {
+      setSelected(pos);
+    } else if (selected === pos) {
+      setSelected(null);
+    } else {
+      onChange({ ...value, [selected]: value[pos], [pos]: value[selected] });
+      setSelected(null);
+    }
+  };
+  return (
+    <div className="choice" role="group" aria-label="ボタン配置">
+      <span>攻撃ボタン配置</span>
+      <div className="layout-grid">
+        {layoutPositions.map((pos) => (
+          <button
+            key={pos}
+            type="button"
+            className={pos === selected ? 'button selected layout-slot' : 'button layout-slot'}
+            aria-pressed={pos === selected}
+            onClick={() => tap(pos)}
+          >
+            {attackLabels[value[pos]]}
+          </button>
+        ))}
+      </div>
+      <p className="legend">{selected ? '入れ替え先をもう一つタップ' : '2つタップで入れ替え'}</p>
+    </div>
+  );
+}
+
 export function Setup(props: {
   settings: Settings;
   onChange: (settings: Settings) => void;
@@ -170,6 +209,10 @@ export function Setup(props: {
           ['stick', 'スティック'],
         ]}
         onChange={(controlScheme) => onChange({ ...settings, controlScheme })}
+      />
+      <ButtonLayoutEditor
+        value={settings.buttonLayout}
+        onChange={(buttonLayout) => onChange({ ...settings, buttonLayout })}
       />
       <div className="row">
         <button className="button" onClick={props.onBack}>

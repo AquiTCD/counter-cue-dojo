@@ -197,6 +197,20 @@ button {
   align-items: center;
 }
 
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 40px);
+  grid-template-rows: repeat(2, 40px);
+  gap: 6px;
+}
+
+.layout-slot {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 15px;
+}
+
 .game {
   position: relative;
   width: 100%;
@@ -486,7 +500,22 @@ button {
     0 0 24px rgb(246 239 221 / 90%),
     0 0 10px rgb(246 239 221 / 90%),
     0 2px 0 rgb(29 26 22 / 20%);
-  animation: banner-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
+  animation: banner-stamp 360ms cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+
+/* A brush-stroke ink spatter, off-center and irregular so it reads as a single hanko-like stamp
+   landing rather than a tidy decorative frame. Same one-shot budget as the sweep/stamp above:
+   no extra wait, just more happening in the time the banner already holds the screen. */
+.banner::before {
+  content: '';
+  position: absolute;
+  inset: -30px -10% -40px;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 60% 40% at 30% 55%, rgb(169 42 25 / 55%) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 55% at 72% 45%, rgb(169 42 25 / 40%) 0%, transparent 65%);
+  opacity: 0;
+  animation: ink-spatter 480ms ease-out;
 }
 
 .pad {
@@ -534,36 +563,37 @@ button {
   top: 314px;
 }
 
-.pad-heavy,
-.pad-throw,
-.pad-light,
-.pad-offense {
+.pad-tl,
+.pad-tr,
+.pad-bl,
+.pad-br {
   width: 76px;
   height: 76px;
   font-size: 26px;
 }
 
 /* An even 2x2 grid, arcade-stick style (Sanwa/Seimitsu convention: uniform button size, uniform
-   spacing, no staggered fan) rather than a bespoke mobile-only shape. Light/Heavy sit on one
-   diagonal (both fire during ordinary neutral play) and Throw/Offense on the other: the pair
-   that's only live during decide/offense, and the one a panicked thumb is most likely to
-   confuse with its neighbor, end up the furthest apart the grid allows. */
-.pad-light {
+   spacing, no staggered fan) rather than a bespoke mobile-only shape. Which attack lands in which
+   corner is a Settings choice (storage.ts's ButtonLayout) picked up live via GameScreen's
+   positionOf(); the default keeps light/heavy on one diagonal (both fire during ordinary neutral
+   play) and throw/offense on the other, so the pair a panicked thumb is most likely to confuse
+   with its neighbor starts out the furthest apart the grid allows. */
+.pad-tl {
   left: 660px;
   top: 182px;
 }
 
-.pad-offense {
+.pad-tr {
   left: 750px;
   top: 182px;
 }
 
-.pad-throw {
+.pad-bl {
   left: 660px;
   top: 280px;
 }
 
-.pad-heavy {
+.pad-br {
   left: 750px;
   top: 280px;
 }
@@ -703,14 +733,30 @@ button {
 .totals strong {
   font-size: 30px;
   font-variant-numeric: tabular-nums;
+  display: inline-block;
+  animation: stamp 320ms 280ms both cubic-bezier(0.2, 1.6, 0.3, 1);
 }
 
 /* One Tier 1 card per slot (起/守/当), replacing the flat <table> row. Each stat is its own
-   label/value line stacked vertically (the "縦筆算" format) instead of packed into one row. */
+   label/value line stacked vertically (the "縦筆算" format) instead of packed into one row.
+   Cards land staggered (nth-child delay) rather than all at once, so the result reads as a
+   sequence of reveals instead of a static table appearing fully formed. */
 .slot-cards {
   display: flex;
   gap: 12px;
   width: 100%;
+}
+
+.slot-card {
+  animation: card-in 320ms both cubic-bezier(0.2, 1, 0.3, 1);
+}
+
+.slot-card:nth-child(1) {
+  animation-delay: 80ms;
+}
+
+.slot-card:nth-child(2) {
+  animation-delay: 220ms;
 }
 
 .slot-card {
@@ -896,9 +942,37 @@ button {
 /* Round/break banner entrance: a small anticipation overshoot (cubic-bezier above) before it
    settles, so the round's own "ritual threshold" moment has a little weight instead of just
    popping into place. */
-@keyframes banner-in {
+@keyframes banner-stamp {
   from {
-    transform: scale(0.6);
+    transform: scale(2) rotate(-3deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.94) rotate(1deg);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(1.03) rotate(0deg);
+  }
+}
+
+@keyframes card-in {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+}
+
+@keyframes ink-spatter {
+  from {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
     opacity: 0;
   }
 }
@@ -979,7 +1053,14 @@ button {
   .task-feedback.bonus,
   .hud-time.critical,
   .cutin::before,
+  .banner::before,
+  .totals strong,
+  .slot-card,
   .seal {
     animation: none;
+  }
+
+  .banner::before {
+    opacity: 0;
   }
 }

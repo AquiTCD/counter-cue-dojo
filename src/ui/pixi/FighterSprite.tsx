@@ -151,17 +151,57 @@ interface PixiSceneProps {
   impact: number;
 }
 
+// Ambient motes, standing in for the dojo's window light without needing any background art:
+// a fixed count, each with its own deterministic phase so the drift never repeats in lockstep.
+// Pure function of `now`, same discipline as `idleBobY` above — and since reduced-motion already
+// freezes `now` at the call site, the motes freeze with it for free.
+const moteCount = 14;
+const moteSeeds = Array.from({ length: moteCount }, (_, i) => ({
+  x: 60 + ((i * 137) % 760),
+  phase: i * 0.7,
+  speed: 4000 + (i % 5) * 900,
+  drift: 10 + (i % 4) * 6,
+  size: 1.4 + (i % 3) * 0.6,
+}));
+
+function AmbientMotes({ now }: { now: number }) {
+  return (
+    <pixiContainer>
+      {moteSeeds.map((seed, i) => {
+        const t = now / seed.speed + seed.phase;
+        const y = 380 - (((now / seed.speed) * 90 + seed.phase * 40) % 340);
+        const x = seed.x + Math.sin(t) * seed.drift;
+        const alpha = 0.08 + 0.06 * (0.5 + 0.5 * Math.sin(t * 1.3));
+        return (
+          <pixiGraphics
+            key={i}
+            x={x}
+            y={y}
+            draw={(g) => {
+              g.clear();
+              g.circle(0, 0, seed.size).fill({ color: 0xf6efdd, alpha });
+            }}
+          />
+        );
+      })}
+    </pixiContainer>
+  );
+}
+
 /** The actual Pixi scene graph, rendered once `onInit` has fired on the Application around it. */
 function PixiScene({ view, foeTextures, now, impact }: PixiSceneProps) {
   // A small, brief uniform "breath" on a hit lands, so a read registers on the stage itself and
   // not only in the DOM overlay's flash/shake, which never reached the Pixi-rendered fighters.
   const pulse = 1 + impact * 0.08;
   return (
-    <pixiContainer scale={pulse} pivot={{ x: 422, y: fighterY }} x={422} y={fighterY}>
-      <FighterBody view={view.me} baseColor={INK} now={now} />
-      <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} now={now} />
-      {view.preview && <PreviewBadge preview={view.preview} />}
-    </pixiContainer>
+    <>
+      <AmbientMotes now={now} />
+      <pixiContainer scale={pulse} pivot={{ x: 422, y: fighterY }} x={422} y={fighterY}>
+        <FighterBody view={view.me} baseColor={INK} now={now} />
+        <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} now={now} />
+        {view.preview && <PreviewBadge preview={view.preview} />}
+      </pixiContainer>
+    </>
   );
 }
 

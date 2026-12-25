@@ -1,5 +1,6 @@
 import type { Decision, MatchConfig } from './core/match';
 import type { Tempo } from './core/scheduler';
+import type { Control } from './input/gate';
 
 export const schemaVersion = 1;
 const prefix = `ccd.v${schemaVersion}.`;
@@ -10,6 +11,13 @@ const logLimit = 50;
  *  8-way discrete directions underneath — both drive the exact same Control set. */
 export type ControlScheme = 'lever' | 'stick';
 
+/** The four attack-side controls, each assigned to one grid corner (`ButtonPosition`). */
+export type AttackControl = Extract<Control, 'light' | 'heavy' | 'throw' | 'offense'>;
+export type ButtonPosition = 'tl' | 'tr' | 'bl' | 'br';
+export type ButtonLayout = Record<ButtonPosition, AttackControl>;
+
+export const defaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'offense', bl: 'throw', br: 'heavy' };
+
 export interface Settings {
   levelId: string;
   rounds: number;
@@ -17,6 +25,7 @@ export interface Settings {
   sound: boolean;
   seenHowTo: boolean;
   controlScheme: ControlScheme;
+  buttonLayout: ButtonLayout;
 }
 
 export const defaultSettings: Settings = {
@@ -26,6 +35,7 @@ export const defaultSettings: Settings = {
   sound: true,
   seenHowTo: false,
   controlScheme: 'lever',
+  buttonLayout: defaultButtonLayout,
 };
 
 export interface MatchLog extends MatchConfig {

@@ -3,7 +3,7 @@ import { Match, timing, type MatchConfig, type MatchEvent } from '../core/match'
 import type { TaskKind } from '../core/neutral';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
-import type { ControlScheme } from '../storage';
+import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
 import { play, unlockAudio } from './audio';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
@@ -33,9 +33,23 @@ interface Props {
   /** The CSS scale the fixed-size stage is drawn at; feeds Pixi's canvas resolution. */
   scale: number;
   controlScheme: ControlScheme;
+  buttonLayout: ButtonLayout;
 }
 
-export function GameScreen({ config, onFinish, onQuit, scale, controlScheme }: Props) {
+const positionClass: Record<keyof ButtonLayout, string> = {
+  tl: 'pad-tl',
+  tr: 'pad-tr',
+  bl: 'pad-bl',
+  br: 'pad-br',
+};
+
+export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, buttonLayout }: Props) {
+  const positionOf = (control: AttackControl): string => {
+    const [position] = (Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]).find(
+      ([, c]) => c === control,
+    )!;
+    return positionClass[position];
+  };
   const [match] = useState(() => new Match(sf6, config, 0));
   const clock = useRef(0);
   const paused = useRef(false);
@@ -314,24 +328,24 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme }: P
           'heavy',
           '強',
           '強攻撃',
-          'pad-heavy',
+          positionOf('heavy'),
           [hintFor('heavy') && 'hint', phase === 'decide' && decideDims.includes('heavy') && 'dim']
             .filter(Boolean)
             .join(' '),
         )}
-        {pad('throw', phase === 'decide' ? decideLabels.throw! : '投', '投げ', 'pad-throw')}
+        {pad('throw', phase === 'decide' ? decideLabels.throw! : '投', '投げ', positionOf('throw'))}
         {pad(
           'light',
           phase === 'decide' ? decideLabels.light! : '弱',
           '弱攻撃',
-          'pad-light',
+          positionOf('light'),
           hintFor('light') ? 'hint' : '',
         )}
         {pad(
           'offense',
           '攻',
           '攻め',
-          'pad-offense',
+          positionOf('offense'),
           [offenseLit && 'glow', phase === 'decide' && decideDims.includes('offense') && 'dim']
             .filter(Boolean)
             .join(' '),
