@@ -365,6 +365,12 @@ button {
   pointer-events: none;
 }
 
+/* top:262px is deliberately placed to sit just under the fighters' feet: Pixi's `fighterY` constant
+   (FighterSprite.tsx) is 270, the ground line the sprites' anchor={y:1} rests on, so this band's
+   9px thickness centers at 266.5 — just above that line, reading as the ground the feet touch
+   rather than a stripe floating at an arbitrary height. (The two live in separate coordinate
+   systems — this CSS rule and Pixi's canvas constant — so if fighterY ever moves, this needs a
+   matching manual update; there's no shared source of truth between them yet.) */
 .floor {
   position: absolute;
   left: 110px;
@@ -671,6 +677,11 @@ button {
    around the cap, a domed highlight offset toward the light source, and an outer contact shadow
    separate from the cap's own inset shading, so the button reads as a physical part set into a
    panel instead of a circle floating on the background. */
+/* 58px: the directional pad's cap. WCAG 2.2 / HIG / Material all floor touch targets at 44-48px;
+   58px clears that with margin for a thumb that's mid-swipe, not idle. 20px glyph on a 58px cap is
+   a ~34% diameter ratio — large enough to read at a glance without crowding the rim — and the
+   attack buttons below keep that same ratio at their own (bigger) size, so every pad's glyph scales
+   with its cap instead of being picked per-button. */
 .pad {
   position: absolute;
   width: 58px;
@@ -754,12 +765,10 @@ button {
     0 3px 6px rgb(29 26 22 / 28%);
 }
 
-.pad-control-light,
-.pad-control-heavy,
-.pad-control-throw,
-.pad-control-offense {
-  font-family: var(--font-display);
-}
+/* No font-family override here on purpose: rich-ui-craft's own typography rule says mincho is
+   worldbuilding display type (titles/banners/stamps), never small-to-mid button labels — these
+   kanji are read in under a second mid-match, so they stay on the body's gothic face, inherited
+   from `:root` (var(--font-ui)), the same as every other legible-not-decorative label on screen. */
 
 /* Same-specificity tie-break: without this, .pad-control-*'s background (declared after
    .pad:active in the cascade) would win over the pressed-state color flip. */
@@ -791,6 +800,10 @@ button {
   top: 314px;
 }
 
+/* Attack buttons are the single highest-frequency target in a match — every neutral win and every
+   offense pick routes through one of these four — so per Fitts's law they get a bigger cap than
+   the directional pad (76px vs 58px), not the same size picked out of habit. Glyph stays at the
+   same ~34% diameter ratio as .pad, just scaled to the bigger cap. */
 .pad-tl,
 .pad-tr,
 .pad-bl,

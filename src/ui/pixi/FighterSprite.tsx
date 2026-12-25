@@ -76,8 +76,13 @@ function hexColor(cssColor: string): number {
 }
 
 const fighterY = 270;
-const fighterWidth = 56;
-const fighterHeight = 130;
+// 185px tall on an 844x390 stage: fills the vertical gap between the HUD band (ends ~60px) and
+// the floor line (y=270) at roughly its 65% scale, matching how much of the frame a market
+// fighting-game sprite occupies instead of the ~33% the old 130px left as dead air above and
+// below the fighters (ja: 市販格ゲーのキャラが画面縦の過半を占める比率に合わせた値、根拠なしの
+// 130pxから拡大).
+const fighterHeight = 185;
+const fighterWidth = Math.round((fighterHeight * 56) / 130);
 // Fighter.tsx's SVG is a 124px-wide box positioned by its left edge (`x` = CSS `left`). stageView's
 // x values follow that convention, so Pixi's centre-anchored fighters need this offset to land on
 // the same screen position as the SVG fallback: half of 124.
