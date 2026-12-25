@@ -316,7 +316,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
               phase === 'decide' ? decideLabels.back! : '◀',
               '後ろ',
               'pad-back',
-              hintFor('back') ? 'hint' : '',
+              [phase === 'decide' && 'small-label', hintFor('back') && 'hint'].filter(Boolean).join(' '),
             )}
             {pad(
               'forward',

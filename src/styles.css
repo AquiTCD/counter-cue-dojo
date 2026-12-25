@@ -732,6 +732,17 @@ button {
     0 0 0 3px rgb(29 26 22 / 12%),
     0 3px 6px rgb(29 26 22 / 32%);
   font-size: 20px;
+  white-space: nowrap;
+}
+
+/* During the decide phase, 'back' swaps its glyph for the 3-character label "シミー" — wider than
+   the 2-character labels (打撃/投げ) every other decide-phase label uses, and too wide for the
+   58px cap at the base font-size: it was wrapping mid-word into "シミ" / "ー" on two cramped
+   lines, the single worst case of unlabeled intent the user could have hit. Scoped to this one
+   decide-phase label (via GameScreen.tsx's `small-label` class) instead of shrinking the ◀ glyph
+   this same button shows the rest of the time. */
+.pad.small-label {
+  font-size: 15px;
 }
 
 .pad:active {
