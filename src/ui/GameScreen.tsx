@@ -137,7 +137,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
   const pad = (control: Control, label: string, name: string, className: string, extra = '') => (
     <button
-      className={`pad ${className} ${extra}`}
+      className={`pad pad-control-${control} ${className} ${extra}`}
       aria-label={name}
       onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();
@@ -239,6 +239,13 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
       <div className="floor" />
       <Stage view={view} scale={scale} now={reducedMotion ? 0 : now} impact={reducedMotion ? 0 : impact} />
+      {view.preview && (
+        <div className="preview-badge" style={{ opacity: view.preview.alpha }}>
+          <span className="seal small preview-seal" style={{ background: view.preview.color }}>
+            {view.preview.kanji}
+          </span>
+        </div>
+      )}
 
       {phase === 'neutral' && task && <div className="task-mark">{taskLabels[task.kind]}</div>}
       {feedback && (

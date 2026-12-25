@@ -228,31 +228,66 @@ button {
   top: 16px;
 }
 
-/* A real "running clock" plate instead of bare digits: a recessed socket so it reads as its
-   own instrument, with its own escalation language as time runs out. */
+/* A real "running clock" plate instead of bare digits: a recessed socket so it reads as its own
+   instrument, framed like a hung scroll (a thin shu border plus two small tassels dropping from
+   its lower corners) rather than a bare rectangle, with its own escalation language — border and
+   tassel color shift, not just the digits — as time runs out. */
 .hud-time {
   left: 50%;
   transform: translateX(-50%);
   width: 84px;
   padding: 2px 0;
-  border-radius: 8px;
+  border-radius: 6px;
+  border: 2px solid var(--shu-deep);
   text-align: center;
   font-size: 32px;
+  font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   background: linear-gradient(165deg, #2a241c 0%, var(--ink) 100%);
   color: var(--paper);
   box-shadow:
     inset 0 2px 4px rgb(0 0 0 / 45%),
-    inset 0 -1px 0 rgb(255 255 255 / 10%);
+    inset 0 -1px 0 rgb(255 255 255 / 10%),
+    0 2px 6px rgb(29 26 22 / 30%);
+}
+
+.hud-time::before,
+.hud-time::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  width: 3px;
+  height: 9px;
+  background: var(--shu-deep);
+}
+
+.hud-time::before {
+  left: 16px;
+}
+
+.hud-time::after {
+  right: 16px;
 }
 
 .hud-time.warning {
+  border-color: #c9972e;
   color: #ffd27a;
 }
 
+.hud-time.warning::before,
+.hud-time.warning::after {
+  background: #c9972e;
+}
+
 .hud-time.critical {
+  border-color: #ff8a65;
   color: #ff8a65;
   animation: time-pulse 650ms ease-in-out infinite;
+}
+
+.hud-time.critical::before,
+.hud-time.critical::after {
+  background: #ff8a65;
 }
 
 .hud-pause {
@@ -319,25 +354,55 @@ button {
     0 3px 8px rgb(29 26 22 / 25%);
 }
 
+/* A judged N-task reads a verdict (hit/miss), not a bare glyph floating over the player: a brush-
+   weight character, a hanko-stamp landing instead of a plain scale pop, and a small ink spatter
+   behind it so hit/miss reads as "a mark was just struck," the same visual grammar as .seal and
+   the banner's ink-spatter rather than an unrelated one-off shape. */
 .task-feedback {
   position: absolute;
   left: 270px;
-  top: 96px;
-  font-size: 36px;
+  top: 90px;
+  font-size: 52px;
+  font-family: var(--font-display);
+  font-weight: 900;
+}
+
+.task-feedback::before {
+  content: '';
+  position: absolute;
+  inset: -20px;
+  z-index: -1;
+  border-radius: 50%;
+  opacity: 0;
+  animation: feedback-spatter 320ms ease-out;
 }
 
 .task-feedback.hit {
   color: var(--ai);
-  animation: pop 180ms ease-out;
+  text-shadow:
+    0 0 12px rgb(31 74 122 / 55%),
+    0 2px 0 rgb(29 26 22 / 25%);
+  animation: feedback-stamp 240ms cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+
+.task-feedback.hit::before {
+  background: radial-gradient(circle, rgb(31 74 122 / 45%) 0%, transparent 70%);
 }
 
 .task-feedback.miss {
   color: var(--shu);
+  text-shadow:
+    0 0 10px rgb(169 42 25 / 45%),
+    0 2px 0 rgb(29 26 22 / 25%);
+}
+
+.task-feedback.miss::before {
+  background: radial-gradient(circle, rgb(169 42 25 / 35%) 0%, transparent 70%);
 }
 
 .task-feedback.bonus {
   color: var(--shu);
-  font-size: 46px;
+  font-size: 62px;
   animation: stamp 220ms ease-out;
 }
 
@@ -407,6 +472,28 @@ button {
   width: 36px;
   height: 36px;
   font-size: 22px;
+}
+
+/* The offense-window preview: which situation (起/守/当) is about to light up, shown as a hanko
+   stamp rising into place rather than a bare tinted circle — reuses .seal's language so it reads
+   as "the same kind of mark as the result screen's", not a one-off shape. Lives in the DOM, not
+   the Pixi canvas, specifically so it can borrow .seal's CSS rather than redraw it in Graphics. */
+.preview-badge {
+  position: absolute;
+  left: 422px;
+  top: 70px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.preview-seal {
+  animation: preview-rise 280ms ease-out;
+}
+
+@keyframes preview-rise {
+  from {
+    transform: rotate(-4deg) translateY(14px) scale(0.55);
+  }
 }
 
 .limit {
@@ -541,6 +628,68 @@ button {
 
 .controls.locked .pad {
   opacity: 0.4;
+}
+
+/* The 4 attack buttons get their own color identity instead of sharing one plain paper-colored
+   circle with only a kanji to tell them apart: light reads quick/airy (a thin ai-blue ring, the
+   lightest fill of the four), heavy reads weighty (a thick shu-red ring and the darkest fill),
+   throw reads as a grapple (a deep ai-blue fill distinct from light's thin ring), and offense
+   reads as the payoff (gold, on top of the existing glow animation for when it's actually lit). */
+.pad-control-light {
+  border-width: 2px;
+  border-color: var(--ai);
+  background: radial-gradient(circle at 35% 25%, #fdfbf5 0%, #eef3f8 55%, #d9e4ee 100%);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 60%),
+    inset 0 -3px 5px rgb(31 74 122 / 18%),
+    0 2px 4px rgb(29 26 22 / 20%);
+}
+
+.pad-control-heavy {
+  border-width: 3px;
+  border-color: var(--shu-deep);
+  background: radial-gradient(circle at 35% 25%, #fff3ee 0%, #e9b9a8 60%, var(--shu) 130%);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 50%),
+    inset 0 -4px 6px rgb(110 24 15 / 40%),
+    0 2px 5px rgb(29 26 22 / 25%);
+}
+
+.pad-control-throw {
+  border-width: 2px;
+  border-color: var(--ai-deep);
+  background: radial-gradient(circle at 35% 25%, #eef5fb 0%, #a9c3db 60%, var(--ai) 130%);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 50%),
+    inset 0 -4px 6px rgb(21 55 94 / 40%),
+    0 2px 5px rgb(29 26 22 / 25%);
+}
+
+.pad-control-offense {
+  border-width: 2px;
+  border-color: #8a6a1e;
+  background: radial-gradient(circle at 35% 25%, #fffaea 0%, #f0dc9a 55%, #d9b35a 130%);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 65%),
+    inset 0 -4px 6px rgb(138 106 30 / 35%),
+    0 2px 5px rgb(29 26 22 / 25%);
+}
+
+.pad-control-light,
+.pad-control-heavy,
+.pad-control-throw,
+.pad-control-offense {
+  font-family: var(--font-display);
+}
+
+/* Same-specificity tie-break: without this, .pad-control-*'s background (declared after
+   .pad:active in the cascade) would win over the pressed-state color flip. */
+.pad-control-light:active,
+.pad-control-heavy:active,
+.pad-control-throw:active,
+.pad-control-offense:active {
+  background: radial-gradient(circle at 35% 25%, #34302a 0%, var(--ink) 100%);
+  color: var(--paper);
 }
 
 .pad-back {
@@ -993,11 +1142,28 @@ button {
   }
 }
 
-/* A lighter pop for the everyday neutral-task hit: the baseline reward, so it stays quick and
+/* A lighter stamp for the everyday neutral-task hit: the baseline reward, so it stays quick and
    doesn't tire out over hundreds of reps the way the rarer `stamp` (bonus/read) pop would. */
-@keyframes pop {
+@keyframes feedback-stamp {
   from {
-    transform: scale(1.6);
+    transform: scale(1.7) rotate(-6deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.94) rotate(2deg);
+  }
+}
+
+@keyframes feedback-spatter {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
     opacity: 0;
   }
 }
@@ -1051,16 +1217,19 @@ button {
   .banner,
   .task-feedback.hit,
   .task-feedback.bonus,
+  .task-feedback::before,
   .hud-time.critical,
   .cutin::before,
   .banner::before,
   .totals strong,
   .slot-card,
+  .preview-seal,
   .seal {
     animation: none;
   }
 
-  .banner::before {
+  .banner::before,
+  .task-feedback::before {
     opacity: 0;
   }
 }

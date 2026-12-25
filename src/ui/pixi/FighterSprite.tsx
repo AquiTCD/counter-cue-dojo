@@ -140,20 +140,6 @@ function PlaceholderBlock({ pose, baseColor }: { pose: string; baseColor: string
   );
 }
 
-function PreviewBadge({ preview }: { preview: NonNullable<StageView['preview']> }) {
-  return (
-    <pixiContainer x={422} y={70} alpha={preview.alpha}>
-      <pixiGraphics
-        draw={(g) => {
-          g.clear();
-          g.circle(0, 0, 22).fill({ color: hexColor(preview.color), alpha: 0.85 });
-        }}
-      />
-      <pixiText text={preview.kanji} anchor={0.5} style={{ fontSize: 20, fill: '#ffffff', fontFamily: 'sans-serif' }} />
-    </pixiContainer>
-  );
-}
-
 interface PixiSceneProps {
   view: StageView;
   foeTextures: Partial<Record<string, Texture>> | null;
@@ -211,7 +197,6 @@ function PixiScene({ view, foeTextures, inkTextures, now, impact }: PixiScenePro
       <pixiContainer scale={pulse} pivot={{ x: 422, y: fighterY }} x={422} y={fighterY}>
         <FighterBody view={view.me} baseColor={INK} texture={inkTextures?.[view.me.pose]} now={now} />
         <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} now={now} />
-        {view.preview && <PreviewBadge preview={view.preview} />}
       </pixiContainer>
     </>
   );
