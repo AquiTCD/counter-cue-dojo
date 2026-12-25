@@ -1,11 +1,32 @@
 :root {
   --ink: #1d1a16;
   --paper: #f8f2e3;
+  --paper-deep: #ece0c4;
   --shu: #a92a19;
+  --shu-deep: #6e180f;
   --ai: #1f4a7a;
-  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  --ai-deep: #15375e;
+  /* Display = sees, UI = reads: mincho stays on titles/banners/stamps only, everything a
+     player has to read quickly (buttons, labels, lists) uses a gothic face instead. */
+  --font-display: 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  --font-ui: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', sans-serif;
+  /* A low-alpha fiber noise (SVG feTurbulence), so paper surfaces aren't flat color fills. */
+  --washi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.04 0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.11 0 0 0 0 0.10 0 0 0 0 0.08 0 0 0 0.28 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  font-family: var(--font-ui);
   font-weight: 600;
   color: var(--ink);
+}
+
+h1,
+h2,
+h3,
+.title,
+.lead,
+.banner,
+.cutin,
+.seal,
+.verdict strong {
+  font-family: var(--font-display);
 }
 
 * {
@@ -39,7 +60,16 @@ body,
   width: 844px;
   height: 390px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 40%, #f6efdd 0%, #eadfc6 62%, #d8c9a6 100%);
+  background:
+    var(--washi),
+    radial-gradient(ellipse at 50% 40%, #f6efdd 0%, #eadfc6 62%, #d8c9a6 100%);
+  /* A thin top light rim (specular) plus a soft inset vignette at the edges, instead of a
+     perfectly flat plane. */
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 45%),
+    inset 0 -36px 54px -24px rgb(29 26 22 / 30%),
+    inset 36px 0 54px -36px rgb(29 26 22 / 20%),
+    inset -36px 0 54px -36px rgb(29 26 22 / 20%);
 }
 
 button {
@@ -48,30 +78,67 @@ button {
   touch-action: none;
 }
 
+/* Secondary tier: a shallow recessed plate (inset top light, inset bottom shade), not a flat
+   fill, so it reads as a physical button rather than a wireframe rectangle. */
 .button {
   min-height: 44px;
   padding: 0 18px;
   border: 2px solid var(--ink);
   border-radius: 8px;
-  background: var(--paper);
+  background: linear-gradient(165deg, #fffaf0 0%, var(--paper) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 60%),
+    inset 0 -2px 4px rgb(29 26 22 / 8%),
+    0 1px 2px rgb(29 26 22 / 15%);
   white-space: nowrap;
+  transition: box-shadow 80ms ease-out, transform 80ms ease-out;
 }
 
+.button:active {
+  box-shadow: inset 0 2px 4px rgb(29 26 22 / 25%);
+  transform: translateY(1px);
+}
+
+/* Primary tier: a real fill with its own top highlight and a two-stage shadow (a tight contact
+   shadow plus a soft colored glow), instead of a single flat shu rectangle. */
 .button.primary {
-  background: var(--shu);
-  border-color: var(--shu);
+  background: linear-gradient(165deg, #c23a27 0%, var(--shu) 60%, var(--shu-deep) 100%);
+  border-color: var(--shu-deep);
   color: #fff5e6;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 2px 0 var(--shu-deep),
+    0 6px 14px rgb(169 42 25 / 35%);
 }
 
+.button.primary:active {
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 35%);
+  transform: translateY(2px);
+}
+
+/* Active/toggle tier: a pressed-in dark socket with an accent ring, visually distinct from the
+   "about to be pressed" look of .primary. */
 .button.selected {
-  background: var(--ink);
+  background: linear-gradient(165deg, #34302a 0%, var(--ink) 100%);
   color: var(--paper);
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 45%),
+    0 0 0 2px var(--shu);
 }
 
+/* Hero CTA: the one screen-defining action gets the richest treatment (deeper shadow lift,
+   wider glow) so it is unmistakably the single highest-tier action on the screen. */
 .button.large {
   min-height: 56px;
   padding: 0 40px;
   font-size: 22px;
+}
+
+.button.primary.large {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 40%),
+    0 3px 0 var(--shu-deep),
+    0 10px 22px rgb(169 42 25 / 45%);
 }
 
 .screen {
@@ -82,6 +149,10 @@ button {
   justify-content: center;
   gap: 14px;
   padding: 16px 32px;
+  background:
+    var(--washi),
+    radial-gradient(ellipse at 50% -10%, rgb(255 255 255 / 20%), transparent 55%),
+    linear-gradient(var(--paper), var(--paper-deep));
 }
 
 .screen h1,
@@ -156,7 +227,8 @@ button {
   min-height: 40px;
   border: 1px solid var(--ink);
   border-radius: 8px;
-  background: transparent;
+  background: rgb(246 239 221 / 75%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 50%);
   font-size: 13px;
   z-index: 1;
 }
@@ -167,7 +239,8 @@ button {
   min-height: 32px;
   border: 1px solid var(--ink);
   border-radius: 8px;
-  background: transparent;
+  background: rgb(246 239 221 / 75%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 50%);
   font-size: 12px;
   z-index: 1;
 }
@@ -205,7 +278,12 @@ button {
   border: 4px solid var(--ink);
   border-radius: 50%;
   font-size: 38px;
-  background: var(--paper);
+  font-family: var(--font-display);
+  background: radial-gradient(circle at 35% 25%, #fffaf0 0%, var(--paper) 60%, var(--paper-deep) 100%);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 60%),
+    inset 0 -3px 6px rgb(29 26 22 / 15%),
+    0 3px 8px rgb(29 26 22 / 25%);
 }
 
 .task-feedback {
@@ -230,12 +308,17 @@ button {
   animation: stamp 220ms ease-out;
 }
 
+/* The parent `.task-feedback` is only as wide as the hit/miss glyph itself, so without an
+   explicit width this text used to wrap one character per line instead of staying on one. */
 .task-feedback-reason {
   position: absolute;
   top: 44px;
-  left: 0;
-  width: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 50vw;
   text-align: center;
+  white-space: nowrap;
   font-size: 14px;
   color: var(--shu);
 }
@@ -250,10 +333,13 @@ button {
   align-items: center;
   justify-content: center;
   gap: 18px;
-  background: var(--ink);
+  background: linear-gradient(180deg, #2a241c 0%, var(--ink) 50%, #15120e 100%);
   color: var(--paper);
   font-size: 34px;
   letter-spacing: 4px;
+  border-top: 1px solid rgb(255 245 230 / 25%);
+  border-bottom: 1px solid rgb(255 245 230 / 25%);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 35%);
   animation: slide-in 160ms ease-out;
 }
 
@@ -267,6 +353,7 @@ button {
   color: #fff5e6;
   font-size: 58px;
   transform: rotate(-4deg);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
 }
 
 .seal.small {
@@ -330,11 +417,13 @@ button {
 .verdict.read strong {
   color: var(--shu);
   font-size: 58px;
+  text-shadow: 0 0 18px rgb(169 42 25 / 45%);
   animation: stamp 220ms ease-out;
 }
 
 .verdict.safe strong {
   color: var(--ai);
+  text-shadow: 0 0 14px rgb(31 74 122 / 35%);
 }
 
 .flash {
@@ -358,6 +447,12 @@ button {
   text-align: center;
   font-size: 56px;
   letter-spacing: 10px;
+  /* Sits over the stage art, not a flat rectangle, so it needs its own legibility treatment
+     instead of a background plate: a soft light halo plus a hard offset shadow. */
+  text-shadow:
+    0 0 24px rgb(246 239 221 / 90%),
+    0 0 10px rgb(246 239 221 / 90%),
+    0 2px 0 rgb(29 26 22 / 20%);
   animation: banner-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
@@ -368,13 +463,18 @@ button {
   padding: 0;
   border: 2px solid var(--ink);
   border-radius: 50%;
-  background: var(--paper);
+  background: radial-gradient(circle at 35% 25%, #fffaf0 0%, var(--paper) 55%, var(--paper-deep) 100%);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 55%),
+    inset 0 -3px 5px rgb(29 26 22 / 15%),
+    0 2px 4px rgb(29 26 22 / 20%);
   font-size: 20px;
 }
 
 .pad:active {
-  background: var(--ink);
+  background: radial-gradient(circle at 35% 25%, #34302a 0%, var(--ink) 100%);
   color: var(--paper);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 50%);
 }
 
 .controls.locked .pad {
@@ -443,6 +543,9 @@ button {
   opacity: 0.35;
 }
 
+/* Tier 0 surface: the one true modal plane, so it gets the full treatment — a washi ground,
+   a concentric double-line frame (ink / paper gap / shu, all via stacked inset shadows, no
+   extra markup needed), and two corner marks reusing .seal's diamond language. */
 .overlay {
   position: absolute;
   inset: 0;
@@ -451,8 +554,35 @@ button {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  background: rgb(246 239 221 / 96%);
+  background:
+    var(--washi),
+    linear-gradient(rgb(246 239 221 / 96%), rgb(246 239 221 / 96%));
+  box-shadow:
+    inset 0 0 0 2px var(--ink),
+    inset 0 0 0 6px rgb(246 239 221 / 96%),
+    inset 0 0 0 8px var(--shu);
   z-index: 2;
+}
+
+.overlay::before,
+.overlay::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--shu);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.overlay::before {
+  top: 22px;
+  left: 22px;
+}
+
+.overlay::after {
+  bottom: 22px;
+  right: 22px;
 }
 
 .result {
@@ -491,13 +621,15 @@ td {
 }
 
 .chip.read {
-  background: var(--shu);
+  background: linear-gradient(165deg, #c23a27, var(--shu));
   color: #fff5e6;
+  box-shadow: 0 0 6px rgb(169 42 25 / 50%);
 }
 
 .chip.safe {
-  background: var(--ai);
+  background: linear-gradient(165deg, #2c5a8a, var(--ai));
   color: #fff5e6;
+  box-shadow: 0 0 6px rgb(31 74 122 / 50%);
 }
 
 .legend {
