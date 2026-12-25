@@ -223,32 +223,70 @@ button {
   font-size: 17px;
 }
 
+/* A real carved nameplate (wood-grain base, a shu inlay, four brass corner rivets), not bare text
+   on nothing: the round counter is read every few seconds, so it earns the same hero-tier framing
+   as the clock instead of being the one HUD element left as flat Tier-2 text. */
 .hud-left {
   left: 24px;
-  top: 16px;
+  top: 14px;
+  padding: 4px 16px 5px;
+  border-radius: 3px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  letter-spacing: 1.5px;
+  color: var(--paper);
+  background:
+    radial-gradient(circle 2.5px at 6px 6px, #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at calc(100% - 6px) 6px, #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at 6px calc(100% - 6px), #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at calc(100% - 6px) calc(100% - 6px), #c9972e 65%, transparent 100%),
+    var(--washi),
+    linear-gradient(165deg, #3c3226 0%, #241d15 55%, #1a1510 100%);
+  border: 2px solid #5a4830;
+  box-shadow:
+    inset 0 0 0 1px #140f0a,
+    inset 0 0 0 3px rgb(169 42 25 / 28%),
+    inset 0 2px 0 rgb(255 255 255 / 12%),
+    inset 0 -3px 6px rgb(0 0 0 / 50%),
+    0 1px 0 rgb(255 255 255 / 15%),
+    0 3px 7px rgb(29 26 22 / 35%);
+  text-shadow: 0 1px 0 rgb(0 0 0 / 55%);
 }
 
-/* A real "running clock" plate instead of bare digits: a recessed socket so it reads as its own
-   instrument, framed like a hung scroll (a thin shu border plus two small tassels dropping from
-   its lower corners) rather than a bare rectangle, with its own escalation language — border and
-   tassel color shift, not just the digits — as time runs out. */
+/* A real "running clock" plate instead of bare digits: a carved nameplate — wood-grain base, a
+   recessed shu inlay ring, and four brass corner rivets — framed like a hung scroll (two small
+   tassels dropping from its lower corners), with its own escalation language — frame, inlay and
+   tassel color all shift, not just the digits — as time runs out. */
 .hud-time {
   left: 50%;
   transform: translateX(-50%);
-  width: 84px;
-  padding: 2px 0;
-  border-radius: 6px;
-  border: 2px solid var(--shu-deep);
+  width: 92px;
+  padding: 5px 0 6px;
+  border-radius: 4px;
+  border: 3px solid #5a4830;
   text-align: center;
-  font-size: 32px;
+  font-size: 33px;
+  font-weight: 700;
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(165deg, #2a241c 0%, var(--ink) 100%);
+  background:
+    radial-gradient(circle 2.5px at 7px 7px, #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at calc(100% - 7px) 7px, #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at 7px calc(100% - 7px), #c9972e 65%, transparent 100%),
+    radial-gradient(circle 2.5px at calc(100% - 7px) calc(100% - 7px), #c9972e 65%, transparent 100%),
+    var(--washi),
+    linear-gradient(165deg, #3c3226 0%, #241d15 55%, #1a1510 100%);
   color: var(--paper);
   box-shadow:
-    inset 0 2px 4px rgb(0 0 0 / 45%),
-    inset 0 -1px 0 rgb(255 255 255 / 10%),
-    0 2px 6px rgb(29 26 22 / 30%);
+    inset 0 0 0 1px #140f0a,
+    inset 0 0 0 4px rgb(169 42 25 / 32%),
+    inset 0 2px 0 rgb(255 255 255 / 14%),
+    inset 0 -4px 8px rgb(0 0 0 / 55%),
+    0 1px 0 rgb(255 255 255 / 18%),
+    0 4px 10px rgb(29 26 22 / 45%);
+  text-shadow:
+    0 1px 0 rgb(0 0 0 / 60%),
+    0 0 12px rgb(246 239 221 / 25%);
 }
 
 .hud-time::before,
@@ -256,27 +294,35 @@ button {
   content: '';
   position: absolute;
   top: 100%;
-  width: 3px;
-  height: 9px;
-  background: var(--shu-deep);
+  width: 4px;
+  height: 11px;
+  background: linear-gradient(180deg, var(--shu-deep) 0%, #4a1009 100%);
+  border-radius: 0 0 2px 2px;
 }
 
 .hud-time::before {
-  left: 16px;
+  left: 18px;
 }
 
 .hud-time::after {
-  right: 16px;
+  right: 18px;
 }
 
 .hud-time.warning {
   border-color: #c9972e;
   color: #ffd27a;
+  box-shadow:
+    inset 0 0 0 1px #140f0a,
+    inset 0 0 0 4px rgb(201 151 46 / 38%),
+    inset 0 2px 0 rgb(255 255 255 / 14%),
+    inset 0 -4px 8px rgb(0 0 0 / 55%),
+    0 1px 0 rgb(255 255 255 / 18%),
+    0 0 14px rgb(201 151 46 / 35%);
 }
 
 .hud-time.warning::before,
 .hud-time.warning::after {
-  background: #c9972e;
+  background: linear-gradient(180deg, #c9972e 0%, #8a641a 100%);
 }
 
 .hud-time.critical {
@@ -287,7 +333,7 @@ button {
 
 .hud-time.critical::before,
 .hud-time.critical::after {
-  background: #ff8a65;
+  background: linear-gradient(180deg, #ff8a65 0%, #c44a2e 100%);
 }
 
 .hud-pause {
@@ -335,6 +381,10 @@ button {
   top: 140px;
 }
 
+/* The task mark is the single most-seen element in a round (one appears every few seconds), so a
+   plain paper disc reads as the weakest link the moment anything nearby gets real framing: an
+   inner shu ring (the same inlay language as the clock/nameplate) plus the same metal bezel the
+   buttons now carry, so it reads as a struck token rather than a circle floating on the stage. */
 .task-mark {
   position: absolute;
   left: 387px;
@@ -351,7 +401,10 @@ button {
   box-shadow:
     inset 0 2px 3px rgb(255 255 255 / 60%),
     inset 0 -3px 6px rgb(29 26 22 / 15%),
-    0 3px 8px rgb(29 26 22 / 25%);
+    inset 0 0 0 3px rgb(169 42 25 / 22%),
+    0 1px 0 rgb(255 255 255 / 30%),
+    0 0 0 3px rgb(29 26 22 / 10%),
+    0 3px 8px rgb(29 26 22 / 28%);
 }
 
 /* A judged N-task reads a verdict (hit/miss), not a bare glyph floating over the player: a brush-
@@ -573,6 +626,9 @@ button {
   animation: shake 260ms linear;
 }
 
+/* Foil typography (a multi-stop gradient clipped to the glyphs, plus a hard black outline) instead
+   of flat ink-colored text: the one line every round opens and closes on earns the same metallic
+   weight a market fighting game spends on its "ROUND 1" card, not a plain colored heading. */
 .banner {
   position: absolute;
   left: 0;
@@ -580,13 +636,19 @@ button {
   width: 100%;
   text-align: center;
   font-size: 56px;
+  font-weight: 700;
   letter-spacing: 10px;
+  background: linear-gradient(100deg, #6e180f 0%, #c23a27 28%, #ffdca0 48%, #c23a27 68%, #6e180f 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.5px #1d1a16;
   /* Sits over the stage art, not a flat rectangle, so it needs its own legibility treatment
      instead of a background plate: a soft light halo plus a hard offset shadow. */
-  text-shadow:
-    0 0 24px rgb(246 239 221 / 90%),
-    0 0 10px rgb(246 239 221 / 90%),
-    0 2px 0 rgb(29 26 22 / 20%);
+  filter:
+    drop-shadow(0 0 20px rgb(246 239 221 / 85%))
+    drop-shadow(0 0 8px rgb(246 239 221 / 85%))
+    drop-shadow(0 3px 0 rgb(29 26 22 / 35%));
   animation: banner-stamp 360ms cubic-bezier(0.2, 1.6, 0.3, 1);
 }
 
@@ -605,25 +667,34 @@ button {
   animation: ink-spatter 480ms ease-out;
 }
 
+/* An arcade cabinet button, not a flat paper disc: a dark bezel ring (the cabinet's metal collar)
+   around the cap, a domed highlight offset toward the light source, and an outer contact shadow
+   separate from the cap's own inset shading, so the button reads as a physical part set into a
+   panel instead of a circle floating on the background. */
 .pad {
   position: absolute;
   width: 58px;
   height: 58px;
   padding: 0;
-  border: 2px solid var(--ink);
+  border: 3px solid #3a332b;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 25%, #fffaf0 0%, var(--paper) 55%, var(--paper-deep) 100%);
+  background: radial-gradient(circle at 35% 22%, #fffaf0 0%, var(--paper) 45%, var(--paper-deep) 88%);
   box-shadow:
-    inset 0 2px 3px rgb(255 255 255 / 55%),
-    inset 0 -3px 5px rgb(29 26 22 / 15%),
-    0 2px 4px rgb(29 26 22 / 20%);
+    inset 0 3px 4px rgb(255 255 255 / 65%),
+    inset 0 -6px 8px rgb(29 26 22 / 18%),
+    0 1px 0 rgb(255 255 255 / 30%),
+    0 0 0 3px rgb(29 26 22 / 12%),
+    0 3px 6px rgb(29 26 22 / 32%);
   font-size: 20px;
 }
 
 .pad:active {
   background: radial-gradient(circle at 35% 25%, #34302a 0%, var(--ink) 100%);
   color: var(--paper);
-  box-shadow: inset 0 2px 6px rgb(0 0 0 / 50%);
+  box-shadow:
+    inset 0 3px 7px rgb(0 0 0 / 55%),
+    0 0 0 3px rgb(29 26 22 / 12%);
+  transform: translateY(1px);
 }
 
 .controls.locked .pad {
@@ -642,7 +713,9 @@ button {
   box-shadow:
     inset 0 2px 3px rgb(255 255 255 / 60%),
     inset 0 -3px 5px rgb(31 74 122 / 18%),
-    0 2px 4px rgb(29 26 22 / 20%);
+    0 1px 0 rgb(255 255 255 / 25%),
+    0 0 0 3px rgb(29 26 22 / 12%),
+    0 2px 5px rgb(29 26 22 / 25%);
 }
 
 .pad-control-heavy {
@@ -652,7 +725,9 @@ button {
   box-shadow:
     inset 0 2px 3px rgb(255 255 255 / 50%),
     inset 0 -4px 6px rgb(110 24 15 / 40%),
-    0 2px 5px rgb(29 26 22 / 25%);
+    0 1px 0 rgb(255 255 255 / 25%),
+    0 0 0 3px rgb(29 26 22 / 12%),
+    0 3px 6px rgb(29 26 22 / 30%);
 }
 
 .pad-control-throw {
@@ -662,7 +737,9 @@ button {
   box-shadow:
     inset 0 2px 3px rgb(255 255 255 / 50%),
     inset 0 -4px 6px rgb(21 55 94 / 40%),
-    0 2px 5px rgb(29 26 22 / 25%);
+    0 1px 0 rgb(255 255 255 / 25%),
+    0 0 0 3px rgb(29 26 22 / 12%),
+    0 3px 6px rgb(29 26 22 / 30%);
 }
 
 .pad-control-offense {
@@ -672,7 +749,9 @@ button {
   box-shadow:
     inset 0 2px 3px rgb(255 255 255 / 65%),
     inset 0 -4px 6px rgb(138 106 30 / 35%),
-    0 2px 5px rgb(29 26 22 / 25%);
+    0 1px 0 rgb(255 255 255 / 30%),
+    0 0 0 3px rgb(29 26 22 / 12%),
+    0 3px 6px rgb(29 26 22 / 28%);
 }
 
 .pad-control-light,
