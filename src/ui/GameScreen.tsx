@@ -161,6 +161,16 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
       ? match.lastTask
       : null;
 
+  // A brief, decaying "breath" on the Pixi stage whenever something good just landed, so the
+  // moment registers on the rendered fighters themselves, not only in the DOM overlay's flash.
+  const impactMs = 220;
+  const pulseFrom = (at: number | undefined) => (at === undefined ? 0 : Math.max(0, 1 - (now - at) / impactMs));
+  const impact = Math.max(
+    feedback?.result === 'hit' ? pulseFrom(feedback.at) : 0,
+    keiseiFeedback?.result === 'hit' ? pulseFrom(keiseiFeedback.at) : 0,
+    read && phase === 'result' ? pulseFrom(match.phaseStartedAt) : 0,
+  );
+
   const showHints = hintsOn && match.level.id === 'intro';
   const hintFor = (control: Control): boolean => {
     if (!showHints || phase !== 'neutral') return false;
@@ -197,7 +207,7 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
       )}
 
       <div className="floor" />
-      <Stage view={view} scale={scale} />
+      <Stage view={view} scale={scale} now={now} impact={impact} />
 
       {phase === 'neutral' && task && <div className="task-mark">{taskLabels[task.kind]}</div>}
       {feedback && (

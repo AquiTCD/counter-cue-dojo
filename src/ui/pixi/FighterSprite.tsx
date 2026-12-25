@@ -8,13 +8,20 @@ import { toBasePose, type StageView } from './stageView';
 extend({ Container, Graphics, Sprite, Text });
 
 // Real sprites generated so far (NanoBanana via the agy CLI, see .scratch/pixi-rework/sprite-spec.md
-// for the rest of the plan). Only a few poses exist today; everything else still falls back to a
-// tinted placeholder block below. These are 128x128 transparent PNGs, foe-only, facing left.
+// for the rest of the plan). `parry` is still missing (generation hit a quota limit) and still
+// falls back to a tinted placeholder block below. These are 128x128 transparent PNGs, foe-only,
+// facing left.
 const foeTextureUrls: Partial<Record<string, string>> = {
   stand: `${import.meta.env.BASE_URL}sprites/foe/stand.png`,
   'jump-windup': `${import.meta.env.BASE_URL}sprites/foe/jump-windup.png`,
   'rush-windup': `${import.meta.env.BASE_URL}sprites/foe/rush-windup.png`,
   'whiff-windup': `${import.meta.env.BASE_URL}sprites/foe/whiff-windup.png`,
+  jump: `${import.meta.env.BASE_URL}sprites/foe/jump.png`,
+  rush: `${import.meta.env.BASE_URL}sprites/foe/rush.png`,
+  windup: `${import.meta.env.BASE_URL}sprites/foe/windup.png`,
+  down: `${import.meta.env.BASE_URL}sprites/foe/down.png`,
+  guard: `${import.meta.env.BASE_URL}sprites/foe/guard.png`,
+  reel: `${import.meta.env.BASE_URL}sprites/foe/reel.png`,
 };
 
 /** Loads every known foe sprite once and keeps them keyed by pose; undefined until loaded. */
@@ -65,23 +72,31 @@ const fighterHeight = 130;
 // the same screen position as the SVG fallback: half of 124.
 const fighterCenterOffset = 62;
 
+/** A slow, small idle sway, only for `stand`: real poses should never carry an extra signal that
+ *  could be mistaken for part of the tell, so every other pose holds dead still. */
+function idleBobY(pose: string, now: number): number {
+  return pose === 'stand' ? Math.sin(now / 900) * 2 : 0;
+}
+
 function FighterBody({
   view,
   baseColor,
   facingLeft,
   texture,
+  now,
 }: {
   view: { pose: string; x: number };
   baseColor: string;
   facingLeft?: boolean;
   texture?: Texture;
+  now: number;
 }) {
   // Generated sprites were already drawn facing left, so they don't need the mirror flip
   // the placeholder block (drawn direction-less) uses to face the foe toward the player.
   // The flip is scoped to an inner container so the pose label (a sibling) never mirrors.
   const flip = texture ? 1 : facingLeft ? -1 : 1;
   return (
-    <pixiContainer x={view.x + fighterCenterOffset} y={fighterY}>
+    <pixiContainer x={view.x + fighterCenterOffset} y={fighterY + idleBobY(view.pose, now)}>
       <pixiContainer scale={{ x: flip, y: 1 }}>
         {texture ? (
           <pixiSprite texture={texture} anchor={{ x: 0.5, y: 1 }} width={fighterHeight} height={fighterHeight} />
@@ -131,14 +146,20 @@ function PreviewBadge({ preview }: { preview: NonNullable<StageView['preview']> 
 interface PixiSceneProps {
   view: StageView;
   foeTextures: Partial<Record<string, Texture>> | null;
+  now: number;
+  /** 0 (nothing just happened) to 1 (right on top of a hit), eases back down to 0 on its own. */
+  impact: number;
 }
 
 /** The actual Pixi scene graph, rendered once `onInit` has fired on the Application around it. */
-function PixiScene({ view, foeTextures }: PixiSceneProps) {
+function PixiScene({ view, foeTextures, now, impact }: PixiSceneProps) {
+  // A small, brief uniform "breath" on a hit lands, so a read registers on the stage itself and
+  // not only in the DOM overlay's flash/shake, which never reached the Pixi-rendered fighters.
+  const pulse = 1 + impact * 0.08;
   return (
-    <pixiContainer>
-      <FighterBody view={view.me} baseColor={INK} />
-      <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} />
+    <pixiContainer scale={pulse} pivot={{ x: 422, y: fighterY }} x={422} y={fighterY}>
+      <FighterBody view={view.me} baseColor={INK} now={now} />
+      <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} now={now} />
       {view.preview && <PreviewBadge preview={view.preview} />}
     </pixiContainer>
   );
@@ -175,7 +196,17 @@ const initWatchdogMs = 3000;
  * then (and stay forever if Pixi never reports ready, or a component inside it throws), so there
  * is no blank gap during Pixi's async startup and no silent failure if it can't start at all.
  */
-export function Stage({ view, scale }: { view: StageView; scale: number }) {
+export function Stage({
+  view,
+  scale,
+  now,
+  impact = 0,
+}: {
+  view: StageView;
+  scale: number;
+  now: number;
+  impact?: number;
+}) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const foeTextures = useFoeTextures();
@@ -211,7 +242,7 @@ export function Stage({ view, scale }: { view: StageView; scale: number }) {
               antialias
               onInit={() => setReady(true)}
             >
-              <PixiScene view={view} foeTextures={foeTextures} />
+              <PixiScene view={view} foeTextures={foeTextures} now={now} impact={impact} />
             </Application>
           </PixiErrorBoundary>
         </div>
