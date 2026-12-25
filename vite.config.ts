@@ -18,7 +18,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // A new version waits until the app is closed, so a match is never reloaded.
+      // The app owns registration via virtual:pwa-register/react (see src/ui/UpdateToast.tsx),
+      // so it can prompt and reload on its own terms instead of updating mid-match.
+      injectRegister: false,
       registerType: 'prompt',
       // Default globPatterns only cover js/css/html; sprites (and their atlas JSON, once Unit D2
       // adds one) need to be precached too, or they'd be missing when the installed PWA is offline.

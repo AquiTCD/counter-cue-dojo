@@ -6,6 +6,7 @@ import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { GameScreen } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
+import { UpdateToast } from './ui/UpdateToast';
 
 const WIDTH = 844;
 const HEIGHT = 390;
@@ -111,6 +112,7 @@ export function App() {
         )}
       </div>
       <div className="rotate">端末を横向きにしてください</div>
+      <UpdateToast />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-export type Sound = 'clapper' | 'taiko' | 'hit' | 'bad' | 'read' | 'soft' | 'poke';
+export type Sound = 'clapper' | 'taiko' | 'hit' | 'bad' | 'read' | 'soft' | 'poke' | 'bright';
 
 let context: AudioContext | null = null;
 let enabled = true;
@@ -40,6 +40,13 @@ const sounds: Record<Sound, () => void> = {
   hit: () => tone(240, 70, 0.12, 0.6, 'triangle'),
   bad: () => tone(130, 90, 0.22, 0.25, 'sawtooth'),
   soft: () => tone(520, 420, 0.07, 0.2, 'sine'),
+  // The everyday "you read that right" confirmation: brighter and a touch longer than `soft` (a
+  // neutral non-event like a guarded keisei), but well under `poke`/`read` so the rarer wins
+  // still stand out.
+  bright: () => {
+    tone(620, 760, 0.05, 0.3, 'triangle');
+    tone(930, 1040, 0.08, 0.22, 'sine', 0.04);
+  },
   poke: () => {
     tone(700, 900, 0.05, 0.3, 'square');
     tone(900, 700, 0.1, 0.4, 'triangle', 0.05);

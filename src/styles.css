@@ -215,6 +215,11 @@ button {
   font-size: 36px;
 }
 
+.task-feedback.hit {
+  color: var(--ai);
+  animation: pop 180ms ease-out;
+}
+
 .task-feedback.miss {
   color: var(--shu);
 }
@@ -558,6 +563,24 @@ td {
   font-size: 13px;
 }
 
+.update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgb(29 26 22 / 30%);
+}
+
 .rotate {
   display: none;
 }
@@ -583,6 +606,15 @@ td {
 @keyframes stamp {
   from {
     transform: scale(2);
+    opacity: 0;
+  }
+}
+
+/* A lighter pop for the everyday neutral-task hit: the baseline reward, so it stays quick and
+   doesn't tire out over hundreds of reps the way the rarer `stamp` (bonus/read) pop would. */
+@keyframes pop {
+  from {
+    transform: scale(1.6);
     opacity: 0;
   }
 }

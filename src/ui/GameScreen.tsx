@@ -318,7 +318,7 @@ export function GameScreen({ config, onFinish, onQuit, scale }: Props) {
 function react(event: MatchEvent): void {
   if (event.type === 'roundStart') play('clapper');
   if (event.type === 'cutIn') play('taiko');
-  if (event.type === 'task') play(event.result === 'hit' ? 'soft' : 'bad');
+  if (event.type === 'task') play(event.result === 'hit' ? 'bright' : 'bad');
   if (event.type === 'keisei') play(event.result === 'hit' ? 'poke' : 'soft');
   if (event.type === 'decided') {
     const { verdict, grade } = event.decision;
