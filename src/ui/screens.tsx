@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Summary } from '../core/summary';
 import { neutralFloor } from '../core/summary';
 import { sf6 } from '../packs/sf6';
@@ -6,6 +6,27 @@ import { loadLogs, type Settings } from '../storage';
 import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
+
+/** Eases a result stat up from 0 on mount, so the headline numbers land with some weight. */
+function useCountUp(target: number | null, durationMs = 700): number | null {
+  const [value, setValue] = useState<number | null>(target === null ? null : 0);
+  useEffect(() => {
+    if (target === null) {
+      setValue(null);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      setValue(target * (1 - (1 - t) ** 3)); // ease-out cubic
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, durationMs]);
+  return value;
+}
 
 export function Title(props: {
   sound: boolean;
@@ -161,6 +182,8 @@ export function Result(props: {
 }) {
   const { summary, previousBest } = props;
   const [copied, setCopied] = useState('');
+  const readRate = useCountUp(summary.readRate);
+  const neutralRate = useCountUp(summary.neutralRate);
 
   const copy = async () => {
     try {
@@ -175,10 +198,10 @@ export function Result(props: {
     <div className="screen result">
       <div className="row totals">
         <span>
-          読み率 <strong>{percent(summary.readRate)}</strong>
+          読み率 <strong>{percent(readRate)}</strong>
         </span>
         <span>
-          差し合い <strong>{percent(summary.neutralRate)}</strong>
+          差し合い <strong>{percent(neutralRate)}</strong>
         </span>
         <span>
           {summary.voided
