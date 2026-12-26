@@ -7,7 +7,7 @@ import { play, unlockAudio } from './audio';
 import { observationFeedback, playScheduled, type HitStopTarget, type JuiceBurst } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { quizStageView } from './pixi/stageView';
-import { gradeMarks } from './text';
+import { gradeMarks, rivalActionLabels } from './text';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;
 const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)!.label;
@@ -49,6 +49,23 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
     }
   };
 
+  const demoProbe: OptionId = level.optionIds.includes('meaty') ? 'meaty' : level.optionIds[0]!;
+
+  const runOpeningDemo = (withAudio: boolean) => {
+    if (quiz.seen.length > 0 || quiz.explanation) return;
+    const res = quiz.answer(demoProbe);
+    answeredAt.current = clockRef.current;
+    const fb = observationFeedback(res.observation, null);
+    if (withAudio) playScheduled(fb.sounds);
+    addJuice(fb.juice);
+    refresh();
+  };
+
+  useEffect(() => {
+    runOpeningDemo(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     let frame = 0;
     let last = performance.now();
@@ -82,7 +99,11 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
     play('uiConfirm');
     quiz.next();
     setHint(false);
-    refresh();
+    if (quiz.seen.length === 0 && !quiz.explanation) {
+      runOpeningDemo(true);
+    } else {
+      refresh();
+    }
   };
 
   const now = clockRef.current;
@@ -140,16 +161,33 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
             floorY={174}
             fighterScale={0.78}
           />
+          {explanation && (() => {
+            const rival = rivalActionLabels[explanation.observation];
+            if (!rival) return null;
+            return (
+              <div className={`quiz-rival-hero tone-${rival.tone}`} role="status">
+                <span className="quiz-rival-tag">
+                  {!explanation.informed
+                    ? `まずは相手の反応を観察！（${optionLabel(demoProbe)}を出してみた）`
+                    : explanation.correct
+                      ? '正解！'
+                      : '不正解'}
+                </span>
+                <span className="quiz-rival-ja">{rival.ja}</span>
+                <span className="quiz-rival-en">{rival.en}</span>
+              </div>
+            );
+          })()}
         </div>
 
         {!explanation ? (
           <div className="quiz-controls">
             <p className="quiz-note" role="status">
-              {hint
-                ? quiz.seen.length === 0
+              {quiz.seen.length > 0
+                ? `見た反応: ${quiz.seen.map((s) => `${optionLabel(s.option)} → ${observationLabels[s.observation]}`).join(' / ')}`
+                : hint
                   ? 'この状況では、まだ何も見ていない'
-                  : `見た反応: ${quiz.seen.map((s) => `${optionLabel(s.option)} → ${observationLabels[s.observation]}`).join(' / ')}`
-                : 'どれを選ぶ?'}
+                  : 'どれを選ぶ?'}
             </p>
             <div className="row">
               {level.optionIds.map((id) => (
@@ -172,17 +210,15 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
           </div>
         ) : (
           <div className="quiz-answer" role="status">
-            <p>
-              <strong className={explanation.correct ? 'right' : 'wrong'}>
-                {!explanation.informed ? 'まず様子を見る' : explanation.correct ? '正解' : '不正解'}
-              </strong>{' '}
-              {gradeMarks[explanation.grade]} {observationLabels[explanation.observation]}
-            </p>
             {explanation.informed ? (
               <>
                 <p>
-                  おすすめ: {explanation.advised.map(optionLabel).join('・')}
-                  {explanation.candidates.length > 1 && '(残る候補のどれが相手でも損をしない)'}
+                  <strong className={explanation.correct ? 'right' : 'wrong'}>
+                    {explanation.correct ? '正解' : '不正解'}
+                  </strong>{' '}
+                  {gradeMarks[explanation.grade]} {observationLabels[explanation.observation]} ／ おすすめ:{' '}
+                  {explanation.advised.map(optionLabel).join('・')}
+                  {explanation.candidates.length > 1 && '（どれが相手でも損をしない）'}
                 </p>
                 <p className="quiz-reason">
                   {explanation.candidates
@@ -196,10 +232,10 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
                 </p>
               </>
             ) : (
-              <p>この状況の反応をまだ見ていないので、どれを選んでもよい</p>
+              <p className="quiz-demo-note">この反応を覚えて、次の読み合いで対策を選ぼう</p>
             )}
             <button className="button primary" onClick={next}>
-              次へ
+              {explanation.informed ? '次へ' : '次へ（読み合いへ）'}
             </button>
           </div>
         )}

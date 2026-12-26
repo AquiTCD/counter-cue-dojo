@@ -10,6 +10,7 @@ import {
   comboCutInSounds,
   observationFeedback,
   playScheduled,
+  shimmyOutcomeFeedback,
   streakPitch,
   type HitStopTarget,
   type JuiceBurst,
@@ -200,9 +201,12 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       else play('whiffSwing');
       addJuice({ trauma: 0.25, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.14 });
     } else if (event.type === 'decided') {
-      const { observation, verdict } = event.decision;
+      const { observation, verdict, shimmyConfirmed, shimmyFailed } = event.decision;
       if (observation) {
-        const fb = observationFeedback(observation, verdict);
+        const fb =
+          shimmyConfirmed || shimmyFailed
+            ? shimmyOutcomeFeedback(observation, Boolean(shimmyConfirmed), verdict)
+            : observationFeedback(observation, verdict);
         playScheduled(fb.sounds);
         addJuice(fb.juice);
       } else {
@@ -447,7 +451,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   };
   const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];
   const shimmyDims: Control[] = ['up', 'down', 'back', 'forward', 'light', 'offense'];
-  const rivalStampKey = shimmyPrompt?.observation ?? (phase === 'result' ? decision?.observation : null) ?? null;
+  const rivalStampKey = shimmyPrompt?.observation ?? null;
   const rivalStamp = rivalStampKey ? rivalActionLabels[rivalStampKey] ?? null : null;
 
   let banner: ReactNode = null;
@@ -572,6 +576,16 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           }}
         >
           一時停止
+        </button>
+        <button
+          className="hud-util hud-quit"
+          onClick={() => {
+            unlockAudio();
+            play('uiClick');
+            onQuit();
+          }}
+        >
+          やめる
         </button>
       </div>
 
@@ -732,39 +746,51 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         </div>
       )}
 
-      {decision && (
-        <div className={`verdict ${decision.verdict}`} role="status">
-          <strong>
-            {decision.shimmyFailed
-              ? '確反逃し！'
-              : decision.verdict === 'read'
-                ? '読み切り！'
-                : decision.verdict === 'safe'
-                  ? '堅実'
-                  : decision.verdict === 'timeout'
-                    ? '時間切れ'
-                    : verdictLabels[decision.verdict]}
-          </strong>
-          <span className="verdict-en">
-            {decision.shimmyFailed
-              ? 'CONFIRM MISS'
-              : decision.verdict === 'read'
-                ? 'DECISIVE READ'
-                : decision.verdict === 'safe'
-                  ? 'SOLID'
-                  : decision.verdict === 'timeout'
-                    ? 'TIME UP'
-                    : 'MISS'}
-          </span>
-          {decision.observation && (
-            <span className="verdict-detail">
-              {decision.shimmyFailed
-                ? `正しくは ${decision.observation === 'parryWhiff' ? '投' : '強'}`
-                : `${decision.grade ? gradeMarks[decision.grade] : ''} ${observationLabels[decision.observation]}`}
-            </span>
-          )}
-        </div>
-      )}
+      {decision && (() => {
+        const rival = decision.observation ? rivalActionLabels[decision.observation] ?? null : null;
+        const resultSlot = decision.slotId ? match.slots.find((s) => s.id === decision.slotId) : null;
+        const nextAdvised =
+          match.level.id === 'intro' && hintsOn && decision.slotId ? match.slotAdvice(decision.slotId) : [];
+        const chipLabel = decision.shimmyFailed
+          ? '確反逃し！'
+          : decision.verdict === 'read'
+            ? '読み切り！'
+            : decision.verdict === 'safe'
+              ? '堅実'
+              : decision.verdict === 'timeout'
+                ? '時間切れ'
+                : verdictLabels[decision.verdict];
+        return (
+          <div className={`result-callout-stack ${decision.verdict}`} role="status">
+            <div className={`verdict-chip ${decision.shimmyFailed ? 'miss' : decision.verdict}`}>
+              <strong>{chipLabel}</strong>
+              {decision.grade && !decision.shimmyFailed && (
+                <span className="verdict-chip-grade">{gradeMarks[decision.grade]}</span>
+              )}
+            </div>
+            {rival ? (
+              <div className={`rival-hero tone-${rival.tone}`}>
+                <span className="rival-hero-ja">{rival.ja}</span>
+                <span className="rival-hero-en">{rival.en}</span>
+              </div>
+            ) : decision.observation ? (
+              <div className="rival-hero tone-guard">
+                <span className="rival-hero-ja">相手：{observationLabels[decision.observation]}</span>
+              </div>
+            ) : null}
+            {decision.shimmyFailed && (
+              <span className="verdict-detail">
+                正しくは {decision.observation === 'parryWhiff' ? '投' : '強'}
+              </span>
+            )}
+            {!decision.shimmyFailed && resultSlot && nextAdvised.length > 0 && (
+              <span className="next-advice-pill">
+                ▶ 次の「{resultSlot.kanji}」は {nextAdvised.map(optionLabel).join('・')} を狙おう！
+              </span>
+            )}
+          </div>
+        );
+      })()}
       {banner}
 
       <div className={phase === 'cutIn' ? 'controls locked' : 'controls'}>
