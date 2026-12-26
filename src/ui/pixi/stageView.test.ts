@@ -3,7 +3,7 @@ import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
 import { autoplayStep, clearTask } from '../../core/testSupport';
 import { sf6 } from '../../packs/sf6';
-import { quizStageView, stageView } from './stageView';
+import { quizStageView, stageView, toBasePose } from './stageView';
 
 const config: MatchConfig = { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 3 };
 
@@ -112,6 +112,7 @@ describe('stageView', () => {
     expect(early.foe.aura).toBeGreaterThan(0.5);
     expect(late.foe.x).toBeLessThan(early.foe.x - 80);
     expect(late.foe.afterimages.length).toBeGreaterThan(0);
+    expect(late.foe.afterimages[0]!.pose).toBe('rush');
   });
 
   it('whiff emits a heavy slash VFX and sets foePunishable', () => {
@@ -129,7 +130,7 @@ describe('stageView', () => {
     expect(view.foe.punishable).toBe(true);
   });
 
-  it('light poke uses thrust beam while heavy poke coils and triggers curved slash + impact', () => {
+  it('light poke uses light/whiff sprites and thrust VFX while heavy poke coils with heavy-windup', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
@@ -148,6 +149,7 @@ describe('stageView', () => {
     match.press('light', now);
     match.release('light');
     const lightView = stageView(match, now + 60);
+    expect(lightView.me.pose).toBe('light');
     expect(lightView.vfx.some((fx) => fx.kind === 'thrust')).toBe(true);
     expect(lightView.me.whiffLockRatio).toBeGreaterThan(0);
 
@@ -160,6 +162,7 @@ describe('stageView', () => {
     match.press('heavy', now);
     match.release('heavy');
     const windup = stageView(match, now + heavyPokeStartupMs * 0.6);
+    expect(windup.me.pose).toBe('heavy-windup');
     expect(windup.me.x).toBeLessThan(baseMeX);
     expect(windup.me.aura).toBeGreaterThan(0.3);
 
@@ -167,18 +170,18 @@ describe('stageView', () => {
     match.tick(now);
     if (match.task || match.distance > heavyPokeReach) return;
     const hitView = stageView(match, now + 40);
+    expect(hitView.me.pose).toBe('heavy');
     expect(hitView.vfx.some((fx) => fx.kind === 'slash' && fx.heavy)).toBe(true);
     expect(hitView.vfx.some((fx) => fx.kind === 'impact')).toBe(true);
   });
 
-  it('me crouches with bent-knee crouch rig when down is held during neutral', () => {
+  it('me switches to crouch sprite when down is held during neutral', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
-    const standHipY = stageView(match, now).me.rig.hipY;
+    expect(stageView(match, now).me.pose).toBe('stand');
     match.press('down', now);
-    const crouchView = stageView(match, now);
-    expect(crouchView.me.rig.hipY).toBeGreaterThan(standHipY + 20);
+    expect(stageView(match, now).me.pose).toBe('crouch');
   });
 
   it('cutIn plays a 3-hit combo rush emitting thrust, slash, screenSlash, darkness, and speedlines before settling', () => {
@@ -190,6 +193,7 @@ describe('stageView', () => {
       if (now > 1_000_000) throw new Error('match stalled');
     }
     const hit1 = stageView(match, now + timing.cutIn * 0.2);
+    expect(hit1.me.pose).toBe('light');
     expect(hit1.vfx.some((fx) => fx.kind === 'thrust')).toBe(true);
     const hit3 = stageView(match, now + timing.cutIn * 0.68);
     expect(hit3.speedlines).toBeGreaterThan(0.5);
@@ -203,7 +207,7 @@ describe('stageView', () => {
     expect(end.speedlines).toBeCloseTo(0, 2);
   });
 
-  it('projects distinct dedicated VFX for all key SF6 observations via quizStageView', () => {
+  it('projects expanded sprite poses and dedicated VFX for all 18 SF6 observations via quizStageView', () => {
     const obsKeys = [
       'blocked',
       'guarding',
@@ -226,19 +230,36 @@ describe('stageView', () => {
     ];
     for (const obs of obsKeys) {
       const mid = quizStageView('A', obs, obs === 'techWhiff' || obs === 'reversalWhiff', 420);
-      expect(mid.me.rig).toBeDefined();
-      expect(mid.foe.rig).toBeDefined();
+      expect(mid.me.pose).toBeDefined();
+      expect(mid.foe.pose).toBeDefined();
       expect(mid.vfx.length).toBeGreaterThan(0);
     }
 
+    expect(quizStageView('A', 'techWhiff', true, 300).foe.pose).toBe('throw-whiff');
     expect(quizStageView('A', 'techWhiff', true, 300).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'whiff')).toBe(true);
-    expect(quizStageView('A', 'techWhiff', true, 300).foe.openHands).toBe(true);
+    expect(quizStageView('A', 'parried', false, 300).foe.pose).toBe('parry');
     expect(quizStageView('A', 'parried', false, 300).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'parry')).toBe(true);
+    expect(quizStageView('A', 'parryThrown', true, 500).me.pose).toBe('throw');
     expect(quizStageView('A', 'parryThrown', true, 500).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'shatter')).toBe(true);
     expect(quizStageView('A', 'parryWhiff', true, 750).foePunishable).toBe(true);
+    expect(quizStageView('A', 'reversal', false, 350).foe.pose).toBe('reversal');
     expect(quizStageView('A', 'reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
     expect(quizStageView('A', 'reversalWhiff', true, 780).foePunishable).toBe(true);
+    expect(quizStageView('A', 'jumpCaught', true, 400).me.pose).toBe('antiair');
     expect(quizStageView('A', 'teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
+  });
+
+  it('maps expanded poses cleanly down to base SVG fallback poses', () => {
+    expect(toBasePose('crouch')).toBe('stand');
+    expect(toBasePose('heavy-windup')).toBe('stand');
+    expect(toBasePose('light')).toBe('attack');
+    expect(toBasePose('heavy')).toBe('attack');
+    expect(toBasePose('antiair')).toBe('attack');
+    expect(toBasePose('sweep')).toBe('attack');
+    expect(toBasePose('throw')).toBe('attack');
+    expect(toBasePose('whiff')).toBe('attack');
+    expect(toBasePose('reversal')).toBe('jump');
+    expect(toBasePose('throw-whiff')).toBe('windup');
   });
 
   it('preview.alpha is 0 right when the offense window opens and rises from there', () => {
