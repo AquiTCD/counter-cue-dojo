@@ -198,11 +198,86 @@ button {
   padding-left: 18px;
 }
 
+.screen.howto {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 24px 14px;
+}
+
+.screen.howto h2 {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.howto-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  touch-action: pan-y;
+  gap: 10px 24px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.howto-body h3 {
+  font-size: 13.5px;
+  margin-bottom: 2px;
+}
+
+.screen.howto > .button {
+  flex-shrink: 0;
+}
+
+.screen.setup {
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 28px 16px;
+}
+
+.screen.setup h2 {
+  font-size: 22px;
+}
+
+.setup-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  width: 100%;
+}
+
+.setup-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  max-width: 580px;
+}
+
 .choice {
   display: grid;
-  grid-template-columns: 80px repeat(3, 150px);
-  gap: 10px;
+  grid-template-columns: 56px repeat(4, minmax(0, 1fr));
+  gap: 8px;
   align-items: center;
+}
+
+.screen.setup .choice .button {
+  min-height: 38px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.layout-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.layout-editor .legend {
+  font-size: 12px;
 }
 
 .layout-grid {
@@ -455,10 +530,16 @@ button {
 .task-feedback {
   position: absolute;
   left: 270px;
-  top: 90px;
+  top: 48px;
+  z-index: 2;
+  pointer-events: none;
+  line-height: 1;
   font-size: 52px;
   font-family: var(--font-display);
   font-weight: 900;
+  text-shadow:
+    0 0 8px rgb(248 242 227 / 95%),
+    0 2px 0 rgb(29 26 22 / 25%);
 }
 
 .task-feedback::before {
@@ -504,7 +585,7 @@ button {
    explicit width this text used to wrap one character per line instead of staying on one. */
 .task-feedback-reason {
   position: absolute;
-  top: 44px;
+  top: 54px;
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -575,7 +656,8 @@ button {
 .preview-badge {
   position: absolute;
   left: 422px;
-  top: 70px;
+  top: 124px;
+  z-index: 2;
   transform: translate(-50%, -50%);
   pointer-events: none;
 }

@@ -59,24 +59,25 @@ export function Title(props: {
 
 export function HowTo({ onClose }: { onClose: () => void }) {
   return (
-    <div className="screen">
+    <div className="screen howto">
       <h2>遊び方</h2>
-      <div className="columns">
+      <div className="columns howto-body">
         <section>
           <h3>普段の差し合い(N)</h3>
           <ul>
-            <li>「飛」は ▼ を押しながら 強</li>
-            <li>「突」は 弱</li>
-            <li>「振」は ◀ で下がってから 強</li>
-            <li>何も出ていない時に 弱 を押すと、自分から様子見の一手(自弱)を出せる</li>
+            <li>◀ / ▶ で間合い調整（▼ 押し中はしゃがみ）</li>
+            <li>「飛」は ▼ を押しながら 強（↙ / ↘ でもOK）</li>
+            <li>「突」はオーラを見たら 弱</li>
+            <li>「振」は空振り後に ◀ で下がってから 強</li>
+            <li>何も出ていない時、弱は近距離の速い牽制、強は遅く硬直大だが遠距離まで届く</li>
           </ul>
         </section>
         <section>
           <h3>差し合いに勝ったら「攻」</h3>
           <ul>
-            <li>N に勝つ(自弱が当たった時も含む)と「攻」ボタンが光る</li>
-            <li>光ってから一瞬だけ押せる。押し逃すと何も起きず差し合いに戻る</li>
-            <li>光ったまま何もしないと N のまま続く — 攻めは自分から取りに行くもの</li>
+            <li>N に勝つ(自弱が届いた時も含む)と「攻」ボタンが光る</li>
+            <li>光っている間に押すと読み合いへ。押し逃すと差し合いに戻る</li>
+            <li>攻めは自分から取りに行くもの</li>
           </ul>
         </section>
         <section>
@@ -146,7 +147,7 @@ function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange
     }
   };
   return (
-    <div className="choice" role="group" aria-label="ボタン配置">
+    <div className="layout-editor" role="group" aria-label="ボタン配置">
       <span>攻撃ボタン配置</span>
       <div className="layout-grid">
         {layoutPositions.map((pos) => (
@@ -174,46 +175,50 @@ export function Setup(props: {
 }) {
   const { settings, onChange } = props;
   return (
-    <div className="screen">
+    <div className="screen setup">
       <h2>稽古の設定</h2>
-      <Choice
-        name="レベル"
-        value={settings.levelId}
-        options={sf6.levels.map((l) => [l.id, l.id === 'intro' ? l.label : `${l.label}(調整中)`])}
-        onChange={(levelId) => onChange({ ...settings, levelId })}
-      />
-      <Choice
-        name="本数"
-        value={settings.rounds}
-        options={[
-          [1, '1戦(お試し)'],
-          [2, '2戦'],
-          [3, '3戦'],
-        ]}
-        onChange={(rounds) => onChange({ ...settings, rounds })}
-      />
-      <Choice
-        name="展開"
-        value={settings.tempo}
-        options={[
-          ['slow', '遅い'],
-          ['fast', '速い'],
-        ]}
-        onChange={(tempo) => onChange({ ...settings, tempo })}
-      />
-      <Choice
-        name="移動"
-        value={settings.controlScheme}
-        options={[
-          ['lever', 'レバーレス'],
-          ['stick', 'スティック'],
-        ]}
-        onChange={(controlScheme) => onChange({ ...settings, controlScheme })}
-      />
-      <ButtonLayoutEditor
-        value={settings.buttonLayout}
-        onChange={(buttonLayout) => onChange({ ...settings, buttonLayout })}
-      />
+      <div className="setup-body">
+        <div className="setup-choices">
+          <Choice
+            name="レベル"
+            value={settings.levelId}
+            options={sf6.levels.map((l) => [l.id, l.id === 'intro' ? l.label : `${l.label}(調整中)`])}
+            onChange={(levelId) => onChange({ ...settings, levelId })}
+          />
+          <Choice
+            name="本数"
+            value={settings.rounds}
+            options={[
+              [1, '1戦(お試し)'],
+              [2, '2戦'],
+              [3, '3戦'],
+            ]}
+            onChange={(rounds) => onChange({ ...settings, rounds })}
+          />
+          <Choice
+            name="展開"
+            value={settings.tempo}
+            options={[
+              ['slow', '遅い'],
+              ['fast', '速い'],
+            ]}
+            onChange={(tempo) => onChange({ ...settings, tempo })}
+          />
+          <Choice
+            name="移動"
+            value={settings.controlScheme}
+            options={[
+              ['lever', 'レバーレス'],
+              ['stick', 'スティック'],
+            ]}
+            onChange={(controlScheme) => onChange({ ...settings, controlScheme })}
+          />
+        </div>
+        <ButtonLayoutEditor
+          value={settings.buttonLayout}
+          onChange={(buttonLayout) => onChange({ ...settings, buttonLayout })}
+        />
+      </div>
       <div className="row">
         <button className="button" onClick={props.onBack}>
           戻る
