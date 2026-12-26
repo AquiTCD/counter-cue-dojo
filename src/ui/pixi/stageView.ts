@@ -949,15 +949,15 @@ export function stageView(match: Match, now: number): StageView {
         speedlines = 0.3 * (1 - q);
         darkness = 0.42 + (0.18 - 0.42) * q;
       }
-    } else if (p < 0.27) {
+    } else if (p < 0.24) {
       // sweepCombo Hit 1: dash-in light jab
-      const q = p / 0.27;
+      const q = p / 0.24;
       const ease = easeOutCubic(q);
-      const curMeX = baseMeX + (332 - baseMeX) * ease;
+      const curMeX = baseMeX + (218 - baseMeX) * ease;
       const afterimages: FighterAfterimage[] = [];
       for (let i = 1; i <= 3; i += 1) {
         const lagQ = Math.max(0, q - i * 0.1);
-        const lagX = baseMeX + (332 - baseMeX) * easeOutCubic(lagQ);
+        const lagX = baseMeX + (218 - baseMeX) * easeOutCubic(lagQ);
         if (Math.abs(curMeX - lagX) > 4) {
           afterimages.push({
             x: lagX,
@@ -975,7 +975,7 @@ export function stageView(match: Match, now: number): StageView {
         auraColor: cyanColor,
         afterimages,
       };
-      foe = defaultFighter(q > 0.45 ? 'reel' : 'stand', baseFoeX + (424 - baseFoeX) * ease * 0.65);
+      foe = defaultFighter(q > 0.45 ? 'reel' : 'stand', baseFoeX + (312 - baseFoeX) * ease);
       speedlines = 0.48;
       darkness = 0.44;
       if (q > 0.4) {
@@ -984,49 +984,65 @@ export function stageView(match: Match, now: number): StageView {
         vfx.push({ kind: 'thrust', x: curMeX + 26, y: -102, length: 96, dir: 1, color: cyanColor, progress: sp });
         vfx.push({ kind: 'impact', x: (curMeX + foe.x) * 0.5 + 12, y: -102, color: cyanColor, progress: sp });
       }
-    } else if (p < 0.55) {
+    } else if (p < 0.44) {
       // sweepCombo Hit 2: stepping heavy cross / mid strike
-      const q = (p - 0.27) / 0.28;
-      const curMeX = 332 + Math.sin(q * Math.PI * 0.6) * 14;
+      const q = (p - 0.24) / 0.2;
+      const ease = easeOutCubic(q);
+      const curMeX = 218 + 16 * ease;
       me = {
         ...defaultFighter('attack', curMeX),
         aura: 0.72,
         auraColor: goldColor,
       };
-      foe = defaultFighter('reel', 428 + easeOutCubic(q) * 18);
+      foe = defaultFighter('reel', 312 + 16 * ease);
       speedlines = 0.72;
       darkness = 0.5;
       foeHitFlash = q < 0.38 ? 1 - q / 0.38 : 0;
       vfx.push({ kind: 'slash', x: curMeX + 28, y: -102, radius: 92, dir: 1, color: goldColor, progress: q, heavy: true });
       vfx.push({ kind: 'impact', x: (curMeX + foe.x) * 0.5 + 14, y: -102, color: goldColor, progress: q, big: true });
-    } else if (p < 0.84) {
-      // sweepCombo Hit 3: low sweep finisher into hard knockdown for oki
-      const q = (p - 0.55) / 0.29;
-      const ease = easeOutCubic(q);
-      const curMeX = 342 - ease * 22;
+    } else if (p < 0.82) {
+      // sweepCombo Hit 3: low sweep rightward launch, floor slam with squash, and clear bounce
+      const q = (p - 0.44) / 0.38;
+      const curMeX = 234 + easeOutCubic(q) * 18;
       me = {
         ...defaultFighter('sweep', curMeX),
         aura: 0.92 * (1 - q * 0.35),
         auraColor: crimsonColor,
       };
-      const curFoeX = 446 + Math.sin(q * Math.PI * 0.55) * 26;
+      const curFoeX =
+        q < 0.52
+          ? 328 + easeOutCubic(q / 0.52) * 74
+          : q < 0.82
+            ? 402 + easeOutCubic((q - 0.52) / 0.3) * 18
+            : 420;
       const bounceY =
-        q < 0.65
-          ? -Math.sin((q / 0.65) * Math.PI) * 76
-          : -Math.sin(((q - 0.65) / 0.35) * Math.PI) * 22;
+        q < 0.52
+          ? -Math.sin((q / 0.52) * Math.PI) * 86
+          : q < 0.82
+            ? -Math.sin(((q - 0.52) / 0.3) * Math.PI) * 34
+            : -Math.sin(((q - 0.82) / 0.18) * Math.PI) * 8;
+      const slamming = q >= 0.5 && q < 0.6;
       foe = {
-        ...defaultFighter(q > 0.5 ? targetFoePose : 'reel', curFoeX),
+        ...defaultFighter(q >= 0.14 ? targetFoePose : 'reel', curFoeX),
         y: bounceY,
-        shadowScale: Math.max(0.55, 1 + bounceY / 160),
+        rotation: q < 0.52 ? -0.26 * Math.sin((q / 0.52) * Math.PI) : 0,
+        scaleX: slamming ? 1.12 : 1,
+        scaleY: slamming ? 0.86 : 1,
+        shadowScale: Math.max(0.52, 1 + bounceY / 160),
       };
-      if (q > 0.58) {
-        const bp = clamp01((q - 0.58) / 0.42);
-        vfx.push({ kind: 'ring', x: curFoeX, y: -6, radius: 92, color: crimsonColor, progress: bp });
+      if (q >= 0.48) {
+        const bp = clamp01((q - 0.48) / 0.34);
+        vfx.push({ kind: 'ring', x: curFoeX, y: -6, radius: 98, color: crimsonColor, progress: bp });
         vfx.push({ kind: 'dust', x: curFoeX + 18, y: 0, dir: 1, progress: bp });
+      }
+      if (q >= 0.8) {
+        const sp = clamp01((q - 0.8) / 0.2);
+        vfx.push({ kind: 'ring', x: 420, y: -4, radius: 58, color: goldColor, progress: sp });
+        vfx.push({ kind: 'dust', x: 420, y: 0, dir: 1, progress: sp });
       }
       speedlines = 0.96 * (1 - q * 0.2);
       darkness = 0.56;
-      foeHitFlash = q < 0.34 ? 1 - q / 0.34 : 0;
+      foeHitFlash = q < 0.28 ? 1 - q / 0.28 : 0;
       vfx.push({ kind: 'screenSlash', y: -52, angle: 0.08, color: crimsonColor, progress: q });
       vfx.push({
         kind: 'slash',
@@ -1048,14 +1064,33 @@ export function stageView(match: Match, now: number): StageView {
       });
       vfx.push({ kind: 'dust', x: curFoeX - 10, y: 0, dir: -1, progress: q });
     } else {
-      const q = easeInOutQuad((p - 0.84) / 0.16);
+      // Phase 4: P1 dashes forward into oki standoff while foe stays planted flat on the floor
+      const q = easeInOutQuad((p - 0.82) / 0.18);
+      const curMeX = 252 + (300 - 252) * q;
+      const step: StagePose = q < 0.78 ? (Math.floor((now - match.phaseStartedAt) / 70) % 2 === 0 ? 'walk-1' : 'walk-2') : 'stand';
+      const afterimages: FighterAfterimage[] = [];
+      for (let i = 1; i <= 2; i += 1) {
+        const lagQ = Math.max(0, q - i * 0.22);
+        const lagX = 252 + (300 - 252) * lagQ;
+        if (Math.abs(curMeX - lagX) > 3) {
+          afterimages.push({
+            x: lagX,
+            y: 0,
+            alpha: Math.max(0, (0.36 - i * 0.12) * (1 - q)),
+            rotation: 0.06,
+            pose: step,
+          });
+        }
+      }
       me = {
-        ...defaultFighter('stand', 320 + (300 - 320) * q),
+        ...defaultFighter(step, curMeX),
+        rotation: q < 0.78 ? 0.06 : 0,
         aura: 0.35 * (1 - q),
         auraColor: goldColor,
+        afterimages,
       };
-      foe = defaultFighter(targetFoePose, 462 + (420 - 462) * q);
-      speedlines = 0.4 * (1 - q);
+      foe = defaultFighter(targetFoePose, 420);
+      speedlines = 0.38 * (1 - q);
       darkness = 0.56 + (0.18 - 0.56) * q;
     }
   } else if (interrupted && slot) {

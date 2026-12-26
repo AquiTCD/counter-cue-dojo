@@ -125,7 +125,64 @@ export function App() {
           />
         )}
       </div>
-      <div className="rotate">端末を横向きにしてください</div>
+      <div className="rotate" role="status">
+        <div className="rotate-backdrop" aria-hidden="true" />
+        <div className="rotate-scrim" aria-hidden="true" />
+        <div className="rotate-card">
+          <div className="rotate-eyebrow">
+            <span className="title-badge">看・究</span>
+            <span className="title-badge alt">緩急</span>
+            <span className="title-ja-tag">カンキュー道場</span>
+          </div>
+          <div className="rotate-logo">
+            <span className="rotate-logo-main">COUNTER-CUE</span>
+            <span className="rotate-logo-sub">DOJO</span>
+          </div>
+          <div className="title-divider rotate-divider" aria-hidden="true">
+            <span className="left" />
+            <i />
+            <span className="right" />
+          </div>
+          <div className="rotate-icon-wrap" aria-hidden="true">
+            <svg className="rotate-phone-svg" viewBox="0 0 88 88" width="84" height="84" fill="none">
+              <rect
+                x="11"
+                y="26"
+                width="66"
+                height="36"
+                rx="7"
+                stroke="rgba(240, 190, 76, 0.34)"
+                strokeWidth="2"
+                strokeDasharray="4 4"
+              />
+              <g className="rotate-phone-body">
+                <rect
+                  x="28"
+                  y="13"
+                  width="32"
+                  height="62"
+                  rx="6"
+                  fill="rgba(20, 17, 14, 0.94)"
+                  stroke="#f5c962"
+                  strokeWidth="2.4"
+                />
+                <rect x="33" y="20" width="22" height="44" rx="2" fill="rgba(240, 190, 76, 0.14)" />
+                <circle cx="44" cy="69.5" r="2" fill="#f5c962" />
+              </g>
+              <path d="M64 17 C74 23 77 33 74 43" stroke="#e84b36" strokeWidth="2.4" strokeLinecap="round" />
+              <path
+                d="M70 40 L74.2 44.6 L78.2 39.2"
+                stroke="#e84b36"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <p className="rotate-headline">端末を横向きにしてください</p>
+          <p className="rotate-sub">LANDSCAPE MODE ・ 横画面専用</p>
+        </div>
+      </div>
       <UpdateToast />
     </div>
   );

@@ -2235,14 +2235,158 @@ button {
   .rotate {
     position: fixed;
     inset: 0;
-    z-index: 10;
+    z-index: 30;
     display: grid;
     place-items: center;
-    background: var(--lacquer-deep);
-    color: var(--gold-bright);
-    font-family: var(--font-brush);
-    font-size: 20px;
+    padding: 24px;
+    overflow: hidden;
+    background: #14110e;
+  }
+
+  .rotate-backdrop {
+    position: absolute;
+    inset: 0;
+    background: url('/bg/dojo.webp') center / cover no-repeat;
+    filter: saturate(0.7) brightness(0.45);
+    transform: scale(1.04);
+  }
+
+  .rotate-scrim {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      circle at 50% 42%,
+      rgba(240, 190, 76, 0.14) 0%,
+      rgba(16, 13, 10, 0.86) 66%,
+      rgba(10, 8, 6, 0.96) 100%
+    );
+  }
+
+  .rotate-card {
+    position: relative;
+    z-index: 1;
+    width: min(352px, 100%);
+    padding: 26px 18px 24px;
+    border-radius: 10px;
+    border: 1.5px solid rgba(240, 190, 76, 0.45);
+    border-top: 3px solid var(--shu-bright);
+    background: linear-gradient(180deg, rgba(28, 23, 18, 0.92), rgba(16, 13, 10, 0.96));
+    box-shadow:
+      0 20px 56px rgba(0, 0, 0, 0.72),
+      inset 0 1px 0 rgba(255, 234, 178, 0.14);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+  }
+
+  .rotate-eyebrow {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .rotate-eyebrow .title-badge {
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    padding: 2px 7px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .rotate-eyebrow .title-ja-tag {
+    font-size: 13px;
+    letter-spacing: 1.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .rotate-logo {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    line-height: 0.96;
+  }
+
+  .rotate-logo-main {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 8.2vw, 36px);
     letter-spacing: 2px;
+    background: linear-gradient(180deg, #fff6dc 0%, #f5c962 56%, #c8872c 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.75));
+  }
+
+  .rotate-logo-sub {
+    font-family: var(--font-display);
+    font-size: clamp(24px, 7.2vw, 32px);
+    letter-spacing: 5px;
+    background: linear-gradient(180deg, #fff 0%, #f0be4c 70%, #b86c22 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .rotate-divider {
+    width: 82%;
+    margin: 2px 0 6px;
+  }
+
+  .rotate-icon-wrap {
+    margin: 4px 0 2px;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  }
+
+  .rotate-phone-body {
+    transform-origin: 44px 44px;
+    animation: phoneRotate 2.6s ease-in-out infinite;
+  }
+
+  .rotate-headline {
+    margin: 4px 0 0;
+    font-family: var(--font-brush);
+    font-size: clamp(16px, 4.7vw, 19px);
+    letter-spacing: 0.8px;
+    white-space: nowrap;
+    color: var(--gold-bright);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+  }
+
+  .rotate-sub {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: rgba(246, 239, 221, 0.68);
+  }
+}
+
+@keyframes phoneRotate {
+  0%,
+  18% {
+    transform: rotate(0deg);
+  }
+  48%,
+  74% {
+    transform: rotate(-90deg);
+  }
+  94%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone-body {
+    animation: none;
+    transform: rotate(-28deg);
   }
 }
 

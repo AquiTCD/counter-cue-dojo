@@ -232,16 +232,30 @@ describe('stageView', () => {
     const hit1 = stageView(rushMatch, rnow + timing.cutIn * 0.2);
     expect(hit1.me.pose).toBe('light');
     expect(hit1.vfx.some((fx) => fx.kind === 'thrust')).toBe(true);
+    const hit2 = stageView(rushMatch, rnow + timing.cutIn * 0.4);
+    const launch = stageView(rushMatch, rnow + timing.cutIn * 0.56);
+    expect(launch.foe.pose).toBe('down');
+    expect(launch.foe.y).toBeLessThan(-20);
     const hit3 = stageView(rushMatch, rnow + timing.cutIn * 0.7);
     expect(hit3.me.pose).toBe('sweep');
+    expect(hit3.foe.y).toBeLessThan(-10);
     expect(hit3.speedlines).toBeGreaterThan(0.5);
     expect(hit3.darkness).toBeGreaterThan(0.4);
     expect(hit3.vfx.some((fx) => fx.kind === 'screenSlash')).toBe(true);
     expect(hit3.vfx.some((fx) => fx.kind === 'impact' && fx.big)).toBe(true);
-
+    const bounce = stageView(rushMatch, rnow + timing.cutIn * 0.72);
+    const oki = stageView(rushMatch, rnow + timing.cutIn * 0.9);
     const end = stageView(rushMatch, rnow + timing.cutIn);
+
+    // Foe launches and skids monotonically rightward, never reversing left.
+    expect(launch.foe.x).toBeGreaterThan(hit2.foe.x);
+    expect(bounce.foe.x).toBeGreaterThan(launch.foe.x);
+    expect(end.foe.x).toBeGreaterThanOrEqual(bounce.foe.x);
+    expect(oki.foe.x).toBeCloseTo(420, 1);
+    expect(oki.foe.y).toBeCloseTo(0, 1);
     expect(end.me.x).toBeCloseTo(300, 1);
     expect(end.foe.x).toBeCloseTo(420, 1);
+    expect(end.foe.y).toBeCloseTo(0, 1);
     expect(end.speedlines).toBeCloseTo(0, 2);
 
     // 3) keisei guard -> guardString (foe stays guarding with blue shield, NEVER reels)

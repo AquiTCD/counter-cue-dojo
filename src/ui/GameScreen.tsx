@@ -269,7 +269,10 @@ export function GameScreen({
           }
           const isGuard = match.cutInKind === 'guardString';
           const p = (nowMs - match.phaseStartedAt) / timing.cutIn;
-          if (comboBeatRef.current.fired < 1 && p >= 0.11) {
+          const b1 = isGuard ? 0.11 : 0.1;
+          const b2 = isGuard ? 0.3 : 0.26;
+          const b3 = isGuard ? 0.58 : 0.45;
+          if (comboBeatRef.current.fired < 1 && p >= b1) {
             comboBeatRef.current.fired = 1;
             addJuice({
               trauma: isGuard ? 0.2 : 0.3,
@@ -278,7 +281,7 @@ export function GameScreen({
               flashColor: isGuard ? 0x4584c4 : 0x5ea8e6,
               flashAlpha: 0.14,
             });
-          } else if (comboBeatRef.current.fired < 2 && p >= 0.3) {
+          } else if (comboBeatRef.current.fired < 2 && p >= b2) {
             comboBeatRef.current.fired = 2;
             addJuice({
               trauma: isGuard ? 0.3 : 0.45,
@@ -287,7 +290,7 @@ export function GameScreen({
               flashColor: isGuard ? 0x4584c4 : 0xf0be4c,
               flashAlpha: isGuard ? 0.14 : 0.2,
             });
-          } else if (comboBeatRef.current.fired < 3 && p >= 0.58) {
+          } else if (comboBeatRef.current.fired < 3 && p >= b3) {
             comboBeatRef.current.fired = 3;
             addJuice({
               trauma: isGuard ? 0.44 : 0.72,

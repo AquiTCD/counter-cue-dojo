@@ -78,10 +78,10 @@ export function comboCutInSounds(kind: CutInKind): ScheduledSound[] {
   }
   return [
     { sound: 'taiko' },
-    { sound: 'poke', delaySec: 0.11, rate: 1.04 },
-    { sound: 'hit', delaySec: 0.26, rate: 1.08 },
-    { sound: 'throwSlam', delaySec: 0.45 },
-    { sound: 'bright', delaySec: 0.45, gain: 0.6 },
+    { sound: 'poke', delaySec: 0.08, rate: 1.04 },
+    { sound: 'hit', delaySec: 0.2, rate: 1.08 },
+    { sound: 'bright', delaySec: 0.34, gain: 0.72 },
+    { sound: 'throwSlam', delaySec: 0.48 },
   ];
 }
 
@@ -127,7 +127,6 @@ export function observationFeedback(
           ? [
               { sound: 'whiffSwing', delaySec: 0.04 },
               { sound: 'hit', delaySec: 0.44 },
-              { sound: 'read', delaySec: 0.48 },
             ]
           : [{ sound: 'whiffSwing', delaySec: 0.04 }],
         juice: {
@@ -142,7 +141,7 @@ export function observationFeedback(
       break;
     case 'counterHit':
       result = {
-        sounds: isRead ? [{ sound: 'bright' }, { sound: 'read', delaySec: 0.05 }] : [{ sound: 'bright' }],
+        sounds: [{ sound: 'bright' }],
         juice: {
           trauma: isRead ? 0.95 : 0.62,
           stopMs: isRead ? 115 : 75,
@@ -180,9 +179,7 @@ export function observationFeedback(
       break;
     case 'reversalWhiff':
       result = {
-        sounds: isRead
-          ? [{ sound: 'reversal', gain: 0.78 }, { sound: 'read', delaySec: 0.28 }]
-          : [{ sound: 'reversal', gain: 0.78 }],
+        sounds: [{ sound: 'reversal', gain: 0.78 }],
         juice: {
           trauma: isRead ? 0.82 : 0.42,
           stopMs: isRead ? 85 : 0,
@@ -195,7 +192,7 @@ export function observationFeedback(
       break;
     case 'jumpCaught':
       result = {
-        sounds: isRead ? [{ sound: 'antiair' }, { sound: 'read', delaySec: 0.05 }] : [{ sound: 'antiair' }],
+        sounds: [{ sound: 'antiair' }],
         juice: {
           trauma: isRead ? 0.92 : 0.6,
           stopMs: isRead ? 105 : 72,
@@ -232,31 +229,19 @@ export function observationFeedback(
       break;
     case 'parryThrown':
       result = {
-        sounds: isRead
-          ? [
-              { sound: 'shatter', delaySec: 0.16 },
-              { sound: 'read', delaySec: 0.22 },
-              { sound: 'throwSlam', delaySec: 0.44 },
-            ]
-          : [
-              { sound: 'shatter', delaySec: 0.16 },
-              { sound: 'throwSlam', delaySec: 0.44 },
-            ],
+        sounds: [
+          { sound: 'shatter', delaySec: 0.16 },
+          { sound: 'throwSlam', delaySec: 0.44 },
+        ],
         juice: { trauma: 0.92, stopMs: 110, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.4, issen: true },
       };
       break;
     case 'parryWhiff':
       result = {
-        sounds: isRead
-          ? [
-              { sound: 'parry', gain: 0.55, rate: 0.85 },
-              { sound: 'read', delaySec: 0.25 },
-              { sound: 'bad', delaySec: 0.3 },
-            ]
-          : [
-              { sound: 'parry', gain: 0.55, rate: 0.85 },
-              { sound: 'bad', delaySec: 0.3 },
-            ],
+        sounds: [
+          { sound: 'parry', gain: 0.55, rate: 0.85 },
+          { sound: 'bad', delaySec: 0.3 },
+        ],
         juice: {
           trauma: isRead ? 0.76 : 0.3,
           stopMs: isRead ? 75 : 0,
@@ -268,7 +253,7 @@ export function observationFeedback(
       break;
     default:
       result = {
-        sounds: [{ sound: isRead ? 'read' : verdict === 'miss' || verdict === 'timeout' ? 'bad' : 'hit' }],
+        sounds: [{ sound: verdict === 'miss' || verdict === 'timeout' ? 'bad' : 'hit' }],
         juice: { trauma: isRead ? 0.85 : 0.35, stopMs: isRead ? 95 : 0, stopTarget: 'foe', issen: isRead },
       };
       break;
@@ -277,11 +262,10 @@ export function observationFeedback(
   const effectiveGrade = resolveEffectiveGrade(verdict, grade);
   const gradeCueSound = gradeSoundMap[effectiveGrade];
   const sounds = [...result.sounds.filter((s) => s.sound !== 'readSuccess' && s.sound !== 'readFail' && s.sound !== 'gradeGain' && s.sound !== 'gradeNone')];
-  sounds.push({ sound: gradeCueSound, delaySec: gradeCueDelaySec });
+  sounds.push({ sound: gradeCueSound, delaySec: gradeCueDelaySec, ...(isRead ? { gain: 1.08 } : {}) });
 
-  // Ensure any decisive read verdict always carries the read chime, Issen flash, and weighty hit-stop.
+  // Ensure any decisive read verdict always carries Issen flash and weighty hit-stop.
   if (isRead) {
-    if (!sounds.some((s) => s.sound === 'read')) sounds.push({ sound: 'read', delaySec: 0.08 });
     return {
       sounds,
       juice: {
@@ -329,13 +313,12 @@ export function shimmyOutcomeFeedback(
     };
   }
   const effectiveGrade: Grade = grade ?? (observation === 'parryWhiff' ? 'gain' : 'big');
-  const gradeCue: ScheduledSound = { sound: gradeSoundMap[effectiveGrade], delaySec: gradeCueDelaySec };
+  const gradeCue: ScheduledSound = { sound: gradeSoundMap[effectiveGrade], delaySec: gradeCueDelaySec, gain: 1.08 };
   if (observation === 'parryWhiff') {
     return {
       sounds: [
         { sound: 'shatter' },
         gradeCue,
-        { sound: 'read', delaySec: 0.08 },
         { sound: 'throwSlam', delaySec: 0.34 },
       ],
       juice: { trauma: 0.92, stopMs: 110, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.4, issen: true },
@@ -345,7 +328,6 @@ export function shimmyOutcomeFeedback(
     sounds: [
       { sound: 'hit' },
       gradeCue,
-      { sound: 'read', delaySec: 0.08 },
     ],
     juice: { trauma: 0.95, stopMs: 115, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.42, issen: true },
   };
