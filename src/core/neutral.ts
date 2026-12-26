@@ -39,7 +39,7 @@ export const keiseiReach = 38;
 export const keiseiWhiffLockMs = 550;
 
 /** Heavy neutral poke: slow startup, reaches mid-to-far range, heavy whiff commitment. */
-export const heavyPokeReach = 74;
+export const heavyPokeReach = 64;
 export const heavyPokeStartupMs = 280;
 export const heavyPokeWhiffLockMs = 950;
 export const heavyPokeHitRecoveryMs = 160;

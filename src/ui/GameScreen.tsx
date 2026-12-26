@@ -22,6 +22,7 @@ const keys: Record<string, Control> = {
 };
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
+const counterCallouts: Record<TaskKind, string> = { jump: '対空！', rush: '止め！', whiff: '差し返し！' };
 
 const portraitQuery = '(orientation: portrait)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -44,9 +45,6 @@ const positionClass: Record<keyof ButtonLayout, string> = {
 };
 
 export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, buttonLayout }: Props) {
-  // Settings stores the layout position-first (what sits in this corner?), since that's what the
-  // Setup editor swaps; GameScreen needs the reverse (what corner does this control sit in?), so
-  // invert it once per layout change rather than scanning on every pad() call.
   const classByControl = useMemo(() => {
     const result = {} as Record<AttackControl, string>;
     for (const [position, control] of Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]) {
@@ -55,21 +53,65 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
     return result;
   }, [buttonLayout]);
   const positionOf = (control: AttackControl): string => classByControl[control];
+
   const [match] = useState(() => new Match(sf6, config, 0));
   const clock = useRef(0);
   const paused = useRef(false);
   const finished = useRef(false);
   const [isPaused, setPaused] = useState(false);
   const [hintsOn, setHintsOn] = useState(true);
-  // Pixi's idle sway/impact pulse are JS-driven, not CSS, so they need their own reduced-motion
-  // check (the stylesheet's @media block can't reach them).
   const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setFrame] = useState(0);
   const finish = useRef(onFinish);
   finish.current = onFinish;
+
   // Smooths the foe's idle<->wind-up x so the tell reads as a pose change, not a position jump.
   const smoothFoeX = useRef<number | null>(null);
   const smoothFoeXAt = useRef<number | null>(null);
+
+  // Trauma² camera shake & visual-only hit-stop (never blocks `match.tick` or player input).
+  const trauma = useRef(0);
+  const hitStopUntil = useRef(0);
+  const hitStopFrozenNow = useRef<number | null>(null);
+  const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xf2b544 });
+
+  const addJuice = (amount: number, stopMs = 0, flashColor?: number, flashAlpha = 0) => {
+    if (reducedMotion) return;
+    trauma.current = Math.min(1, trauma.current + amount);
+    if (stopMs > 0) {
+      const target = clock.current + stopMs;
+      if (target > hitStopUntil.current) {
+        hitStopUntil.current = target;
+        hitStopFrozenNow.current = clock.current;
+      }
+    }
+    if (flashColor !== undefined && flashAlpha > flashState.current.alpha) {
+      flashState.current = { alpha: flashAlpha, color: flashColor };
+    }
+  };
+
+  const handleEvent = (event: MatchEvent) => {
+    react(event);
+    if (event.type === 'cutIn') {
+      addJuice(0.42, 40, 0xf2b544, 0.22);
+    } else if (event.type === 'task') {
+      if (event.result === 'hit') addJuice(0.48, 45, 0xfff0b8, 0.18);
+      else addJuice(0.28, 0, 0xc92c1b, 0.16);
+    } else if (event.type === 'keisei') {
+      if (event.result === 'hit') {
+        addJuice(event.strength === 'heavy' ? 0.5 : 0.24, event.strength === 'heavy' ? 45 : 0, 0xf2b544, event.strength === 'heavy' ? 0.16 : 0.08);
+      } else if (event.result === 'guard') {
+        addJuice(event.strength === 'heavy' ? 0.26 : 0.14, 0, 0x4b7cb8, 0.08);
+      } else if (event.result === 'whiff') {
+        addJuice(0.18, 0);
+      }
+    } else if (event.type === 'decided') {
+      const { verdict, grade } = event.decision;
+      if (verdict === 'read') addJuice(0.85, 85, 0xf2b544, 0.34);
+      else if (grade === 'big' || grade === 'gain') addJuice(0.42, 45, 0xfff0b8, 0.16);
+      else if (grade === 'loss' || grade === null) addJuice(0.32, 0, 0xc92c1b, 0.2);
+    }
+  };
 
   const pause = (byHand = false) => {
     if (paused.current) return;
@@ -88,13 +130,14 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
     let frame = 0;
     let last: number | null = null;
     const loop = (stamp: number) => {
-      // Long gaps (tab switches, stalls) must not eat into the round or a time limit.
       const delta = last === null ? 0 : Math.min(stamp - last, 100);
       last = stamp;
       if (!paused.current) {
         clock.current += delta;
+        trauma.current = Math.max(0, trauma.current - delta * 0.0024);
+        flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.0018);
         match.tick(clock.current);
-        match.drainEvents().forEach(react);
+        match.drainEvents().forEach(handleEvent);
         if (match.phase === 'matchResult' && !finished.current) {
           finished.current = true;
           finish.current(match);
@@ -132,7 +175,6 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
     };
-    // The match and its callbacks are stable for the lifetime of this screen.
   }, [match]);
 
   const pad = (control: Control, label: string, name: string, className: string, extra = '') => (
@@ -154,6 +196,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   );
 
   const now = clock.current;
+  const visualNow = !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null ? hitStopFrozenNow.current : now;
   const elapsed = now - match.phaseStartedAt;
   const { phase, slot, task } = match;
   const decision = phase === 'result' || phase === 'resume' ? match.lastDecision() : undefined;
@@ -164,9 +207,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? roundLength : match.roundEndsAt - now;
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
 
-  const rawView = stageView(match, now);
-  // Active task/wind-up trajectories and hit/keisei knockbacks must respond on frame 1 (no
-  // smoothing lag); only idle spacing walks between neutral states get the gentle 90ms ease.
+  const rawView = stageView(match, visualNow);
   const u = match.upcomingTask;
   const inWindup = u !== null && u.windupMs > 0 && now >= u.at - u.windupMs && now < u.at;
   const inReaction =
@@ -178,31 +219,32 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   if (smoothFoeX.current === null || !(phase === 'neutral' && !interrupted) || activeMotion) {
     smoothFoeX.current = rawView.foe.x;
   } else if (dt > 0) {
-    const tau = 90; // ms
+    const tau = 90;
     smoothFoeX.current += (rawView.foe.x - smoothFoeX.current) * (1 - Math.exp(-dt / tau));
   }
   const view = { ...rawView, foe: { ...rawView.foe, x: smoothFoeX.current } };
 
   const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
   const keiseiFeedback =
-    phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 450 ? match.lastKeisei : null;
-  // Intro gets longer to read the miss reason and correct input; other levels keep the snappier timing.
-  const feedbackDuration = match.level.id === 'intro' ? 1200 : 450;
-  // A keisei callout takes priority: it always follows a miss (a task can't be hit and missed at once).
+    phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 520 ? match.lastKeisei : null;
+  const feedbackDuration = match.level.id === 'intro' ? 1200 : 560;
   const feedback =
     !keiseiFeedback && phase === 'neutral' && match.lastTask && now - match.lastTask.at < feedbackDuration
       ? match.lastTask
       : null;
 
-  // A brief, decaying "breath" on the Pixi stage whenever something good just landed, so the
-  // moment registers on the rendered fighters themselves, not only in the DOM overlay's flash.
-  const impactMs = 220;
+  const impactMs = 240;
   const pulseFrom = (at: number | undefined) => (at === undefined ? 0 : Math.max(0, 1 - (now - at) / impactMs));
   const impact = Math.max(
     feedback?.result === 'hit' ? pulseFrom(feedback.at) : 0,
     keiseiFeedback?.result === 'hit' ? pulseFrom(keiseiFeedback.at) : 0,
     read && phase === 'result' ? pulseFrom(match.phaseStartedAt) : 0,
   );
+
+  // Smooth multi-frequency sin trauma² camera shake.
+  const t2 = reducedMotion ? 0 : trauma.current * trauma.current;
+  const shakeX = t2 * (Math.sin(now * 0.068) * 10 + Math.sin(now * 0.113) * 4);
+  const shakeY = t2 * (Math.cos(now * 0.083) * 7 + Math.sin(now * 0.141) * 3);
 
   const showHints = hintsOn && match.level.id === 'intro';
   const hintFor = (control: Control): boolean => {
@@ -225,13 +267,18 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   if (phase === 'roundBreak') banner = <div className="banner">仕切り直し</div>;
 
   return (
-    <div className={`game ${read && phase === 'result' ? 'shake' : ''}`}>
+    <div className="game">
       <div className="hud hud-left">
-        第 {match.round} / {config.rounds} 戦
+        <span>
+          第 {match.round} / {config.rounds} 戦
+        </span>
+        <span className="round-pips" aria-hidden="true">
+          {Array.from({ length: config.rounds }, (_, i) => (
+            <i key={i} className={i + 1 < match.round ? 'pip done' : i + 1 === match.round ? 'pip current' : 'pip'} />
+          ))}
+        </span>
       </div>
-      <div
-        className={`hud hud-time ${secondsLeft <= 5 ? 'critical' : secondsLeft <= 10 ? 'warning' : ''}`}
-      >
+      <div className={`hud hud-time ${secondsLeft <= 5 ? 'critical' : secondsLeft <= 10 ? 'warning' : ''}`}>
         {secondsLeft}
       </div>
       <button className="hud hud-pause" onClick={() => pause(true)}>
@@ -243,8 +290,17 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         </button>
       )}
 
-      <div className="floor" />
-      <Stage view={view} scale={scale} now={reducedMotion ? 0 : now} impact={reducedMotion ? 0 : impact} />
+      <Stage
+        view={view}
+        scale={scale}
+        now={reducedMotion ? 0 : visualNow}
+        impact={reducedMotion ? 0 : impact}
+        shakeX={shakeX}
+        shakeY={shakeY}
+        flashAlpha={reducedMotion ? 0 : flashState.current.alpha}
+        flashColor={flashState.current.color}
+      />
+
       {view.preview && (
         <div className="preview-badge" style={{ opacity: view.preview.alpha }}>
           <span className="seal small preview-seal" style={{ background: view.preview.color }}>
@@ -253,13 +309,19 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         </div>
       )}
 
-      {phase === 'neutral' && task && <div className="task-mark">{taskLabels[task.kind]}</div>}
+      {phase === 'neutral' && task && (
+        <div className="task-mark" aria-label={taskLabels[task.kind]}>
+          <span className="task-mark-glyph">{taskLabels[task.kind]}</span>
+        </div>
+      )}
+
       {feedback && (
         <div className={`task-feedback ${feedback.result}`}>
-          {feedback.result === 'hit' ? '○' : '✕'}
+          {feedback.result === 'hit' ? counterCallouts[feedback.kind] : '✕'}
           {feedback.reason && (
             <span className="task-feedback-reason">
-              {failureReasonLabels[feedback.reason]} {match.level.id === 'intro' && taskCorrectInputLabels[feedback.kind]}
+              {failureReasonLabels[feedback.reason]}
+              {match.level.id === 'intro' && ` ・ ${taskCorrectInputLabels[feedback.kind]}`}
             </span>
           )}
         </div>
@@ -267,29 +329,32 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       {keiseiFeedback && (
         <div
           className={`task-feedback ${
-            keiseiFeedback.result === 'hit' ? 'bonus' : keiseiFeedback.result === 'whiff' ? 'miss' : ''
+            keiseiFeedback.result === 'hit' ? 'bonus' : keiseiFeedback.result === 'whiff' ? 'whiff' : 'guard'
           }`}
         >
-          {keiseiFeedback.result === 'hit' ? '当' : keiseiFeedback.result === 'whiff' ? '空' : '守'}
+          {keiseiFeedback.result === 'hit' ? '当' : keiseiFeedback.result === 'whiff' ? '空振り！' : '守'}
         </div>
       )}
 
       {interrupted && slot && !decision && (
-        <div className="cutin" key={match.decisions.length}>
+        <div className={`cutin ${phase === 'cutIn' ? 'combo' : ''}`} key={match.decisions.length}>
           <span className="seal" style={{ background: slot.color }}>
             {slot.kanji}
           </span>
-          <span>{slot.label}</span>
+          <span className="cutin-label">{slot.label}</span>
         </div>
       )}
 
       {phase === 'decide' && (
         <div className="limit" aria-hidden="true">
-          <div className="limit-fill" style={{ width: `${Math.max(0, 1 - elapsed / timing.decide) * 100}%` }} />
+          <div className="limit-track">
+            <div className="limit-fill" style={{ width: `${Math.max(0, 1 - elapsed / timing.decide) * 100}%` }} />
+            {hasDelayed && (
+              <div className="limit-mark" style={{ left: `${(1 - timing.delayedFrom / timing.decide) * 100}%` }} />
+            )}
+          </div>
           {hasDelayed && (
             <>
-              {/* The bar drains from the right, so the boundary sits at the time remaining. */}
-              <div className="limit-mark" style={{ left: `${(1 - timing.delayedFrom / timing.decide) * 100}%` }} />
               <span className="limit-label early">重ね</span>
               <span className="limit-label late">遅らせ</span>
             </>
@@ -301,13 +366,12 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         <div className={`verdict ${decision.verdict}`} role="status">
           <strong>{verdictLabels[decision.verdict]}</strong>
           {decision.observation && (
-            <span>
+            <span className="verdict-detail">
               {decision.grade && gradeMarks[decision.grade]} {observationLabels[decision.observation]}
             </span>
           )}
         </div>
       )}
-      {read && phase === 'result' && <div className="flash" />}
       {banner}
 
       <div className={phase === 'cutIn' ? 'controls locked' : 'controls'}>
@@ -319,8 +383,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             dim={phase === 'decide' ? (['up', 'down', 'forward'] as const) : []}
           />
         ) : (
-          <>
-            <div className="dpad-base" />
+          <div className="dpad-cluster">
             {pad(
               'back',
               phase === 'decide' ? decideLabels.back! : '◀',
@@ -345,7 +408,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
                 .filter(Boolean)
                 .join(' '),
             )}
-          </>
+          </div>
         )}
         {pad(
           'heavy',
@@ -377,14 +440,18 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
       {isPaused && (
         <div className="overlay">
-          <p>一時停止中</p>
-          {match.voided && <p>選択中に停止したため、この試合は無効です</p>}
-          <button className="button primary" onClick={resume}>
-            再開する
-          </button>
-          <button className="button" onClick={onQuit}>
-            試合をやめる
-          </button>
+          <div className="overlay-card">
+            <h2 className="overlay-title">一時停止中</h2>
+            {match.voided && <p className="overlay-warn">選択中に停止したため、この試合は無効です</p>}
+            <div className="row">
+              <button className="button" onClick={onQuit}>
+                試合をやめる
+              </button>
+              <button className="button primary large" onClick={resume}>
+                再開する
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

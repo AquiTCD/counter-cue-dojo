@@ -48,6 +48,8 @@ export interface StageFighterView {
   progress: number;
   /** Ground shadow width/alpha scale (shrinks while airborne). */
   shadowScale: number;
+  /** Remaining fraction (0..1) of a player whiff recovery lock, for an inline lock bar. */
+  whiffLockRatio?: number;
   /** Trailing ghost silhouettes for high-speed dashes. */
   afterimages: FighterAfterimage[];
 }
@@ -65,16 +67,18 @@ export interface StageView {
   foe: StageFighterView;
   preview: StagePreview | null;
   vfx: StageVfx[];
+  /** 0..1 radial manga speedlines intensity for high-energy moments (cutIn, counter, read). */
+  speedlines: number;
 }
 
 /** Symmetric neutral spacing around the center of the stage. */
 const centerX = 360;
-const minHalfGap = 52;
-const maxHalfGapExtra = 140;
+const minHalfGap = 58;
+const maxHalfGapExtra = 155;
 
 const inkColor = 0x1d1a16;
-const shuColor = 0xa92a19;
-const goldColor = 0xe6a13a;
+const shuColor = 0xc92c1b;
+const goldColor = 0xf2b544;
 const guardBlue = 0x4b7cb8;
 
 function clamp01(v: number): number {
@@ -83,6 +87,10 @@ function clamp01(v: number): number {
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutQuad(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
 function defaultFighter(pose: StagePose, x: number): StageFighterView {
@@ -117,11 +125,161 @@ export function stageView(match: Match, now: number): StageView {
   let me: StageFighterView = defaultFighter('stand', baseMeX);
   let foe: StageFighterView = defaultFighter('stand', baseFoeX);
   const vfx: StageVfx[] = [];
+  let speedlines = 0;
 
   if (decision?.observation) {
     const [p1, p2] = scenes[decision.observation]!;
-    me = defaultFighter(p1, decision.option === 'shimmy' ? 240 : 320);
-    foe = defaultFighter(p2, 420);
+    me = defaultFighter(p1, decision.option === 'shimmy' ? 236 : 318);
+    foe = defaultFighter(p2, 424);
+    if (decision.verdict === 'read' && phase === 'result') {
+      const p = clamp01((now - match.phaseStartedAt) / 650);
+      speedlines = Math.max(0, 1 - p) * 0.9;
+      if (p < 0.72) {
+        vfx.push({
+          kind: 'impact',
+          x: 372,
+          y: -112,
+          color: goldColor,
+          progress: clamp01(p / 0.72),
+          big: true,
+        });
+      }
+    }
+  } else if (phase === 'cutIn' && slot) {
+    // 2-hit combo rush animation leading seamlessly into the `decide` standoff (me=300, foe=420).
+    const p = clamp01((now - match.phaseStartedAt) / timing.cutIn);
+    const targetFoePose = slotPoses[slot.id]!;
+
+    if (p < 0.38) {
+      const q = p / 0.38;
+      const ease = easeOutCubic(q);
+      const curMeX = baseMeX + (332 - baseMeX) * ease;
+      const afterimages: FighterAfterimage[] = [];
+      for (let i = 1; i <= 3; i += 1) {
+        const lagQ = Math.max(0, q - i * 0.09);
+        const lagX = baseMeX + (332 - baseMeX) * easeOutCubic(lagQ);
+        if (Math.abs(curMeX - lagX) > 4) {
+          afterimages.push({
+            x: lagX,
+            y: 0,
+            alpha: Math.max(0, (0.38 - i * 0.09) * (1 - q * 0.35)),
+            rotation: 0.14,
+          });
+        }
+      }
+      me = {
+        ...defaultFighter(q > 0.45 ? 'attack' : 'stand', curMeX),
+        scaleX: 1.07 - 0.04 * q,
+        scaleY: 0.94 + 0.04 * q,
+        rotation: 0.16,
+        aura: 0.45 + 0.35 * q,
+        progress: q,
+        afterimages,
+      };
+      const hit1 = clamp01((q - 0.42) / 0.58);
+      foe = {
+        ...defaultFighter(hit1 > 0 ? 'reel' : 'stand', baseFoeX + (426 - baseFoeX) * ease * 0.6 + hit1 * 18),
+        rotation: 0.16 * hit1,
+        progress: q,
+      };
+      speedlines = 0.35 + 0.3 * q;
+      if (q < 0.6) {
+        vfx.push({
+          kind: 'dust',
+          x: baseMeX,
+          y: 0,
+          dir: 1,
+          progress: clamp01(q / 0.6),
+        });
+      }
+      if (q >= 0.35) {
+        const sp = clamp01((q - 0.35) / 0.65);
+        vfx.push({
+          kind: 'slash',
+          x: curMeX + 26,
+          y: -94,
+          radius: 82,
+          dir: 1,
+          color: goldColor,
+          progress: sp,
+        });
+        vfx.push({
+          kind: 'impact',
+          x: (curMeX + foe.x) * 0.5 + 14,
+          y: -96,
+          color: goldColor,
+          progress: sp,
+        });
+      }
+    } else if (p < 0.78) {
+      const q = (p - 0.38) / 0.4;
+      const ease = easeOutCubic(q);
+      const curMeX = 332 + (318 - 332) * ease;
+      const curFoeX = 438 + 26 * Math.sin(q * Math.PI * 0.55);
+      me = {
+        ...defaultFighter('attack', curMeX),
+        y: -12 * Math.sin(q * Math.PI),
+        scaleX: 1.09 - 0.06 * ease,
+        scaleY: 0.96 + 0.04 * ease,
+        rotation: 0.22 * (1 - q * 0.35),
+        aura: 0.85 * (1 - q * 0.4),
+        progress: q,
+        shadowScale: 0.9,
+      };
+      foe = {
+        ...defaultFighter(q > 0.55 ? targetFoePose : 'reel', curFoeX),
+        y: targetFoePose === 'down' ? -18 * Math.sin(q * Math.PI) : 0,
+        rotation: 0.28 * (1 - q * 0.5),
+        progress: q,
+        shadowScale: targetFoePose === 'down' ? 0.86 : 1,
+      };
+      speedlines = 0.88 * (1 - q * 0.25);
+      vfx.push({
+        kind: 'slash',
+        x: curMeX + 30,
+        y: -98,
+        radius: 96,
+        dir: 1,
+        color: shuColor,
+        progress: q,
+        heavy: true,
+      });
+      if (q < 0.82) {
+        vfx.push({
+          kind: 'impact',
+          x: (curMeX + curFoeX) * 0.5 + 16,
+          y: -100,
+          color: goldColor,
+          progress: clamp01(q / 0.82),
+          big: true,
+        });
+      }
+      if (q < 0.65) {
+        vfx.push({
+          kind: 'dust',
+          x: curFoeX - 10,
+          y: 0,
+          dir: -1,
+          progress: clamp01(q / 0.65),
+        });
+      }
+    } else {
+      const q = easeInOutQuad((p - 0.78) / 0.22);
+      me = {
+        ...defaultFighter('stand', 318 + (300 - 318) * q),
+        scaleX: 1.03 - 0.03 * q,
+        scaleY: 0.98 + 0.02 * q,
+        rotation: 0.08 * (1 - q),
+        aura: 0.35 * (1 - q),
+        progress: q,
+      };
+      foe = {
+        ...defaultFighter(targetFoePose, 456 + (420 - 456) * q),
+        rotation: 0.1 * (1 - q),
+        progress: q,
+      };
+      speedlines = 0.45 * (1 - q);
+    }
   } else if (interrupted && slot) {
     me = defaultFighter('stand', 300);
     foe = defaultFighter(slotPoses[slot.id]!, 420);
@@ -151,7 +309,7 @@ export function stageView(match: Match, now: number): StageView {
       me = {
         ...defaultFighter('stand', baseMeX - 18 * q),
         scaleX: 1 + 0.08 * q,
-        scaleY: 1 - 0.1 * q,
+        scaleY: 1 - 0.11 * q,
         rotation: -0.22 * q,
         aura: 0.35 + 0.45 * q,
         progress: q,
@@ -160,123 +318,130 @@ export function stageView(match: Match, now: number): StageView {
       const p = clamp01((now - action.at) / 320);
       const lunge = 1 - p;
       me = {
-        ...defaultFighter('attack', baseMeX + 42 * lunge),
+        ...defaultFighter('attack', baseMeX + 38 * lunge),
         scaleX: 1 + 0.08 * lunge,
         scaleY: 1 - 0.04 * lunge,
         rotation: 0.16 * lunge,
         progress: p,
       };
+      speedlines = Math.max(speedlines, 0.35 * (1 - p));
       vfx.push({
         kind: 'slash',
-        x: me.x + 28,
-        y: -86,
-        radius: 132,
+        x: me.x + 26,
+        y: -94,
+        radius: 94,
         dir: 1,
         color: shuColor,
         progress: p,
         heavy: true,
       });
-      if (p < 0.75) {
+      if (p < 0.78) {
         vfx.push({
           kind: 'impact',
-          x: (me.x + baseFoeX) * 0.5 + 18,
-          y: -92,
+          x: (me.x + baseFoeX) * 0.5 + 16,
+          y: -96,
           color: goldColor,
-          progress: clamp01(p / 0.75),
+          progress: clamp01(p / 0.78),
           big: true,
         });
       }
     } else if (action && action.kind === 'heavyWhiff' && match.whiffLockedAt(now)) {
       const dur = match.whiffLockDuration || heavyPokeWhiffLockMs;
       const p = clamp01(1 - (match.whiffLockEndsAt - now) / dur);
+      const wobble = Math.sin(p * Math.PI * 6) * 0.04 * (1 - p);
       me = {
-        ...defaultFighter('attack', baseMeX + 38 * (1 - p * 0.7)),
-        scaleX: 1.04 - 0.04 * p,
-        scaleY: 0.88 + 0.12 * p,
-        rotation: 0.26 * (1 - p * 0.65),
+        ...defaultFighter('attack', baseMeX + 36 * (1 - p * 0.72)),
+        scaleX: 1.07 - 0.07 * p,
+        scaleY: 0.82 + 0.18 * p,
+        rotation: 0.34 * (1 - p * 0.55) + wobble,
         progress: p,
+        whiffLockRatio: clamp01(1 - p),
       };
-      if (now - action.at < 320) {
+      if (now - action.at < 300) {
         vfx.push({
           kind: 'slash',
-          x: me.x + 26,
-          y: -82,
-          radius: 126,
+          x: me.x + 24,
+          y: -96,
+          radius: 96,
           dir: 1,
           color: inkColor,
-          progress: clamp01((now - action.at) / 320),
+          progress: clamp01((now - action.at) / 300),
           heavy: true,
         });
       }
-      if (now - action.at < 380) {
+      if (now - action.at < 420) {
         vfx.push({
           kind: 'dust',
-          x: baseMeX + 18,
+          x: baseMeX + 20,
           y: 0,
           dir: 1,
-          progress: clamp01((now - action.at) / 380),
+          progress: clamp01((now - action.at) / 420),
         });
       }
     } else if (match.whiffLockedAt(now) && action?.kind === 'pokeWhiff') {
       const dur = match.whiffLockDuration || keiseiWhiffLockMs;
       const p = clamp01(1 - (match.whiffLockEndsAt - now) / dur);
-      const slide = p < 0.35 ? p / 0.35 : 1 - (p - 0.35) / 0.65;
+      const slide = p < 0.32 ? p / 0.32 : 1 - (p - 0.32) / 0.68;
+      const wobble = Math.sin(p * Math.PI * 5) * 0.03 * (1 - p);
       me = {
         ...defaultFighter('attack', baseMeX + 24 * slide),
-        scaleY: 0.93,
-        rotation: p < 0.35 ? 0.12 : 0.16 * (1 - (p - 0.35) * 0.5),
+        scaleX: 1.05 - 0.05 * p,
+        scaleY: 0.87 + 0.13 * p,
+        rotation: (p < 0.32 ? 0.18 : 0.24 * (1 - (p - 0.32) * 0.55)) + wobble,
         progress: p,
+        whiffLockRatio: clamp01(1 - p),
       };
-      if (now - action.at < 200) {
+      if (now - action.at < 210) {
         vfx.push({
           kind: 'slash',
           x: me.x + 24,
-          y: -90,
-          radius: 64,
+          y: -102,
+          radius: 68,
           dir: 1,
           color: inkColor,
-          progress: clamp01((now - action.at) / 200),
+          progress: clamp01((now - action.at) / 210),
         });
       }
-      if (now - action.at < 320) {
+      if (now - action.at < 360) {
         vfx.push({
           kind: 'dust',
-          x: baseMeX + 8,
+          x: baseMeX + 10,
           y: 0,
           dir: 1,
-          progress: clamp01((now - action.at) / 320),
+          progress: clamp01((now - action.at) / 360),
         });
       }
-    } else if (action && action.kind === 'counter' && now >= action.at && now - action.at < 340) {
-      const p = clamp01((now - action.at) / 340);
+    } else if (action && action.kind === 'counter' && now >= action.at && now - action.at < 360) {
+      const p = clamp01((now - action.at) / 360);
       const isAntiAir = action.taskKind === 'jump';
       const lunge = 1 - p;
       me = {
-        ...defaultFighter('attack', baseMeX + (isAntiAir ? 22 : 34) * lunge),
-        y: isAntiAir ? -14 * Math.sin(p * Math.PI) : 0,
-        scaleX: 1 + 0.05 * lunge,
-        scaleY: isAntiAir ? 1 + 0.07 * lunge : 1,
-        rotation: isAntiAir ? -0.18 * lunge : 0.12 * lunge,
+        ...defaultFighter('attack', baseMeX + (isAntiAir ? 24 : 34) * lunge),
+        y: isAntiAir ? -18 * Math.sin(p * Math.PI) : 0,
+        scaleX: 1 + 0.06 * lunge,
+        scaleY: isAntiAir ? 1 + 0.08 * lunge : 1,
+        rotation: isAntiAir ? -0.18 * lunge : 0.14 * lunge,
         progress: p,
-        shadowScale: isAntiAir ? 0.88 : 1,
+        shadowScale: isAntiAir ? 0.86 : 1,
       };
+      speedlines = Math.max(speedlines, 0.55 * (1 - p));
       vfx.push({
         kind: 'slash',
         x: me.x + (isAntiAir ? 24 : 30),
-        y: isAntiAir ? -128 : -88,
-        radius: isAntiAir ? 96 : 86,
+        y: isAntiAir ? -146 : -104,
+        radius: isAntiAir ? 92 : 84,
         dir: 1,
         color: shuColor,
         progress: p,
         heavy: true,
       });
-      if (p < 0.72) {
+      if (p < 0.74) {
         vfx.push({
           kind: 'impact',
-          x: isAntiAir ? (me.x + baseFoeX) * 0.5 : (me.x + baseFoeX) * 0.5 + 10,
-          y: isAntiAir ? -132 : -92,
+          x: (me.x + baseFoeX) * 0.5 + (isAntiAir ? 0 : 12),
+          y: isAntiAir ? -152 : -108,
           color: goldColor,
-          progress: clamp01(p / 0.72),
+          progress: clamp01(p / 0.74),
           big: true,
         });
       }
@@ -287,15 +452,15 @@ export function stageView(match: Match, now: number): StageView {
         rotation: 0.08 * (1 - p),
         progress: p,
       };
-      if (p < 0.78) {
+      if (p < 0.8) {
         vfx.push({
           kind: 'slash',
           x: me.x + 24,
-          y: -90,
-          radius: 64,
+          y: -102,
+          radius: 66,
           dir: 1,
           color: inkColor,
-          progress: clamp01(p / 0.78),
+          progress: clamp01(p / 0.8),
         });
       }
     } else if (match.isCrouching) {
@@ -307,7 +472,7 @@ export function stageView(match: Match, now: number): StageView {
     } else if (match.moveDir !== 0) {
       me = {
         ...defaultFighter('stand', baseMeX),
-        y: -Math.abs(Math.sin(now / 105)) * 5,
+        y: -Math.abs(Math.sin(now / 105)) * 6,
         rotation: match.moveDir === -1 ? 0.06 : -0.05,
       };
     }
@@ -319,7 +484,7 @@ export function stageView(match: Match, now: number): StageView {
         const arc = Math.sin(Math.PI * p);
         foe = {
           ...defaultFighter('jump', baseFoeX - p * 95),
-          y: -arc * 125,
+          y: -arc * 122,
           scaleX: p < 0.12 || p > 0.88 ? 1.08 : 0.96,
           scaleY: p < 0.12 || p > 0.88 ? 0.9 : 1.06,
           rotation: -0.14 * Math.cos(Math.PI * p),
@@ -360,7 +525,7 @@ export function stageView(match: Match, now: number): StageView {
               afterimages.push({
                 x: lagX,
                 y: 0,
-                alpha: Math.max(0, (0.34 - i * 0.09) * (1 - q * 0.45)),
+                alpha: Math.max(0, (0.36 - i * 0.09) * (1 - q * 0.45)),
                 rotation: rot,
               });
             }
@@ -370,7 +535,7 @@ export function stageView(match: Match, now: number): StageView {
             scaleX: 1.06 - 0.06 * q,
             scaleY: 0.95 + 0.05 * q,
             rotation: rot,
-            aura: Math.max(0, 0.8 * (1 - q)),
+            aura: Math.max(0, 0.85 * (1 - q)),
             progress: p,
             afterimages,
           };
@@ -385,7 +550,6 @@ export function stageView(match: Match, now: number): StageView {
           }
         }
       } else {
-        // whiff live recovery: stagger/panting wobble after the big missed swing.
         const stagger = Math.sin(p * Math.PI * 5) * 0.025 * (1 - p);
         foe = {
           ...defaultFighter('windup', baseFoeX - 38 * (1 - p * 0.65)),
@@ -397,8 +561,8 @@ export function stageView(match: Match, now: number): StageView {
           vfx.push({
             kind: 'slash',
             x: foe.x - 24,
-            y: -86,
-            radius: 122,
+            y: -100,
+            radius: 96,
             dir: -1,
             color: shuColor,
             progress: clamp01(0.45 + (p / 0.22) * 0.55),
@@ -418,9 +582,9 @@ export function stageView(match: Match, now: number): StageView {
         if (wp >= 0.45) {
           vfx.push({
             kind: 'slash',
-            x: foe.x - 26,
-            y: -86,
-            radius: 122,
+            x: foe.x - 24,
+            y: -100,
+            radius: 96,
             dir: -1,
             color: shuColor,
             progress: clamp01(((wp - 0.45) / 0.55) * 0.45),
@@ -435,10 +599,10 @@ export function stageView(match: Match, now: number): StageView {
       const ease = easeOutCubic(p);
       if (lastTask.kind === 'jump') {
         foe = {
-          ...defaultFighter('down', baseFoeX + 40 * ease),
-          y: -48 * (1 - p) * (1 - p),
+          ...defaultFighter('down', baseFoeX + 42 * ease),
+          y: -52 * (1 - p) * (1 - p),
           rotation: 0.28 * (1 - p * 0.5),
-          shadowScale: 0.75 + 0.25 * p,
+          shadowScale: 0.72 + 0.28 * p,
           progress: p,
         };
       } else {
@@ -463,13 +627,13 @@ export function stageView(match: Match, now: number): StageView {
           rotation: 0.2 * (1 - p),
           progress: p,
         };
-        if (!heavy && p < 0.75) {
+        if (!heavy && p < 0.78) {
           vfx.push({
             kind: 'impact',
             x: (me.x + foe.x) * 0.5 + 14,
-            y: -90,
+            y: -104,
             color: goldColor,
-            progress: clamp01(p / 0.75),
+            progress: clamp01(p / 0.78),
           });
         }
       } else {
@@ -477,13 +641,13 @@ export function stageView(match: Match, now: number): StageView {
           ...defaultFighter('guard', baseFoeX + (heavy ? 24 : 12) * ease),
           progress: p,
         };
-        if (p < 0.75) {
+        if (p < 0.78) {
           vfx.push({
             kind: 'impact',
             x: (me.x + foe.x) * 0.5 + 12,
-            y: -90,
+            y: -104,
             color: guardBlue,
-            progress: clamp01(p / 0.75),
+            progress: clamp01(p / 0.78),
             big: heavy,
           });
         }
@@ -491,7 +655,7 @@ export function stageView(match: Match, now: number): StageView {
     } else if (match.foeMoveDir !== 0) {
       foe = {
         ...foe,
-        y: -Math.abs(Math.sin(now / 105)) * 5,
+        y: -Math.abs(Math.sin(now / 105)) * 6,
         rotation: match.foeMoveDir === -1 ? -0.05 : 0.04,
       };
     }
@@ -506,5 +670,5 @@ export function stageView(match: Match, now: number): StageView {
     preview = { slotId: offenseSlot, kanji: slotObj.kanji, color: slotObj.color, alpha };
   }
 
-  return { me, foe, preview, vfx };
+  return { me, foe, preview, vfx, speedlines };
 }

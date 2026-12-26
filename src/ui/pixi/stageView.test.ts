@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sf6 } from '../../packs/sf6';
-import { Match, type MatchConfig } from '../../core/match';
+import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
 import { autoplayStep, clearTask } from '../../core/testSupport';
 import { stageView } from './stageView';
@@ -64,10 +64,10 @@ describe('stageView', () => {
       if (match.phase !== 'neutral' || match.task || inWindup || inPlayerAnim || inFoeReaction) continue;
 
       const view = stageView(match, now);
-      expect(view.foe.x).toBeGreaterThanOrEqual(412);
-      expect(view.foe.x).toBeLessThanOrEqual(552);
-      expect(view.me.x).toBeGreaterThanOrEqual(168);
-      expect(view.me.x).toBeLessThanOrEqual(308);
+      expect(view.foe.x).toBeGreaterThanOrEqual(418);
+      expect(view.foe.x).toBeLessThanOrEqual(573);
+      expect(view.me.x).toBeGreaterThanOrEqual(147);
+      expect(view.me.x).toBeLessThanOrEqual(302);
       if (match.distance >= prevDistance) {
         expect(view.foe.x).toBeGreaterThanOrEqual(prevFoeX);
         expect(view.me.x).toBeLessThanOrEqual(prevMeX);
@@ -168,6 +168,40 @@ describe('stageView', () => {
     const view = stageView(match, now);
     expect(view.me.scaleY).toBeLessThan(1);
     expect(view.me.scaleX).toBeGreaterThan(1);
+  });
+
+  it('cutIn plays a 2-hit combo rush emitting slash, impact, and speedlines before settling', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'cutIn') {
+      now += 10;
+      autoplayStep(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    const mid = stageView(match, now + timing.cutIn * 0.55);
+    expect(mid.speedlines).toBeGreaterThan(0.5);
+    expect(mid.vfx.some((fx) => fx.kind === 'slash' && fx.heavy)).toBe(true);
+    expect(mid.vfx.some((fx) => fx.kind === 'impact' && fx.big)).toBe(true);
+
+    const end = stageView(match, now + timing.cutIn);
+    expect(end.me.x).toBeCloseTo(300, 1);
+    expect(end.foe.x).toBeCloseTo(420, 1);
+    expect(end.speedlines).toBeCloseTo(0, 2);
+  });
+
+  it('sets whiffLockRatio > 0 during player whiff recovery', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    match.press('back', now);
+    while (match.distance <= keiseiReach + 10 && now < 10_000) match.tick((now += 10));
+    match.release('back');
+    if (match.task) return;
+    match.press('light', now);
+    match.release('light');
+    const locked = stageView(match, now + 80);
+    expect(locked.me.whiffLockRatio).toBeGreaterThan(0);
+    expect(locked.me.whiffLockRatio).toBeLessThanOrEqual(1);
   });
 
   it('preview.alpha is 0 right when the offense window opens and rises from there', () => {
