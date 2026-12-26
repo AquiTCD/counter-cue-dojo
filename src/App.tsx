@@ -107,6 +107,8 @@ export function App() {
             scale={scale}
             controlScheme={settings.controlScheme}
             buttonLayout={settings.buttonLayout}
+            hints={settings.hints}
+            onToggleHints={() => update({ ...settings, hints: !settings.hints })}
           />
         )}
         {view.name === 'result' && (

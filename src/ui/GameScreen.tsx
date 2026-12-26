@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
-import { keiseiReach, taskLimits, type TaskKind } from '../core/neutral';
+import { keiseiReach, type TaskKind } from '../core/neutral';
 import type { OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
@@ -17,7 +18,7 @@ import {
 } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
-import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels, verdictLabels } from './text';
+import { failureReasonLabels, rivalActionLabels, taskCorrectInputLabels } from './text';
 import { VirtualStick } from './VirtualStick';
 
 const keys: Record<string, Control> = {
@@ -44,8 +45,8 @@ const levelBadges: Record<string, string> = {
   advanced: '上級',
   expert: '達人',
 };
-const slotEnglish: Record<string, string> = { A: '起・不利', B: '守・有利', C: '当・有利' };
-const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利', C: '立ちヒット有利' };
+const slotEnglish: Record<string, string> = { A: '起・起き攻め', B: '守・ガード有利' };
+const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
 
 const portraitQuery = '(orientation: portrait)';
@@ -58,6 +59,8 @@ interface Props {
   scale: number;
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
+  hints: boolean;
+  onToggleHints: () => void;
 }
 
 const positionClass: Record<keyof ButtonLayout, string> = {
@@ -67,7 +70,16 @@ const positionClass: Record<keyof ButtonLayout, string> = {
   br: 'pad-br',
 };
 
-export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, buttonLayout }: Props) {
+export function GameScreen({
+  config,
+  onFinish,
+  onQuit,
+  scale,
+  controlScheme,
+  buttonLayout,
+  hints: hintsOn,
+  onToggleHints,
+}: Props) {
   const classByControl = useMemo(() => {
     const result = {} as Record<AttackControl, string>;
     for (const [position, control] of Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]) {
@@ -82,7 +94,6 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const paused = useRef(false);
   const finished = useRef(false);
   const [isPaused, setPaused] = useState(false);
-  const [hintsOn, setHintsOn] = useState(true);
   const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setFrame] = useState(0);
   const finish = useRef(onFinish);
@@ -139,8 +150,15 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
     } else if (event.type === 'rushTell') {
       play('rushTell');
     } else if (event.type === 'cutIn') {
-      playScheduled(comboCutInSounds(match.slot?.id ?? 'A'));
-      addJuice({ trauma: 0.35, stopMs: 0, stopTarget: 'foe', flashColor: 0xffbe2e, flashAlpha: 0.16 });
+      const kind = match.cutInKind ?? (match.slot?.id === 'B' ? 'guardString' : 'sweepCombo');
+      playScheduled(comboCutInSounds(kind));
+      addJuice({
+        trauma: kind === 'antiairDash' ? 0.16 : kind === 'guardString' ? 0.24 : 0.35,
+        stopMs: 0,
+        stopTarget: 'foe',
+        flashColor: kind === 'guardString' ? 0x4584c4 : 0xffbe2e,
+        flashAlpha: kind === 'antiairDash' ? 0.08 : 0.16,
+      });
     } else if (event.type === 'task') {
       if (event.result === 'hit') {
         streakRef.current += 1;
@@ -244,22 +262,40 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         match.drainEvents().forEach(handleEvent);
 
         const nowMs = clock.current;
-        // 3-beat combo rush micro hit-stops synced with `comboCutInSounds`.
-        if (match.phase === 'cutIn' && match.slot) {
+        // Combo rush micro hit-stops synced with `comboCutInSounds` (skipped on `antiairDash`).
+        if (match.phase === 'cutIn' && match.slot && match.cutInKind !== 'antiairDash') {
           if (comboBeatRef.current.phaseStartedAt !== match.phaseStartedAt) {
             comboBeatRef.current = { phaseStartedAt: match.phaseStartedAt, fired: 0 };
           }
+          const isGuard = match.cutInKind === 'guardString';
           const p = (nowMs - match.phaseStartedAt) / timing.cutIn;
           if (comboBeatRef.current.fired < 1 && p >= 0.11) {
             comboBeatRef.current.fired = 1;
-            addJuice({ trauma: 0.3, stopMs: 28, stopTarget: 'foe', flashColor: 0x5ea8e6, flashAlpha: 0.14 });
+            addJuice({
+              trauma: isGuard ? 0.2 : 0.3,
+              stopMs: isGuard ? 22 : 28,
+              stopTarget: 'foe',
+              flashColor: isGuard ? 0x4584c4 : 0x5ea8e6,
+              flashAlpha: 0.14,
+            });
           } else if (comboBeatRef.current.fired < 2 && p >= 0.3) {
             comboBeatRef.current.fired = 2;
-            addJuice({ trauma: 0.45, stopMs: 42, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.2 });
+            addJuice({
+              trauma: isGuard ? 0.3 : 0.45,
+              stopMs: isGuard ? 30 : 42,
+              stopTarget: 'foe',
+              flashColor: isGuard ? 0x4584c4 : 0xf0be4c,
+              flashAlpha: isGuard ? 0.14 : 0.2,
+            });
           } else if (comboBeatRef.current.fired < 3 && p >= 0.58) {
             comboBeatRef.current.fired = 3;
-            const slotColor = match.slot.id === 'A' ? 0xd92b1e : match.slot.id === 'B' ? 0x4584c4 : 0xf0be4c;
-            addJuice({ trauma: 0.72, stopMs: 68, stopTarget: 'foe', flashColor: slotColor, flashAlpha: 0.28 });
+            addJuice({
+              trauma: isGuard ? 0.44 : 0.72,
+              stopMs: isGuard ? 48 : 68,
+              stopTarget: 'foe',
+              flashColor: isGuard ? 0x4584c4 : 0xd92b1e,
+              flashAlpha: isGuard ? 0.2 : 0.28,
+            });
           }
         }
 
@@ -392,9 +428,8 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const offenseEmptyBanner = phase === 'neutral' && now - match.lastOffenseEmptyAt < 650;
   const taskFill =
     phase === 'neutral' && task !== null
-      ? Math.max(0, Math.min(1, 1 - (now - task.shownAt) / taskLimits[task.kind]))
+      ? Math.max(0, Math.min(1, 1 - (now - task.shownAt) / match.taskLimitFor(task.kind)))
       : 0;
-  const scoreFill = Math.min(100, Math.round((match.score / 2000) * 100));
   const decodedCount = match.slots.filter((s) => match.slotStatus(s.id) === 'read').length;
 
   const keiseiFeedback =
@@ -454,6 +489,22 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const rivalStampKey = shimmyPrompt?.observation ?? null;
   const rivalStamp = rivalStampKey ? rivalActionLabels[rivalStampKey] ?? null : null;
 
+  // Right-side COUNTER / PUNISH fighting-game callout.
+  let combatTag: { kind: 'counter' | 'punish'; en: string; ja: string } | null = null;
+  if (phase === 'result' && decision) {
+    if (decision.shimmyConfirmed || decision.observation === 'parryThrown') {
+      combatTag = { kind: 'punish', en: 'PUNISH', ja: 'パニッシュ' };
+    } else if (decision.observation === 'counterHit') {
+      combatTag = { kind: 'counter', en: 'COUNTER', ja: 'カウンター' };
+    }
+  } else if (feedback?.result === 'hit') {
+    if (feedback.kind === 'whiff') {
+      combatTag = { kind: 'punish', en: 'PUNISH', ja: 'パニッシュ' };
+    } else if (feedback.kind === 'rush') {
+      combatTag = { kind: 'counter', en: 'COUNTER', ja: 'カウンター' };
+    }
+  }
+
   let banner: ReactNode = null;
   const roundKanji = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   if (phase === 'roundStart') {
@@ -490,15 +541,20 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
                 />
               ))}
             </span>
-            <span className="score-num">{match.score} PTS</span>
+            <span className="score-pill">{match.score} PTS</span>
+            {streakRef.current >= 2 && (
+              <div className="chain-counter inline" key={streakRef.current} aria-hidden="true">
+                <strong>{streakRef.current}</strong> <span>連撃</span>
+              </div>
+            )}
             {offenseLit && !offenseOutOfGauge && (
               <span className="bar-alert gold">{match.offenseCost === 0 ? '無料追撃！' : '追撃！'}</span>
             )}
           </div>
-          <div className={`gauge p1 score-gauge ${offenseLit && !offenseOutOfGauge ? 'ignited' : ''}`}>
-            <div className="gauge-fill" style={{ width: `${scoreFill}%` }} />
-          </div>
-          <div className={`chase-row ${offenseEmptyBanner ? 'empty-flash' : ''}`} aria-label={`追撃ゲージ ${match.offenseGauge}/${maxOffenseGauge}`}>
+          <div
+            className={`chase-row prominent ${offenseEmptyBanner ? 'empty-flash' : ''} ${offenseLit && !offenseOutOfGauge ? 'ignited' : ''}`}
+            aria-label={`追撃ゲージ ${match.offenseGauge}/${maxOffenseGauge}`}
+          >
             <span className="chase-label">追撃</span>
             <div className="chase-pips">
               {Array.from({ length: maxOffenseGauge }, (_, i) => (
@@ -508,11 +564,6 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             <span className="chase-count">
               {match.offenseGauge}/{maxOffenseGauge}
             </span>
-            {streakRef.current >= 2 && (
-              <div className="chain-counter inline" key={streakRef.current} aria-hidden="true">
-                <strong>{streakRef.current}</strong> <span>連撃</span>
-              </div>
-            )}
           </div>
         </div>
 
@@ -561,7 +612,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             onClick={() => {
               unlockAudio();
               play('uiClick');
-              setHintsOn((v) => !v);
+              onToggleHints();
             }}
           >
             ヒント: {hintsOn ? 'あり' : 'なし'}
@@ -695,7 +746,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
                 前回：{optionLabel(slotHistory.at(-1)!.option)} → {observationLabels[slotHistory.at(-1)!.observation]}
               </span>
               {showHints && slotAdvised.length > 0 && (
-                <strong className="learning-next">▶ 次は {slotAdvised.map(optionLabel).join('・')}</strong>
+                <strong className="learning-next">▶ 次は【{slotAdvised.map(optionLabel).join('・')}】！</strong>
               )}
             </>
           )}
@@ -729,6 +780,13 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         </div>
       )}
 
+      {combatTag && (
+        <div className={`combat-tag kind-${combatTag.kind}`} role="status">
+          <span className="combat-tag-en">{combatTag.en}</span>
+          <span className="combat-tag-ja">{combatTag.ja}</span>
+        </div>
+      )}
+
       {phase === 'decide' && (
         <div className="limit" aria-hidden="true">
           <div className="limit-track">
@@ -751,22 +809,29 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         const resultSlot = decision.slotId ? match.slots.find((s) => s.id === decision.slotId) : null;
         const nextAdvised =
           match.level.id === 'intro' && hintsOn && decision.slotId ? match.slotAdvice(decision.slotId) : [];
+        const trueHabitLabel = sf6.habits.find((h) => h.id === decision.habitId)?.label ?? decision.habitId;
+        const trueBestLabels = bestOptions(sf6, match.level, decision.habitId).map(optionLabel).join('・');
+        const showAnswer = decision.informed || match.level.id === 'intro' || match.level.id === 'middle';
+        const isBad = decision.shimmyFailed || decision.verdict === 'miss' || decision.verdict === 'timeout';
         const chipLabel = decision.shimmyFailed
-          ? '確反逃し！'
+          ? '✕ 確反ミス！'
           : decision.verdict === 'read'
-            ? '読み切り！'
+            ? '◎ 最適解！読み切り'
             : decision.verdict === 'safe'
-              ? '堅実'
-              : decision.verdict === 'timeout'
-                ? '時間切れ'
-                : verdictLabels[decision.verdict];
+              ? '○ 堅実な選択'
+              : decision.verdict === 'probe'
+                ? '△ 様子見'
+                : decision.verdict === 'repeat'
+                  ? '△ 単調'
+                  : decision.verdict === 'lucky'
+                    ? '△ たまたま成功'
+                    : decision.verdict === 'timeout'
+                      ? '✕ 時間切れ'
+                      : '✕ 悪手・見落とし';
         return (
           <div className={`result-callout-stack ${decision.verdict}`} role="status">
-            <div className={`verdict-chip ${decision.shimmyFailed ? 'miss' : decision.verdict}`}>
+            <div className={`verdict-chip ${isBad ? 'miss' : decision.verdict}`}>
               <strong>{chipLabel}</strong>
-              {decision.grade && !decision.shimmyFailed && (
-                <span className="verdict-chip-grade">{gradeMarks[decision.grade]}</span>
-              )}
             </div>
             {rival ? (
               <div className={`rival-hero tone-${rival.tone}`}>
@@ -783,9 +848,14 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
                 正しくは {decision.observation === 'parryWhiff' ? '投' : '強'}
               </span>
             )}
+            {showAnswer && (
+              <span className={`answer-reveal-pill ${isBad ? 'bad' : decision.verdict === 'read' ? 'good' : ''}`}>
+                答え：相手は「{trueHabitLabel}」 → 最適は <b>{trueBestLabels}◎</b>
+              </span>
+            )}
             {!decision.shimmyFailed && resultSlot && nextAdvised.length > 0 && (
               <span className="next-advice-pill">
-                ▶ 次の「{resultSlot.kanji}」は {nextAdvised.map(optionLabel).join('・')} を狙おう！
+                ▶ 次の「{resultSlot.kanji}」は 【{nextAdvised.map(optionLabel).join('・')}】 を狙え！
               </span>
             )}
           </div>

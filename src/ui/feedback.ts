@@ -1,4 +1,5 @@
 import type { Verdict } from '../core/judge';
+import type { CutInKind } from '../core/match';
 import { play, type Sound } from './audio';
 
 export type HitStopTarget = 'me' | 'foe' | 'both';
@@ -40,19 +41,29 @@ export function playScheduled(list: ScheduledSound[]): void {
   }
 }
 
-export function comboCutInSounds(slotId: string): ScheduledSound[] {
-  const base: ScheduledSound[] = [
+export function comboCutInSounds(kind: CutInKind): ScheduledSound[] {
+  if (kind === 'antiairDash') {
+    return [
+      { sound: 'taiko', gain: 0.78 },
+      { sound: 'jumpWhoosh', delaySec: 0.06, rate: 1.25, gain: 0.72 },
+    ];
+  }
+  if (kind === 'guardString') {
+    return [
+      { sound: 'taiko', gain: 0.72 },
+      { sound: 'soft', delaySec: 0.11, rate: 1.15, gain: 0.95 },
+      { sound: 'soft', delaySec: 0.27, rate: 0.96, gain: 1.0 },
+      { sound: 'soft', delaySec: 0.45, rate: 0.82, gain: 1.1 },
+      { sound: 'tech', delaySec: 0.45, rate: 0.76, gain: 0.45 },
+    ];
+  }
+  return [
     { sound: 'taiko' },
     { sound: 'poke', delaySec: 0.11, rate: 1.04 },
     { sound: 'hit', delaySec: 0.26, rate: 1.08 },
+    { sound: 'throwSlam', delaySec: 0.45 },
+    { sound: 'bright', delaySec: 0.45, gain: 0.6 },
   ];
-  if (slotId === 'B') {
-    return [...base, { sound: 'soft', delaySec: 0.45 }, { sound: 'hit', delaySec: 0.45, gain: 0.55 }];
-  }
-  if (slotId === 'C') {
-    return [...base, { sound: 'hit', delaySec: 0.45, rate: 1.15 }, { sound: 'bright', delaySec: 0.45, gain: 0.65 }];
-  }
-  return [...base, { sound: 'throwSlam', delaySec: 0.45 }, { sound: 'bright', delaySec: 0.45, gain: 0.6 }];
 }
 
 export function observationFeedback(observation: string, verdict: Verdict | null): ObservationFeedback {
@@ -234,17 +245,44 @@ export function observationFeedback(observation: string, verdict: Verdict | null
       break;
   }
 
-  // Ensure any decisive read verdict always carries the read chime, Issen flash, and weighty hit-stop.
+  // Ensure any decisive read verdict always carries the read chime, bright accent, Issen flash, and weighty hit-stop.
   if (isRead) {
-    const hasReadSound = result.sounds.some((s) => s.sound === 'read');
-    const sounds = hasReadSound ? result.sounds : [...result.sounds, { sound: 'read' as const, delaySec: 0.08 }];
+    const sounds = [...result.sounds];
+    if (!sounds.some((s) => s.sound === 'read')) sounds.push({ sound: 'read', delaySec: 0.08 });
+    if (!sounds.some((s) => s.sound === 'bright' || s.sound === 'uiConfirm')) {
+      sounds.push({ sound: 'uiConfirm', delaySec: 0.12, gain: 0.72 });
+    }
     return {
       sounds,
       juice: {
         ...result.juice,
         stopMs: Math.max(105, result.juice.stopMs),
+        flashColor: 0xf0be4c,
+        flashAlpha: Math.max(0.32, result.juice.flashAlpha ?? 0),
         issen: true,
       },
+    };
+  }
+
+  // Ensure bad/missed reads always play an unmistakable error buzzer and crimson warning flash.
+  if (verdict === 'miss' || verdict === 'timeout') {
+    const sounds = result.sounds.some((s) => s.sound === 'bad')
+      ? result.sounds
+      : [...result.sounds, { sound: 'bad' as const, delaySec: 0.14, gain: 0.95 }];
+    return {
+      sounds,
+      juice: {
+        ...result.juice,
+        flashColor: 0xd92b1e,
+        flashAlpha: Math.max(0.24, result.juice.flashAlpha ?? 0),
+      },
+    };
+  }
+
+  if (verdict === 'safe') {
+    return {
+      sounds: [...result.sounds, { sound: 'uiConfirm', delaySec: 0.14, gain: 0.55 }],
+      juice: result.juice,
     };
   }
 

@@ -25,6 +25,7 @@ export interface Settings {
   rounds: number;
   tempo: Tempo;
   sound: boolean;
+  hints: boolean;
   seenHowTo: boolean;
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
@@ -36,6 +37,7 @@ export const defaultSettings: Settings = {
   rounds: 2,
   tempo: 'slow',
   sound: true,
+  hints: true,
   seenHowTo: false,
   controlScheme: 'lever',
   buttonLayout: defaultButtonLayout,

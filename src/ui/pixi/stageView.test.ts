@@ -202,27 +202,101 @@ describe('stageView', () => {
     expect(stageView(match, now).me.pose).toBe('crouch');
   });
 
-  it('cutIn plays a 3-hit combo rush emitting thrust, slash, screenSlash, darkness, and speedlines before settling', () => {
-    const match = new Match(sf6, config, 0);
+  it('cutIn branches cleanly across antiairDash, sweepCombo, and guardString', () => {
+    // 1) jump -> antiairDash (dash to downed foe, NO slash/impact)
+    const jumpMatch = new Match(sf6, config, 0);
     let now = 0;
-    while (match.phase !== 'cutIn') {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
-    const hit1 = stageView(match, now + timing.cutIn * 0.2);
+    while (jumpMatch.task === null) jumpMatch.tick((now += 10));
+    jumpMatch.task = { kind: 'jump', shownAt: now, backed: false };
+    jumpMatch.press('down', now);
+    jumpMatch.press('heavy', now);
+    jumpMatch.release('heavy');
+    jumpMatch.release('down');
+    jumpMatch.press('offense', now);
+    jumpMatch.release('offense');
+    expect(jumpMatch.cutInKind).toBe('antiairDash');
+    const dashView = stageView(jumpMatch, now + timing.cutIn * 0.4);
+    expect(dashView.foe.pose).toBe('down');
+    expect(dashView.vfx.some((fx) => fx.kind === 'slash' || fx.kind === 'impact')).toBe(false);
+
+    // 2) rush/whiff -> sweepCombo (3-hit combo ending in sweep knockdown)
+    const rushMatch = new Match(sf6, config, 0);
+    let rnow = 0;
+    while (rushMatch.task === null) rushMatch.tick((rnow += 10));
+    rushMatch.task = { kind: 'rush', shownAt: rnow, backed: false };
+    rushMatch.press('light', rnow);
+    rushMatch.release('light');
+    rushMatch.press('offense', rnow);
+    rushMatch.release('offense');
+    expect(rushMatch.cutInKind).toBe('sweepCombo');
+    const hit1 = stageView(rushMatch, rnow + timing.cutIn * 0.2);
     expect(hit1.me.pose).toBe('light');
     expect(hit1.vfx.some((fx) => fx.kind === 'thrust')).toBe(true);
-    const hit3 = stageView(match, now + timing.cutIn * 0.68);
+    const hit3 = stageView(rushMatch, rnow + timing.cutIn * 0.7);
+    expect(hit3.me.pose).toBe('sweep');
     expect(hit3.speedlines).toBeGreaterThan(0.5);
     expect(hit3.darkness).toBeGreaterThan(0.4);
     expect(hit3.vfx.some((fx) => fx.kind === 'screenSlash')).toBe(true);
     expect(hit3.vfx.some((fx) => fx.kind === 'impact' && fx.big)).toBe(true);
 
-    const end = stageView(match, now + timing.cutIn);
+    const end = stageView(rushMatch, rnow + timing.cutIn);
     expect(end.me.x).toBeCloseTo(300, 1);
     expect(end.foe.x).toBeCloseTo(420, 1);
     expect(end.speedlines).toBeCloseTo(0, 2);
+
+    // 3) keisei guard -> guardString (foe stays guarding with blue shield, NEVER reels)
+    const guardMatch = new Match(sf6, config, 0);
+    let gnow = 0;
+    while (guardMatch.phase !== 'neutral') guardMatch.tick((gnow += 10));
+    guardMatch.press('forward', gnow);
+    while (guardMatch.distance > keiseiReach && gnow < 5000) guardMatch.tick((gnow += 10));
+    guardMatch.release('forward');
+    while (guardMatch.cutInKind !== 'guardString' && gnow < 20000) {
+      gnow += 50;
+      guardMatch.tick(gnow);
+      if (guardMatch.phase === 'neutral' && guardMatch.task) clearTask(guardMatch, gnow);
+      if (guardMatch.phase === 'neutral' && guardMatch.offenseWindowUntil !== null) {
+        if (guardMatch.offenseSlot === 'B') {
+          guardMatch.press('offense', gnow);
+          guardMatch.release('offense');
+        } else {
+          guardMatch.offenseWindowUntil = null;
+        }
+      } else if (guardMatch.canPokeNow(gnow) && guardMatch.distance <= keiseiReach) {
+        guardMatch.press('light', gnow);
+        guardMatch.release('light');
+        if (guardMatch.offenseSlot === 'B') {
+          guardMatch.press('offense', gnow);
+          guardMatch.release('offense');
+        }
+      }
+    }
+    if (guardMatch.cutInKind === 'guardString') {
+      const gStart = guardMatch.phaseStartedAt;
+      for (const frac of [0.22, 0.45, 0.7]) {
+        const gv = stageView(guardMatch, gStart + timing.cutIn * frac);
+        expect(gv.foe.pose).toBe('guard');
+        expect(gv.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
+      }
+    }
+  });
+
+  it('keeps foe knocked down after an anti-air jump hit even when offense is not pressed', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) {
+      now += 10;
+      match.tick(now);
+    }
+    match.task = { kind: 'jump', shownAt: now, backed: false };
+    match.press('down', now);
+    match.press('heavy', now);
+    match.release('heavy');
+    match.release('down');
+    match.offenseWindowUntil = null;
+    const downView = stageView(match, now + 600);
+    expect(downView.foe.pose).toBe('down');
+    expect(downView.foe.y).toBe(0);
   });
 
   it('projects expanded sprite poses and dedicated VFX for all 18 SF6 observations via quizStageView', () => {

@@ -43,13 +43,30 @@ describe('feedback', () => {
     }
   });
 
-  it('builds layered 3-hit combo sound schedules for slots A, B, and C', () => {
-    for (const slotId of ['A', 'B', 'C']) {
-      const cues = comboCutInSounds(slotId);
-      expect(cues.length).toBeGreaterThanOrEqual(4);
-      expect(cues.length).toBeLessThanOrEqual(5);
-      expect(cues[0]!.sound).toBe('taiko');
-    }
+  it('builds distinct sound schedules for antiairDash, sweepCombo, and guardString', () => {
+    const dash = comboCutInSounds('antiairDash');
+    expect(dash[0]!.sound).toBe('taiko');
+    expect(dash.some((s) => s.sound === 'jumpWhoosh')).toBe(true);
+    expect(dash.some((s) => s.sound === 'hit')).toBe(false);
+
+    const sweep = comboCutInSounds('sweepCombo');
+    expect(sweep[0]!.sound).toBe('taiko');
+    expect(sweep.some((s) => s.sound === 'hit')).toBe(true);
+    expect(sweep.some((s) => s.sound === 'throwSlam')).toBe(true);
+
+    const guard = comboCutInSounds('guardString');
+    expect(guard[0]!.sound).toBe('taiko');
+    expect(guard.some((s) => s.sound === 'soft')).toBe(true);
+    expect(guard.some((s) => s.sound === 'hit')).toBe(false);
+  });
+
+  it('always flags miss verdicts with the bad buzzer and safe verdicts with uiConfirm', () => {
+    const miss = observationFeedback('blocked', 'miss');
+    expect(miss.sounds.some((s) => s.sound === 'bad')).toBe(true);
+    expect(miss.juice.flashColor).toBe(0xd92b1e);
+
+    const safe = observationFeedback('blocked', 'safe');
+    expect(safe.sounds.some((s) => s.sound === 'uiConfirm')).toBe(true);
   });
 
   it('scales streakPitch upward smoothly and caps it', () => {

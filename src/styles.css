@@ -1076,7 +1076,7 @@ button {
 .task-feedback {
   position: absolute;
   left: 256px;
-  top: 50px;
+  top: 66px;
   transform: translateX(-50%);
   z-index: 4;
   pointer-events: none;
@@ -2231,8 +2231,12 @@ button {
   margin-left: 8px;
 }
 
-.score-num {
+.score-pill {
   margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: rgb(16 11 7 / 86%);
+  border: 1px solid rgb(232 184 75 / 45%);
   font-family: var(--font-num);
   font-size: 13px;
   font-weight: 800;
@@ -2244,8 +2248,20 @@ button {
 .chase-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 2px;
+  gap: 7px;
+  margin-top: 3px;
+}
+
+.chase-row.prominent .chase-pip {
+  width: 60px;
+  height: 12px;
+  border-width: 1.5px;
+}
+
+.chase-row.ignited .chase-pip.filled {
+  background: linear-gradient(90deg, var(--shu) 0%, #f09a24 52%, #fff3b0 100%);
+  border-color: #fff6d6;
+  box-shadow: 0 0 14px rgb(232 184 75 / 92%);
 }
 
 .chase-row.empty-flash .chase-pip,
@@ -2504,14 +2520,14 @@ button {
 .result-callout-stack {
   position: absolute;
   left: 0;
-  top: 62px;
+  top: 58px;
   width: 100%;
   z-index: 4;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .verdict-chip {
@@ -2578,13 +2594,13 @@ button {
 
 .rival-hero-ja {
   font-family: var(--font-brush);
-  font-size: 40px;
+  font-size: 34px;
   font-weight: 400;
-  line-height: 1.06;
+  line-height: 1.04;
   letter-spacing: 2px;
   color: #fff6de;
   paint-order: stroke fill;
-  -webkit-text-stroke: 6px #0c0906;
+  -webkit-text-stroke: 5px #0c0906;
   filter: drop-shadow(0 4px 0 #0c0906);
 }
 
@@ -2616,17 +2632,107 @@ button {
   text-shadow: 0 1px 4px #000;
 }
 
+.answer-reveal-pill {
+  padding: 2px 12px;
+  border-radius: 4px;
+  background: rgb(16 11 7 / 92%);
+  border: 1px solid rgb(232 184 75 / 42%);
+  border-left: 3px solid var(--washi-muted);
+  color: var(--washi-text);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.answer-reveal-pill b {
+  color: var(--gold-bright);
+  font-weight: 900;
+}
+
+.answer-reveal-pill.good {
+  border-left-color: var(--gold-bright);
+}
+
+.answer-reveal-pill.bad {
+  border-left-color: var(--shu-bright);
+  color: #ffd6cf;
+}
+
 .next-advice-pill {
   margin-top: 2px;
-  padding: 3px 16px;
+  padding: 4px 18px;
   border-radius: 99px;
-  background: rgb(18 12 7 / 94%);
-  border: 1.5px solid var(--gold-bright);
-  color: #fff2c6;
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-  box-shadow: 0 0 14px rgb(232 184 75 / 38%);
+  background: linear-gradient(90deg, rgb(76 42 4 / 96%) 0%, rgb(34 18 4 / 98%) 50%, rgb(76 42 4 / 96%) 100%);
+  border: 2px solid var(--gold-bright);
+  color: #fff7d1;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  text-shadow: 0 1px 4px #000;
+  box-shadow: 0 0 18px rgb(232 184 75 / 65%), inset 0 1px 0 rgb(255 244 196 / 35%);
+  animation: pulse-badge 420ms ease-in-out infinite alternate;
+}
+
+/* === Right-Side COUNTER / PUNISH Fighting-Game Callout === */
+.combat-tag {
+  position: absolute;
+  right: 16px;
+  top: 96px;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 4px 12px 3px 16px;
+  border-radius: 4px;
+  transform: skewX(-12deg);
+  background: rgb(18 11 7 / 92%);
+  border-right: 4px solid var(--gold-bright);
+  border-top: 1.5px solid var(--gold-bright);
+  border-bottom: 1.5px solid var(--gold-bright);
+  box-shadow: 0 0 20px rgb(232 184 75 / 55%), 0 4px 12px rgb(0 0 0 / 60%);
+  animation: combat-tag-pop 160ms cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+
+.combat-tag.kind-punish {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 22px rgb(240 190 76 / 75%), 0 4px 12px rgb(0 0 0 / 65%);
+}
+
+.combat-tag.kind-counter {
+  border-color: var(--shu-bright);
+  box-shadow: 0 0 22px rgb(217 43 30 / 80%), 0 4px 12px rgb(0 0 0 / 65%);
+}
+
+.combat-tag-en {
+  font-family: var(--font-latin);
+  font-size: 26px;
+  line-height: 0.95;
+  letter-spacing: 1px;
+  color: #fff6de;
+  text-shadow: 0 2px 0 #0c0906, 0 0 12px rgb(240 190 76 / 75%);
+}
+
+.combat-tag.kind-counter .combat-tag-en {
+  color: #ffafa3;
+  text-shadow: 0 2px 0 #0c0906, 0 0 14px rgb(217 43 30 / 85%);
+}
+
+.combat-tag-ja {
+  font-family: var(--font-brush);
+  font-size: 11.5px;
+  color: var(--gold-bright);
+  letter-spacing: 2px;
+}
+
+.combat-tag.kind-counter .combat-tag-ja {
+  color: #ffd6cf;
+}
+
+@keyframes combat-tag-pop {
+  from {
+    transform: translateX(30px) skewX(-12deg) scale(1.3);
+    opacity: 0;
+  }
 }
 
 .quiz-rival-hero {
@@ -2731,6 +2837,8 @@ button {
   .rival-callout,
   .rival-hero,
   .quiz-rival-hero,
+  .combat-tag,
+  .next-advice-pill,
   .bar-alert.gold,
   .bar-alert.red,
   .cutin::before,
