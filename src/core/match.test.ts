@@ -446,6 +446,26 @@ describe('intro level adjustments', () => {
     expect(middle.resultDuration()).toBe(timing.result);
   });
 
+  test('seeds a fair opening scout for every slot and informs even Turn 1 decisions', () => {
+    const match = new Match(sf6, config, 0);
+    expect(match.roundStartDuration()).toBe(timing.roundStartScout);
+    for (const slot of match.slots) {
+      expect(match.scout[slot.id]?.option).toBe('meaty');
+      expect(match.slotHistory(slot.id)).toEqual([match.scout[slot.id]]);
+      expect(match.slotStatus(slot.id)).toBe('seen');
+    }
+
+    let now = 0;
+    while (match.phase !== 'decide') {
+      now += 10;
+      autoplayStep(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    match.press('throw', now);
+    match.release('throw');
+    expect(match.lastDecision()?.informed).toBe(true);
+  });
+
   test('opponent spacing and walk dir freeze while a task, wind-up, or offense window is active', () => {
     const match = new Match(sf6, { ...config, levelId: 'middle', seed: 11 }, 0);
     let now = 0;

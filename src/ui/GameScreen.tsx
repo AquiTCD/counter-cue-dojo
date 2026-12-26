@@ -508,10 +508,37 @@ export function GameScreen({
   let banner: ReactNode = null;
   const roundKanji = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   if (phase === 'roundStart') {
+    const showScout = match.round === 1;
     banner = (
-      <div className="banner">
+      <div className={showScout ? 'banner with-scout' : 'banner'}>
         <span className="banner-en">いざ尋常に</span>
         <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
+        {showScout && (
+          <div className="scout-card" role="status">
+            <span className="scout-title">事前偵察（重ね打撃への初動反応）</span>
+            <div className="scout-rows">
+              {match.slots.map((s) => {
+                const seen = match.scout[s.id];
+                const rival = seen ? rivalActionLabels[seen.observation] : null;
+                const adv =
+                  match.level.id === 'intro' && hintsOn ? match.slotAdvice(s.id).map(optionLabel).join('・') : '';
+                return (
+                  <div key={s.id} className="scout-row">
+                    <span className="seal small scout-seal" style={{ background: s.color }}>
+                      {s.kanji}
+                    </span>
+                    <span className="scout-slot">{s.label}</span>
+                    <span className="scout-arrow">{seen ? `${optionLabel(seen.option)} →` : ''}</span>
+                    <strong className={`scout-obs tone-${rival?.tone ?? 'guard'}`}>
+                      {rival?.ja ?? (seen ? observationLabels[seen.observation] : '')}
+                    </strong>
+                    {adv && <span className="scout-hint">▶ {adv}を狙え</span>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

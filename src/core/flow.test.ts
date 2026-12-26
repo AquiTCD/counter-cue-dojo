@@ -79,9 +79,11 @@ describe('round end and pause', () => {
   test('a paused interrupt leaves nothing seen behind', () => {
     const { match, until, choose, now } = start({ rounds: 1 });
     until(() => match.phase === 'decide');
+    const interruptedSlot = match.slot!.id;
     match.interrupt(now());
+    expect(match.slotHistory(interruptedSlot)).toEqual([match.scout[interruptedSlot]]);
     const decision = choose('throw');
-    expect(decision.informed).toBe(false);
+    expect(decision.informed).toBe(true);
     expect(decision.appearance).toBe(1);
     expect(decision.sinceLastMs).toBeNull();
   });

@@ -26,6 +26,7 @@ export const offenseEmptyLockMs = 520;
 
 export const timing = {
   roundStart: 1500,
+  roundStartScout: 2800,
   round: 90_000,
   cutIn: 760,
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
@@ -121,6 +122,8 @@ export class Match {
   readonly level: Level;
   readonly slots: Slot[];
   readonly habits: Record<string, string>;
+  /** Fair opening scouting observation given for every slot before Round 1 starts. */
+  readonly scout: Record<string, Observed> = {};
   readonly gate = new InputGate();
   readonly decisions: Decision[] = [];
   phase: Phase = 'roundStart';
@@ -197,6 +200,13 @@ export class Match {
     this.rng = mulberry32(config.seed);
     this.slots = slotsFor(pack, config.rounds);
     this.habits = dealHabits(pack, level, this.slots, this.rng);
+    const probe: OptionId = level.optionIds.includes('meaty') ? 'meaty' : level.optionIds[0]!;
+    for (const slot of this.slots) {
+      const { observation } = cellOf(pack, this.habits[slot.id]!, probe);
+      const seen: Observed = { option: probe, observation };
+      this.scout[slot.id] = seen;
+      this.history[slot.id] = [seen];
+    }
     this.spacing = new Spacing(config.seed ^ (this.round * 0x1000193));
     this.phaseStartedAt = now;
   }
@@ -227,6 +237,11 @@ export class Match {
   /** Which cut-in transition animation is currently playing (`antiairDash`, `sweepCombo`, or `guardString`). */
   get cutInKind(): CutInKind | null {
     return this.activeCutInKind;
+  }
+
+  /** Duration (ms) for round start banner (Round 1 stays longer for the opening scout briefing). */
+  roundStartDuration(): number {
+    return this.round === 1 ? timing.roundStartScout : timing.roundStart;
   }
 
   /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
@@ -338,7 +353,7 @@ export class Match {
     const elapsed = now - this.phaseStartedAt;
     switch (this.phase) {
       case 'roundStart':
-        if (elapsed >= timing.roundStart) {
+        if (elapsed >= this.roundStartDuration()) {
           const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
           this.roundEndsAt = now + timing.round + bonus;
           this.roundNeutralStartedAt = now;
