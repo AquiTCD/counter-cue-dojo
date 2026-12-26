@@ -42,6 +42,11 @@ export function App() {
   useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
   useEffect(() => {
     void checkForPwaUpdate();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void checkForPwaUpdate();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   const update = (next: Settings) => {

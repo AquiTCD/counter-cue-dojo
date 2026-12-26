@@ -850,8 +850,7 @@ function PixiScene({
             draw={(g) => {
               g.clear();
               const pulse = 1 + Math.sin(effectiveRealNow / 130) * 0.08;
-              const color =
-                view.floorHint === 'down' ? 0xd92b1e : view.floorHint === 'guard' ? 0x4584c4 : 0xf0be4c;
+              const color = view.floorHint === 'down' ? 0xd92b1e : 0x4584c4;
               g.ellipse(0, 0, (view.floorHint === 'down' ? 92 : 70) * pulse * unitScale, 15 * unitScale)
                 .fill({ color, alpha: view.floorHint === 'down' ? 0.24 : 0.16 })
                 .stroke({ color: view.floorHint === 'down' ? 0xff7a59 : color, width: 2.5 * unitScale, alpha: 0.72 });

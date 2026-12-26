@@ -127,7 +127,7 @@ export interface StageView {
   meHitFlash: number;
   foeHitFlash: number;
   foePunishable: boolean;
-  floorHint?: 'down' | 'guard' | 'stagger' | null;
+  floorHint?: 'down' | 'guard' | null;
 }
 
 const pixelPerDist = 2.68;
@@ -802,7 +802,7 @@ export function stageView(match: Match, now: number): StageView {
   let meHitFlash = 0;
   let foeHitFlash = 0;
   let foePunishable = false;
-  let floorHint: 'down' | 'guard' | 'stagger' | null = null;
+  let floorHint: 'down' | 'guard' | null = null;
 
   if (decision?.observation) {
     const p = clamp01((now - match.phaseStartedAt) / timing.result);
@@ -1095,13 +1095,10 @@ export function stageView(match: Match, now: number): StageView {
     }
   } else if (interrupted && slot) {
     me = breathingStand(300, now);
-    floorHint = slot.id === 'A' ? 'down' : slot.id === 'B' ? 'guard' : 'stagger';
+    floorHint = slot.id === 'A' ? 'down' : 'guard';
     if (slot.id === 'B') {
       foe = { ...defaultFighter(slotPoses[slot.id]!, 420), rimColor: guardBlue };
       vfx.push({ kind: 'shield', x: 398, y: -96, radius: 48, color: guardBlue, progress: (now % 900) / 900 * 0.35, style: 'guard' });
-    } else if (slot.id === 'C') {
-      foe = { ...defaultFighter(slotPoses[slot.id]!, 420), rimColor: crimsonColor };
-      vfx.push({ kind: 'ring', x: 420, y: -102, radius: 58, color: crimsonColor, progress: (now % 650) / 650 });
     } else {
       foe = { ...defaultFighter(slotPoses[slot.id]!, 420), rimColor: goldColor };
     }

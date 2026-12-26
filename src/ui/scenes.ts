@@ -4,7 +4,7 @@ export const INK = '#1d1a16';
 export const FOE = '#6e1c12';
 
 /** Opponent pose when each situation comes up. */
-export const slotPoses: Record<string, Pose> = { A: 'down', B: 'guard', C: 'reel' };
+export const slotPoses: Record<string, Pose> = { A: 'down', B: 'guard' };
 
 /** What is visible after a choice: [player, opponent]. Keyed by observation so hidden habits look alike. */
 export const scenes: Record<string, [Pose, Pose]> = {

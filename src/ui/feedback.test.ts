@@ -34,11 +34,10 @@ describe('feedback', () => {
     }
   });
 
-  it('upgrades decisive read verdicts with crisp readSuccess (no murky read drone), Issen flash, and weighty hit-stop', () => {
+  it('upgrades decisive read verdicts with crisp readSuccess, Issen flash, and weighty hit-stop', () => {
     for (const obs of allObservations) {
       const fb = observationFeedback(obs, 'read');
       expect(fb.sounds.some((s) => s.sound === 'readSuccess')).toBe(true);
-      expect(fb.sounds.some((s) => s.sound === 'read')).toBe(false);
       expect(fb.juice.issen).toBe(true);
       expect(fb.juice.stopMs).toBeGreaterThanOrEqual(105);
     }
@@ -94,13 +93,11 @@ describe('feedback', () => {
     const revHit = shimmyOutcomeFeedback('reversalWhiff', true, 'read');
     expect(revHit.sounds.some((s) => s.sound === 'hit')).toBe(true);
     expect(revHit.sounds.some((s) => s.sound === 'readSuccess')).toBe(true);
-    expect(revHit.sounds.some((s) => s.sound === 'read')).toBe(false);
     expect(revHit.sounds.some((s) => s.sound === 'reversal')).toBe(false);
 
     const parryHit = shimmyOutcomeFeedback('parryWhiff', true, 'read', 'gain');
     expect(parryHit.sounds.some((s) => s.sound === 'shatter')).toBe(true);
     expect(parryHit.sounds.some((s) => s.sound === 'gradeGain')).toBe(true);
-    expect(parryHit.sounds.some((s) => s.sound === 'read')).toBe(false);
     expect(parryHit.sounds.some((s) => s.sound === 'parry')).toBe(false);
 
     const techFail = shimmyOutcomeFeedback('techWhiff', false, 'miss', 'none');

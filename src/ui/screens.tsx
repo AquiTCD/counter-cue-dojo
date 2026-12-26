@@ -172,8 +172,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
           </section>
           <section className="howto-card">
             <h3>
-              <span className="mini-seal slot-a">起</span> <span className="mini-seal slot-b">守</span>{' '}
-              <span className="mini-seal slot-c">当</span> の読み合い
+              <span className="mini-seal slot-a">起</span> <span className="mini-seal slot-b">守</span> の読み合い
             </h3>
             <ul>
               <li>
@@ -188,7 +187,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             <h3>入門レベルの補助</h3>
             <ul>
               <li>最初の15秒は差し合いだけ（攻めボタンは光らない）</li>
-              <li>いま押すべきボタンが光る（右上「ヒント」で切替）</li>
+              <li>決着時に次の最適手ガイドを表示（右上「ヒント」で切替）</li>
               <li>N を外した時は原因と正解ボタンを表示</li>
             </ul>
           </section>
@@ -305,7 +304,7 @@ export function Setup(props: {
             <Choice
               name="レベル"
               value={settings.levelId}
-              options={sf6.levels.map((l) => [l.id, l.id === 'intro' ? l.label : `${l.label}(調整中)`])}
+              options={sf6.levels.map((l) => [l.id, l.label])}
               onChange={(levelId) => onChange({ ...settings, levelId })}
             />
             <Choice

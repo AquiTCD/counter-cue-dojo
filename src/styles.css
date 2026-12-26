@@ -621,10 +621,6 @@ button {
   background: #23538a;
 }
 
-.mini-seal.slot-c {
-  background: #9e6c14;
-}
-
 /* === Setup Screen === */
 .setup-panel {
   padding: 12px 22px 12px;
@@ -2679,10 +2675,6 @@ button {
 
 .stance-tag.stance-b {
   color: #9ecbff;
-}
-
-.stance-tag.stance-c {
-  color: var(--gold-bright);
 }
 
 .learning-strip {

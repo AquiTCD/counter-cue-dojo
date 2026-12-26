@@ -3,7 +3,6 @@ export type Sound =
   | 'taiko'
   | 'hit'
   | 'bad'
-  | 'read'
   | 'soft'
   | 'poke'
   | 'bright'
@@ -47,7 +46,6 @@ const sampleConfig: Record<Sound, { file: string; gain: number }> = {
   taiko: { file: 'sfx/taiko.mp3', gain: 0.95 },
   hit: { file: 'sfx/hit.mp3', gain: 0.9 },
   bad: { file: 'sfx/bad.mp3', gain: 0.65 },
-  read: { file: 'sfx/read.mp3', gain: 1.0 },
   soft: { file: 'sfx/soft.mp3', gain: 0.6 },
   poke: { file: 'sfx/poke.mp3', gain: 0.78 },
   bright: { file: 'sfx/bright.mp3', gain: 0.85 },
@@ -189,11 +187,6 @@ const fallbackSounds: Record<Sound, (delay: number, gain: number, rate: number) 
   poke: (d, g, r) => {
     tone(700, 900, 0.05, 0.3 * g, 'square', d, r);
     tone(900, 700, 0.1, 0.4 * g, 'triangle', d + 0.05, r);
-  },
-  read: (d, g, r) => {
-    tone(150, 48, 0.4, 1 * g, 'sine', d, r);
-    tone(880, 880, 0.18, 0.3 * g, 'triangle', d + 0.06, r);
-    tone(1320, 1320, 0.3, 0.3 * g, 'triangle', d + 0.16, r);
   },
   heavyWindup: (d, g, r) => tone(180, 320, 0.16, 0.18 * g, 'triangle', d, r),
   rushTell: (d, g, r) => tone(520, 980, 0.09, 0.25 * g, 'triangle', d, r),
