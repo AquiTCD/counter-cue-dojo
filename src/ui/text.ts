@@ -41,7 +41,7 @@ export const rivalActionLabels: Record<string, RivalActionLabel> = {
   techWhiff: { ja: '相手：投げスカり！', en: 'THROW WHIFF', tone: 'whiff' },
   counterHit: { ja: '相手：最速暴れ！', en: 'MASH COUNTERED', tone: 'whiff' },
   gotHit: { ja: '相手：最速暴れ打撃！', en: 'MASH HIT', tone: 'danger' },
-  jabHit: { ja: '相手：最速暴れ打撃！', en: 'MASH HIT', tone: 'danger' },
+  jabHit: { ja: '相手：最速暴れ！', en: 'MASH BLOCKED', tone: 'danger' },
   lateJab: { ja: '相手：遅らせ暴れ！', en: 'DELAYED MASH', tone: 'whiff' },
   reversal: { ja: '相手：無敵暴れ！', en: 'REVERSAL', tone: 'danger' },
   reversalWhiff: { ja: '相手：無敵スカり！', en: 'DP WHIFF', tone: 'whiff' },

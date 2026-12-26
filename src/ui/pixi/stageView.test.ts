@@ -339,6 +339,10 @@ describe('stageView', () => {
     expect(quizStageView('A', 'reversalWhiff', true, 780).foePunishable).toBe(true);
     expect(quizStageView('A', 'jumpCaught', true, 400).me.pose).toBe('antiair');
     expect(quizStageView('A', 'teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
+    const jabBlock = quizStageView('A', 'jabHit', false, 400);
+    expect(jabBlock.me.pose).toBe('guard');
+    expect(jabBlock.meHitFlash).toBe(0);
+    expect(jabBlock.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
   });
 
   it('holds the strike follow-through pose while offenseWindowUntil is open', () => {

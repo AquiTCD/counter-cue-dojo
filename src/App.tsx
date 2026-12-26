@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Match, MatchConfig } from './core/match';
 import { summarize, type Summary } from './core/summary';
 import { appendLog, loadSettings, modeKey, recordBest, saveSettings, type Settings } from './storage';
+import { checkForPwaUpdate } from './pwaUpdate';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { GameScreen } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
@@ -39,6 +40,9 @@ export function App() {
   const { frame, scale } = useStageScale();
 
   useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
+  useEffect(() => {
+    void checkForPwaUpdate();
+  }, []);
 
   const update = (next: Settings) => {
     setSettings(next);
@@ -47,6 +51,7 @@ export function App() {
 
   const start = () => {
     unlockAudio();
+    void checkForPwaUpdate();
     const { levelId, rounds, tempo } = settings;
     setView({ name: 'game', config: { levelId, rounds, tempo, seed: Date.now() >>> 0 } });
   };

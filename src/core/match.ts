@@ -35,6 +35,7 @@ export const timing = {
   shimmyConfirm: 950,
   introShimmyConfirm: 1200,
   result: 1400,
+  introResult: 2400,
   resume: 300,
   roundBreak: 4000,
   taskGap: [500, 1100] as const,
@@ -228,6 +229,11 @@ export class Match {
     return this.activeCutInKind;
   }
 
+  /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
+  resultDuration(): number {
+    return this.level.id === 'intro' ? timing.introResult : timing.result;
+  }
+
   /** Reaction window for a neutral task scaled by the current level's `taskLimitScale`. */
   taskLimitFor(kind: TaskKind): number {
     return Math.round(taskLimits[kind] * (this.level.taskLimitScale ?? 1));
@@ -364,7 +370,7 @@ export class Match {
         if (this.shimmyPrompt && now >= this.shimmyPrompt.deadlineAt) this.resolveShimmy(null, now);
         break;
       case 'result':
-        if (elapsed >= timing.result) this.enter('resume', now);
+        if (elapsed >= this.resultDuration()) this.enter('resume', now);
         break;
       case 'resume':
         if (elapsed >= timing.resume) {

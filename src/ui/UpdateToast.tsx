@@ -1,4 +1,5 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { checkForPwaUpdate, setSwRegistration } from '../pwaUpdate';
 
 /**
  * registerType is 'prompt': a waiting service worker never takes over on its own, so without
@@ -9,7 +10,12 @@ export function UpdateToast() {
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_swUrl, reg) {
+      setSwRegistration(reg);
+      void checkForPwaUpdate();
+    },
+  });
 
   if (!needRefresh) return null;
 

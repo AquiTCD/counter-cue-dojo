@@ -113,7 +113,7 @@ export const observationLabels: Record<string, string> = {
   techWhiff: '相手の投げ抜けがスカった',
   counterHit: '打撃がカウンターヒット',
   gotHit: '暴れに潰された',
-  jabHit: '小技を刺された',
+  jabHit: '最速暴れをガードさせられた',
   lateJab: '遅れて小技を振ってきた',
   reversal: '無敵技を食らった',
   reversalWhiff: '無敵技がスカった',

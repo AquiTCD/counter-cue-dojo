@@ -131,10 +131,16 @@ export function observationFeedback(observation: string, verdict: Verdict | null
       };
       break;
     case 'gotHit':
-    case 'jabHit':
       result = {
         sounds: [{ sound: 'damage' }],
         juice: { trauma: 0.48, stopMs: 62, stopTarget: 'me', flashColor: 0xd92b1e, flashAlpha: 0.28 },
+      };
+      break;
+    case 'jabHit':
+      // Shimmy vs fast mash: player steps back and blocks the jab (no flesh damage!).
+      result = {
+        sounds: [{ sound: 'soft', rate: 1.08, gain: 0.95 }],
+        juice: { trauma: 0.24, stopMs: 44, stopTarget: 'me', flashColor: 0x4584c4, flashAlpha: 0.14 },
       };
       break;
     case 'lateJab':
@@ -245,12 +251,12 @@ export function observationFeedback(observation: string, verdict: Verdict | null
       break;
   }
 
-  // Ensure any decisive read verdict always carries the read chime, bright accent, Issen flash, and weighty hit-stop.
+  // Ensure any decisive read verdict always carries the sharp "シャキーン" chime, Issen flash, and weighty hit-stop.
   if (isRead) {
     const sounds = [...result.sounds];
     if (!sounds.some((s) => s.sound === 'read')) sounds.push({ sound: 'read', delaySec: 0.08 });
-    if (!sounds.some((s) => s.sound === 'bright' || s.sound === 'uiConfirm')) {
-      sounds.push({ sound: 'uiConfirm', delaySec: 0.12, gain: 0.72 });
+    if (!sounds.some((s) => s.sound === 'readSuccess')) {
+      sounds.push({ sound: 'readSuccess', delaySec: 0.04 });
     }
     return {
       sounds,
@@ -264,11 +270,12 @@ export function observationFeedback(observation: string, verdict: Verdict | null
     };
   }
 
-  // Ensure bad/missed reads always play an unmistakable error buzzer and crimson warning flash.
+  // Ensure bad/missed reads always play an unmistakable "ブッ" fail cue and crimson warning flash.
   if (verdict === 'miss' || verdict === 'timeout') {
-    const sounds = result.sounds.some((s) => s.sound === 'bad')
-      ? result.sounds
-      : [...result.sounds, { sound: 'bad' as const, delaySec: 0.14, gain: 0.95 }];
+    const sounds = [...result.sounds];
+    if (!sounds.some((s) => s.sound === 'readFail')) {
+      sounds.push({ sound: 'readFail', delaySec: 0.12 });
+    }
     return {
       sounds,
       juice: {
@@ -300,22 +307,27 @@ export function shimmyOutcomeFeedback(
 ): ObservationFeedback {
   if (!confirmed) {
     return {
-      sounds: [{ sound: 'bad' }],
-      juice: { trauma: 0.28, stopMs: 0, stopTarget: 'me' },
+      sounds: [{ sound: 'readFail' }],
+      juice: { trauma: 0.28, stopMs: 0, stopTarget: 'me', flashColor: 0xd92b1e, flashAlpha: 0.2 },
     };
   }
   if (observation === 'parryWhiff') {
     return {
       sounds: [
         { sound: 'shatter' },
-        { sound: 'read', delaySec: 0.06 },
+        { sound: 'readSuccess', delaySec: 0.04 },
+        { sound: 'read', delaySec: 0.08 },
         { sound: 'throwSlam', delaySec: 0.34 },
       ],
       juice: { trauma: 0.92, stopMs: 110, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.4, issen: true },
     };
   }
   return {
-    sounds: [{ sound: 'hit' }, { sound: 'read', delaySec: 0.05 }],
+    sounds: [
+      { sound: 'hit' },
+      { sound: 'readSuccess', delaySec: 0.04 },
+      { sound: 'read', delaySec: 0.08 },
+    ],
     juice: { trauma: 0.95, stopMs: 115, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.42, issen: true },
   };
 }

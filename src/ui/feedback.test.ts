@@ -34,10 +34,11 @@ describe('feedback', () => {
     }
   });
 
-  it('upgrades decisive read verdicts with the read chime, Issen flash, and weighty hit-stop', () => {
+  it('upgrades decisive read verdicts with readSuccess, read chime, Issen flash, and weighty hit-stop', () => {
     for (const obs of allObservations) {
       const fb = observationFeedback(obs, 'read');
       expect(fb.sounds.some((s) => s.sound === 'read')).toBe(true);
+      expect(fb.sounds.some((s) => s.sound === 'readSuccess')).toBe(true);
       expect(fb.juice.issen).toBe(true);
       expect(fb.juice.stopMs).toBeGreaterThanOrEqual(105);
     }
@@ -60,9 +61,13 @@ describe('feedback', () => {
     expect(guard.some((s) => s.sound === 'hit')).toBe(false);
   });
 
-  it('always flags miss verdicts with the bad buzzer and safe verdicts with uiConfirm', () => {
+  it('uses guard SFX for jabHit and flags miss verdicts with readFail and safe verdicts with uiConfirm', () => {
+    const jab = observationFeedback('jabHit', 'probe');
+    expect(jab.sounds.some((s) => s.sound === 'soft')).toBe(true);
+    expect(jab.sounds.some((s) => s.sound === 'damage')).toBe(false);
+
     const miss = observationFeedback('blocked', 'miss');
-    expect(miss.sounds.some((s) => s.sound === 'bad')).toBe(true);
+    expect(miss.sounds.some((s) => s.sound === 'readFail')).toBe(true);
     expect(miss.juice.flashColor).toBe(0xd92b1e);
 
     const safe = observationFeedback('blocked', 'safe');
@@ -87,7 +92,7 @@ describe('feedback', () => {
     expect(parryHit.sounds.some((s) => s.sound === 'parry')).toBe(false);
 
     const techFail = shimmyOutcomeFeedback('techWhiff', false, 'miss');
-    expect(techFail.sounds.map((s) => s.sound)).toEqual(['bad']);
+    expect(techFail.sounds.map((s) => s.sound)).toEqual(['readFail']);
     expect(techFail.sounds.some((s) => s.sound === 'whiffSwing')).toBe(false);
   });
 });

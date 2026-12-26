@@ -441,6 +441,9 @@ describe('intro level adjustments', () => {
     expect(timing.introBonusTime).toBe(0);
     expect(intro.roundEndsAt - now1).toBe(timing.round);
     expect(middle.roundEndsAt - now2).toBe(timing.round);
+    expect(intro.resultDuration()).toBe(timing.introResult);
+    expect(intro.resultDuration()).toBeGreaterThan(middle.resultDuration());
+    expect(middle.resultDuration()).toBe(timing.result);
   });
 
   test('opponent spacing and walk dir freeze while a task, wind-up, or offense window is active', () => {

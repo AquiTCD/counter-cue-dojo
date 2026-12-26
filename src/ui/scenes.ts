@@ -15,7 +15,7 @@ export const scenes: Record<string, [Pose, Pose]> = {
   techWhiff: ['stand', 'attack'],
   counterHit: ['attack', 'reel'],
   gotHit: ['reel', 'attack'],
-  jabHit: ['reel', 'attack'],
+  jabHit: ['guard', 'attack'],
   lateJab: ['stand', 'attack'],
   reversal: ['reel', 'jump'],
   reversalWhiff: ['stand', 'jump'],

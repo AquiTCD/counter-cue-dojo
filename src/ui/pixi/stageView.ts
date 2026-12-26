@@ -380,10 +380,8 @@ export function projectObservation(
       break;
     }
 
-    case 'gotHit':
-    case 'jabHit': {
-      const isDelayed = observation === 'gotHit';
-      me = defaultFighter(p < 0.16 ? (isDelayed ? 'heavy-windup' : 'stand') : 'reel', 300 - easeOutCubic(p) * 58);
+    case 'gotHit': {
+      me = defaultFighter(p < 0.16 ? 'heavy-windup' : 'reel', 300 - easeOutCubic(p) * 58);
       foe = {
         ...defaultFighter(p < 0.12 ? 'stand' : p < 0.78 ? 'attack' : 'stand', 420 - Math.sin(clamp01(p * 1.4) * Math.PI * 0.5) * 44),
         rimColor: crimsonColor,
@@ -394,6 +392,31 @@ export function projectObservation(
       if (p < 0.75) {
         vfx.push({ kind: 'impact', x: 350, y: -102, color: crimsonColor, progress: clamp01(p / 0.75) });
       }
+      break;
+    }
+
+    case 'jabHit': {
+      // Shimmy vs fast mash: player steps back into a crisp standing guard blocking the jab.
+      const step = easeOutCubic(clamp01(p / 0.35));
+      me = {
+        ...defaultFighter('guard', 300 - step * 46),
+        rimColor: guardBlue,
+      };
+      foe = {
+        ...defaultFighter(p < 0.12 ? 'stand' : p < 0.78 ? 'attack' : 'stand', 420 - Math.sin(clamp01(p * 1.4) * Math.PI * 0.5) * 50),
+        rimColor: crimsonColor,
+      };
+      meHitFlash = 0;
+      vfx.push({ kind: 'thrust', x: foe.x - 30, y: -102, length: 84, dir: -1, color: crimsonColor, progress: p });
+      vfx.push({
+        kind: 'shield',
+        x: me.x + 36,
+        y: -96,
+        radius: 52,
+        color: guardBlue,
+        progress: clamp01(p / 0.85),
+        style: 'guard',
+      });
       break;
     }
 
