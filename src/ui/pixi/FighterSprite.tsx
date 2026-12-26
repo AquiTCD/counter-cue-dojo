@@ -3,7 +3,7 @@ import { Assets, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { Fighter } from '../Fighter';
 import { FOE, INK } from '../scenes';
-import { toBasePose, type StageView } from './stageView';
+import { toBasePose, type StageFighterView, type StageVfx, type StageView } from './stageView';
 
 extend({ Container, Graphics, Sprite, Text });
 
@@ -101,7 +101,7 @@ function FighterBody({
   texture,
   now,
 }: {
-  view: { pose: string; x: number };
+  view: StageFighterView;
   baseColor: string;
   facingLeft?: boolean;
   texture?: Texture;
@@ -111,24 +111,165 @@ function FighterBody({
   // the placeholder block (drawn direction-less) uses to face the foe toward the player.
   // The flip is scoped to an inner container so the pose label (a sibling) never mirrors.
   const flip = texture ? 1 : facingLeft ? -1 : 1;
+  const bodyColor = hexColor(baseColor);
   return (
-    <pixiContainer x={view.x + fighterCenterOffset} y={fighterY + idleBobY(view.pose, now)}>
-      <pixiContainer scale={{ x: flip, y: 1 }}>
-        {texture ? (
-          <pixiSprite texture={texture} anchor={{ x: 0.5, y: 1 }} width={fighterHeight} height={fighterHeight} />
-        ) : (
-          <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
+    <>
+      {/* Ground shadow stays anchored on the floor and shrinks as the fighter lifts airborne. */}
+      <pixiGraphics
+        x={view.x + fighterCenterOffset}
+        y={fighterY - 4}
+        draw={(g) => {
+          g.clear();
+          g.ellipse(0, 0, 44 * view.shadowScale, 8 * view.shadowScale).fill({
+            color: 0x1d1a16,
+            alpha: 0.28 * view.shadowScale,
+          });
+        }}
+      />
+
+      {/* Trailing ghost silhouettes for high-speed dashes (rush). */}
+      {view.afterimages.map((ghost, i) => (
+        <pixiContainer
+          key={i}
+          x={ghost.x + fighterCenterOffset}
+          y={fighterY + ghost.y}
+          alpha={ghost.alpha}
+        >
+          <pixiContainer scale={{ x: flip * view.scaleX, y: view.scaleY }} rotation={ghost.rotation}>
+            {texture ? (
+              <pixiSprite
+                texture={texture}
+                tint={bodyColor}
+                anchor={{ x: 0.5, y: 1 }}
+                width={fighterHeight}
+                height={fighterHeight}
+              />
+            ) : (
+              <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
+            )}
+          </pixiContainer>
+        </pixiContainer>
+      ))}
+
+      <pixiContainer x={view.x + fighterCenterOffset} y={fighterY + view.y + idleBobY(view.pose, now)}>
+        {view.aura > 0.02 && (
+          <pixiGraphics
+            draw={(g) => {
+              g.clear();
+              const r = fighterHeight * (0.42 + view.aura * 0.14);
+              g.ellipse(0, -fighterHeight * 0.52, r * 0.78, r)
+                .fill({ color: 0xe6a13a, alpha: view.aura * 0.24 })
+                .stroke({ color: 0xc93b2b, width: 3.5, alpha: view.aura * 0.8 });
+              g.ellipse(0, -fighterHeight * 0.52, r * 0.58, r * 0.78).stroke({
+                color: 0xffe49e,
+                width: 2,
+                alpha: view.aura * 0.85,
+              });
+            }}
+          />
+        )}
+        <pixiContainer scale={{ x: flip * view.scaleX, y: view.scaleY }} rotation={view.rotation}>
+          {texture ? (
+            <pixiSprite texture={texture} anchor={{ x: 0.5, y: 1 }} width={fighterHeight} height={fighterHeight} />
+          ) : (
+            <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
+          )}
+        </pixiContainer>
+        {!texture && (
+          <pixiText
+            text={view.pose}
+            anchor={0.5}
+            x={0}
+            y={-fighterHeight - 12}
+            style={{ fontSize: 11, fill: baseColor, fontFamily: 'sans-serif' }}
+          />
         )}
       </pixiContainer>
-      {!texture && (
-        <pixiText
-          text={view.pose}
-          anchor={0.5}
-          x={0}
-          y={-fighterHeight - 12}
-          style={{ fontSize: 11, fill: baseColor, fontFamily: 'sans-serif' }}
-        />
-      )}
+    </>
+  );
+}
+
+/** Purely declarative ink/crimson brush VFX layer driven by `stageView().vfx`. */
+function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
+  if (vfx.length === 0) return null;
+  return (
+    <pixiContainer>
+      {vfx.map((fx, i) => {
+        if (fx.kind === 'slash') {
+          const alpha = Math.max(0, 1 - fx.progress * 0.92);
+          const sweep = fx.heavy ? 1.55 : 1.1;
+          const start = fx.dir === 1 ? -1.15 : Math.PI - 0.45;
+          const end = start + sweep * (0.45 + 0.55 * fx.progress);
+          return (
+            <pixiGraphics
+              key={`slash-${i}`}
+              x={fx.x + fighterCenterOffset}
+              y={fighterY + fx.y}
+              draw={(g) => {
+                g.clear();
+                g.arc(0, 0, fx.radius, start, end).stroke({
+                  color: 0x1d1a16,
+                  width: (fx.heavy ? 14 : 9) * (1 - fx.progress * 0.55),
+                  alpha: alpha * 0.85,
+                  cap: 'round',
+                });
+                g.arc(0, 0, fx.radius - 4, start + 0.08, end).stroke({
+                  color: fx.color,
+                  width: (fx.heavy ? 7 : 4.5) * (1 - fx.progress * 0.5),
+                  alpha,
+                  cap: 'round',
+                });
+              }}
+            />
+          );
+        }
+        if (fx.kind === 'impact') {
+          const alpha = Math.max(0, 1 - fx.progress);
+          const outerR = (fx.big ? 58 : 34) * (0.35 + fx.progress * 0.85);
+          const sparkStart = outerR * 0.65;
+          const sparkEnd = outerR * 1.45;
+          return (
+            <pixiGraphics
+              key={`impact-${i}`}
+              x={fx.x + fighterCenterOffset}
+              y={fighterY + fx.y}
+              draw={(g) => {
+                g.clear();
+                g.circle(0, 0, outerR).stroke({
+                  color: fx.color,
+                  width: (fx.big ? 6 : 4) * (1 - fx.progress * 0.6),
+                  alpha,
+                });
+                for (let k = 0; k < 6; k += 1) {
+                  const angle = (k * Math.PI) / 3 + 0.25;
+                  g.moveTo(Math.cos(angle) * sparkStart, Math.sin(angle) * sparkStart)
+                    .lineTo(Math.cos(angle) * sparkEnd, Math.sin(angle) * sparkEnd)
+                    .stroke({ color: k % 2 === 0 ? fx.color : 0x1d1a16, width: fx.big ? 3.5 : 2.5, alpha });
+                }
+              }}
+            />
+          );
+        }
+        // dust
+        const alpha = Math.max(0, 0.45 * (1 - fx.progress));
+        return (
+          <pixiGraphics
+            key={`dust-${i}`}
+            x={fx.x + fighterCenterOffset}
+            y={fighterY}
+            draw={(g) => {
+              g.clear();
+              for (let k = 0; k < 3; k += 1) {
+                const px = -fx.dir * (10 + k * 16) * fx.progress - fx.dir * k * 4;
+                const py = -4 - (6 + k * 5) * fx.progress;
+                const rx = 10 + (12 + k * 4) * fx.progress;
+                const ry = 6 + (6 + k * 2) * fx.progress;
+                g.ellipse(px, py, rx, ry).fill({ color: 0xefe3c8, alpha });
+              }
+            }}
+          />
+        );
+      })}
     </pixiContainer>
   );
 }
@@ -202,6 +343,7 @@ function PixiScene({ view, foeTextures, inkTextures, now, impact }: PixiScenePro
       <pixiContainer scale={pulse} pivot={{ x: 422, y: fighterY }} x={422} y={fighterY}>
         <FighterBody view={view.me} baseColor={INK} texture={inkTextures?.[view.me.pose]} now={now} />
         <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} now={now} />
+        <StageVfxLayer vfx={view.vfx} />
       </pixiContainer>
     </>
   );

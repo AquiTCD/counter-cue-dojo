@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Match, timing, type MatchConfig, type MatchEvent } from '../core/match';
-import type { TaskKind } from '../core/neutral';
+import { keiseiReach, type TaskKind } from '../core/neutral';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
@@ -165,11 +165,17 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
 
   const rawView = stageView(match, now);
-  // Scene-level transitions (cut-in, decision, round start) snap; the ordinary neutral loop
-  // (idle distance <-> wind-up <-> live task) eases, since it shares one continuous foe lane.
+  // Active task/wind-up trajectories and hit/keisei knockbacks must respond on frame 1 (no
+  // smoothing lag); only idle spacing walks between neutral states get the gentle 90ms ease.
+  const u = match.upcomingTask;
+  const inWindup = u !== null && u.windupMs > 0 && now >= u.at - u.windupMs && now < u.at;
+  const inReaction =
+    (match.lastTask?.result === 'hit' && now - match.lastTask.at < 360) ||
+    (match.lastKeisei !== null && now - match.lastKeisei.at < 320);
+  const activeMotion = phase === 'neutral' && (task !== null || inWindup || inReaction);
   const dt = smoothFoeXAt.current === null ? 0 : Math.max(0, now - smoothFoeXAt.current);
   smoothFoeXAt.current = now;
-  if (smoothFoeX.current === null || !(phase === 'neutral' && !interrupted)) {
+  if (smoothFoeX.current === null || !(phase === 'neutral' && !interrupted) || activeMotion) {
     smoothFoeX.current = rawView.foe.x;
   } else if (dt > 0) {
     const tau = 90; // ms
@@ -209,7 +215,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       return false;
     }
     if (offenseLit) return control === 'offense';
-    return control === 'light' && match.canPokeNow(now);
+    return control === 'light' && match.canPokeNow(now) && match.distance <= keiseiReach;
   };
   const decideLabels: Partial<Record<Control, string>> = { light: '打撃', throw: '投げ', back: 'シミー' };
   const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];
@@ -259,8 +265,12 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         </div>
       )}
       {keiseiFeedback && (
-        <div className={`task-feedback ${keiseiFeedback.result === 'hit' ? 'bonus' : ''}`}>
-          {keiseiFeedback.result === 'hit' ? '当' : '守'}
+        <div
+          className={`task-feedback ${
+            keiseiFeedback.result === 'hit' ? 'bonus' : keiseiFeedback.result === 'whiff' ? 'miss' : ''
+          }`}
+        >
+          {keiseiFeedback.result === 'hit' ? '当' : keiseiFeedback.result === 'whiff' ? '空' : '守'}
         </div>
       )}
 
@@ -384,8 +394,14 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 function react(event: MatchEvent): void {
   if (event.type === 'roundStart') play('clapper');
   if (event.type === 'cutIn') play('taiko');
+  if (event.type === 'heavyWindup') play('heavyWindup');
+  if (event.type === 'rushTell') play('rushTell');
   if (event.type === 'task') play(event.result === 'hit' ? 'bright' : 'bad');
-  if (event.type === 'keisei') play(event.result === 'hit' ? 'poke' : 'soft');
+  if (event.type === 'keisei') {
+    if (event.result === 'whiff') play('bad');
+    else if (event.result === 'guard') play('soft');
+    else play(event.strength === 'heavy' ? 'hit' : 'poke');
+  }
   if (event.type === 'decided') {
     const { verdict, grade } = event.decision;
     if (verdict === 'read') play('read');

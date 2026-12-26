@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sf6 } from '../../packs/sf6';
 import { Match, type MatchConfig } from '../../core/match';
+import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
 import { autoplayStep, clearTask } from '../../core/testSupport';
 import { stageView } from './stageView';
 
@@ -17,49 +18,156 @@ describe('stageView', () => {
     expect(stageView(match, now)).toEqual(stageView(match, now));
   });
 
-  it('shows the wind-up pose strictly before upcomingTask.at, and the live pose once it is live', () => {
+  it('shows the whiff wind-up pose strictly before upcomingTask.at, and the live pose once it is live', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
 
-    while (match.task === null) {
+    while (
+      !(match.task === null && match.upcomingTask?.kind === 'whiff' && now >= match.upcomingTask.at - match.upcomingTask.windupMs)
+    ) {
       now += 5;
       match.tick(now);
-      const u = match.upcomingTask;
-      if (u && now >= u.at - u.windupMs && now < u.at) {
-        expect(stageView(match, now).foe.pose).toBe(`${u.kind}-windup`);
-      }
+      if (match.phase === 'neutral' && match.task) clearTask(match, now);
       if (now > 1_000_000) throw new Error('match stalled');
     }
-    expect(stageView(match, now).foe.pose).toBe(match.task!.kind === 'whiff' ? 'windup' : match.task!.kind);
+    expect(stageView(match, now).foe.pose).toBe('whiff-windup');
+
+    const getTask = () => match.task;
+    while (getTask() === null) {
+      now += 5;
+      match.tick(now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    expect(getTask()!.kind).toBe('whiff');
+    expect(stageView(match, now).foe.pose).toBe('windup');
   });
 
-  it('foe.x is a non-increasing function of match.distance while idle (no task, no wind-up yet)', () => {
+  it('moves both fighters symmetrically from match.distance while idle', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
     let prevDistance = -1;
-    let prevX = -Infinity;
+    let prevFoeX = -Infinity;
+    let prevMeX = Infinity;
     let sawIdleSample = false;
-    for (let i = 0; i < 2000; i++) {
+    for (let i = 0; i < 4000; i++) {
       now += 5;
       match.tick(now);
       if (match.phase === 'neutral' && match.task) clearTask(match, now);
       const u = match.upcomingTask;
-      const inWindup = u !== null && now >= u.at - u.windupMs && now < u.at;
-      if (match.phase !== 'neutral' || match.task || inWindup) continue;
+      const inWindup = u !== null && u.windupMs > 0 && now >= u.at - u.windupMs && now < u.at;
+      const inPlayerAnim = match.playerAction !== null && now - match.playerAction.at < 340;
+      const inFoeReaction =
+        (match.lastTask?.result === 'hit' && now - match.lastTask.at < 360) ||
+        (match.lastKeisei !== null && now - match.lastKeisei.at < 320);
+      if (match.phase !== 'neutral' || match.task || inWindup || inPlayerAnim || inFoeReaction) continue;
 
       const view = stageView(match, now);
-      expect(view.foe.x).toBeGreaterThanOrEqual(300);
-      expect(view.foe.x).toBeLessThanOrEqual(490);
-      // Closer (lower distance) must never put the foe farther away (higher x) than a sample
-      // that was already farther (higher distance) came in at.
-      if (match.distance >= prevDistance) expect(view.foe.x).toBeGreaterThanOrEqual(prevX);
+      expect(view.foe.x).toBeGreaterThanOrEqual(412);
+      expect(view.foe.x).toBeLessThanOrEqual(552);
+      expect(view.me.x).toBeGreaterThanOrEqual(168);
+      expect(view.me.x).toBeLessThanOrEqual(308);
+      if (match.distance >= prevDistance) {
+        expect(view.foe.x).toBeGreaterThanOrEqual(prevFoeX);
+        expect(view.me.x).toBeLessThanOrEqual(prevMeX);
+      }
       prevDistance = match.distance;
-      prevX = view.foe.x;
+      prevFoeX = view.foe.x;
+      prevMeX = view.me.x;
       sawIdleSample = true;
     }
     expect(sawIdleSample).toBe(true);
+  });
+
+  it('jump produces a parabolic airborne arc, shrinks shadowScale, and emits takeoff dust', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) {
+      now += 10;
+      match.tick(now);
+    }
+    match.task = { kind: 'jump', shownAt: now, backed: false };
+    const takeoff = stageView(match, now + taskLimits.jump * 0.1);
+    expect(takeoff.vfx.some((fx) => fx.kind === 'dust')).toBe(true);
+    const mid = stageView(match, now + taskLimits.jump * 0.5);
+    expect(mid.foe.pose).toBe('jump');
+    expect(mid.foe.y).toBeLessThan(-100);
+    expect(mid.foe.shadowScale).toBeLessThan(0.6);
+    const land = stageView(match, now + taskLimits.jump);
+    expect(land.foe.y).toBeCloseTo(0, 6);
+    expect(land.foe.shadowScale).toBeCloseTo(1, 6);
+  });
+
+  it('rush produces an aura flash then lunges with trailing afterimages', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) {
+      now += 10;
+      match.tick(now);
+    }
+    match.task = { kind: 'rush', shownAt: now, backed: false };
+    const early = stageView(match, now + taskLimits.rush * 0.12);
+    const late = stageView(match, now + taskLimits.rush * 0.65);
+    expect(early.foe.aura).toBeGreaterThan(0.5);
+    expect(late.foe.x).toBeLessThan(early.foe.x - 80);
+    expect(late.foe.afterimages.length).toBeGreaterThan(0);
+  });
+
+  it('whiff emits a heavy slash VFX during the swing', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    while (match.task === null) {
+      now += 10;
+      match.tick(now);
+    }
+    match.task = { kind: 'whiff', shownAt: now, backed: false };
+    const view = stageView(match, now + 40);
+    expect(view.vfx.some((fx) => fx.kind === 'slash' && fx.heavy)).toBe(true);
+  });
+
+  it('heavy poke coils me back with aura during startup and triggers slash/impact + knockback on hit', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    // Keep distance cleanly inside (keiseiReach, heavyPokeReach].
+    const target = keiseiReach + 12;
+    if (match.distance < target) {
+      match.press('back', now);
+      while (match.distance < target && now < 5000) match.tick((now += 10));
+      match.release('back');
+    } else if (match.distance > heavyPokeReach - 8) {
+      match.press('forward', now);
+      while (match.distance > heavyPokeReach - 8 && now < 5000) match.tick((now += 10));
+      match.release('forward');
+    }
+    if (match.task) return;
+    const baseMeX = stageView(match, now).me.x;
+
+    match.press('heavy', now);
+    match.release('heavy');
+    const windup = stageView(match, now + heavyPokeStartupMs * 0.6);
+    expect(windup.me.x).toBeLessThan(baseMeX);
+    expect(windup.me.aura).toBeGreaterThan(0.3);
+
+    now += heavyPokeStartupMs;
+    match.tick(now);
+    if (match.task || match.distance > heavyPokeReach) return;
+    const hitView = stageView(match, now + 40);
+    expect(hitView.vfx.some((fx) => fx.kind === 'slash' && fx.heavy)).toBe(true);
+    expect(hitView.vfx.some((fx) => fx.kind === 'impact')).toBe(true);
+    expect(hitView.foe.pose === 'reel' || hitView.foe.pose === 'guard').toBe(true);
+  });
+
+  it('me crouches (scaleY < 1) when down is held during neutral', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    match.press('down', now);
+    const view = stageView(match, now);
+    expect(view.me.scaleY).toBeLessThan(1);
+    expect(view.me.scaleX).toBeGreaterThan(1);
   });
 
   it('preview.alpha is 0 right when the offense window opens and rises from there', () => {
