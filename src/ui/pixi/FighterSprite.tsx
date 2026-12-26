@@ -42,6 +42,7 @@ const inkTextureUrls: Record<string, string> = {
   whiff: `${import.meta.env.BASE_URL}sprites/ink/whiff.png`,
   'walk-1': `${import.meta.env.BASE_URL}sprites/ink/walk-1.png`,
   'walk-2': `${import.meta.env.BASE_URL}sprites/ink/walk-2.png`,
+  guard: `${import.meta.env.BASE_URL}sprites/ink/guard.png`,
 };
 
 interface SpriteEntry {

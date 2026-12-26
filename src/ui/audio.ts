@@ -21,7 +21,9 @@ export type Sound =
   | 'offenseReady'
   | 'gong'
   | 'uiClick'
-  | 'uiConfirm';
+  | 'uiConfirm'
+  | 'readSuccess'
+  | 'readFail';
 
 export interface PlayOptions {
   rate?: number;
@@ -62,6 +64,8 @@ const sampleConfig: Record<Sound, { file: string; gain: number }> = {
   gong: { file: 'sfx/gong.mp3', gain: 0.88 },
   uiClick: { file: 'sfx/uiClick.mp3', gain: 0.42 },
   uiConfirm: { file: 'sfx/uiConfirm.mp3', gain: 0.65 },
+  readSuccess: { file: 'sfx/readSuccess.mp3', gain: 1.0 },
+  readFail: { file: 'sfx/readFail.mp3', gain: 0.92 },
 };
 
 export const allSounds: readonly Sound[] = Object.keys(sampleConfig) as Sound[];
@@ -230,6 +234,14 @@ const fallbackSounds: Record<Sound, (delay: number, gain: number, rate: number) 
   uiConfirm: (d, g, r) => {
     tone(520, 680, 0.06, 0.26 * g, 'triangle', d, r);
     tone(1040, 1180, 0.08, 0.18 * g, 'sine', d + 0.03, r);
+  },
+  readSuccess: (d, g, r) => {
+    tone(1040, 1560, 0.14, 0.42 * g, 'triangle', d, r);
+    tone(2080, 2640, 0.22, 0.3 * g, 'sine', d + 0.03, r);
+  },
+  readFail: (d, g, r) => {
+    tone(150, 96, 0.18, 0.48 * g, 'sawtooth', d, r);
+    tone(110, 72, 0.16, 0.36 * g, 'square', d, r);
   },
 };
 
