@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Match, timing, type MatchConfig, type MatchEvent } from '../core/match';
-import { keiseiReach, type TaskKind } from '../core/neutral';
+import { keiseiReach, taskLimits, type TaskKind } from '../core/neutral';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
@@ -22,7 +22,19 @@ const keys: Record<string, Control> = {
 };
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
-const counterCallouts: Record<TaskKind, string> = { jump: '対空！', rush: '止め！', whiff: '差し返し！' };
+const taskEnglish: Record<TaskKind, string> = { jump: 'JUMP', rush: 'RUSH', whiff: 'WHIFF' };
+const counterCallouts: Record<TaskKind, { en: string; ja: string }> = {
+  jump: { en: 'ANTI-AIR!!', ja: '対空！' },
+  rush: { en: 'COUNTER!!', ja: '止め！' },
+  whiff: { en: 'PUNISH!!', ja: '差し返し！' },
+};
+const levelBadges: Record<string, string> = {
+  intro: 'INTRO',
+  middle: 'MIDDLE',
+  advanced: 'ADV',
+  expert: 'EXPERT',
+};
+const slotEnglish: Record<string, string> = { A: 'DOWN', B: 'GUARD', C: 'REEL' };
 
 const portraitQuery = '(orientation: portrait)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -31,7 +43,6 @@ interface Props {
   config: MatchConfig;
   onFinish: (match: Match) => void;
   onQuit: () => void;
-  /** The CSS scale the fixed-size stage is drawn at; feeds Pixi's canvas resolution. */
   scale: number;
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
@@ -65,6 +76,9 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const finish = useRef(onFinish);
   finish.current = onFinish;
 
+  // Additive streak counter (visual hype only; never penalizes on miss).
+  const streakRef = useRef(0);
+
   // Smooths the foe's idle<->wind-up x so the tell reads as a pose change, not a position jump.
   const smoothFoeX = useRef<number | null>(null);
   const smoothFoeXAt = useRef<number | null>(null);
@@ -73,7 +87,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const trauma = useRef(0);
   const hitStopUntil = useRef(0);
   const hitStopFrozenNow = useRef<number | null>(null);
-  const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xf2b544 });
+  const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xffbe2e });
 
   const addJuice = (amount: number, stopMs = 0, flashColor?: number, flashAlpha = 0) => {
     if (reducedMotion) return;
@@ -93,23 +107,33 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const handleEvent = (event: MatchEvent) => {
     react(event);
     if (event.type === 'cutIn') {
-      addJuice(0.42, 40, 0xf2b544, 0.22);
+      addJuice(0.55, 50, 0xffbe2e, 0.28);
     } else if (event.type === 'task') {
-      if (event.result === 'hit') addJuice(0.48, 45, 0xfff0b8, 0.18);
-      else addJuice(0.28, 0, 0xc92c1b, 0.16);
+      if (event.result === 'hit') {
+        streakRef.current += 1;
+        addJuice(0.56, 55, 0x2de2ff, 0.22);
+      } else {
+        streakRef.current = 0;
+        addJuice(0.32, 0, 0xff334b, 0.2);
+      }
     } else if (event.type === 'keisei') {
       if (event.result === 'hit') {
-        addJuice(event.strength === 'heavy' ? 0.5 : 0.24, event.strength === 'heavy' ? 45 : 0, 0xf2b544, event.strength === 'heavy' ? 0.16 : 0.08);
+        addJuice(
+          event.strength === 'heavy' ? 0.56 : 0.28,
+          event.strength === 'heavy' ? 50 : 0,
+          0xffbe2e,
+          event.strength === 'heavy' ? 0.22 : 0.1,
+        );
       } else if (event.result === 'guard') {
-        addJuice(event.strength === 'heavy' ? 0.26 : 0.14, 0, 0x4b7cb8, 0.08);
+        addJuice(event.strength === 'heavy' ? 0.3 : 0.16, 0, 0x4ca8ff, 0.1);
       } else if (event.result === 'whiff') {
-        addJuice(0.18, 0);
+        addJuice(0.22, 0);
       }
     } else if (event.type === 'decided') {
       const { verdict, grade } = event.decision;
-      if (verdict === 'read') addJuice(0.85, 85, 0xf2b544, 0.34);
-      else if (grade === 'big' || grade === 'gain') addJuice(0.42, 45, 0xfff0b8, 0.16);
-      else if (grade === 'loss' || grade === null) addJuice(0.32, 0, 0xc92c1b, 0.2);
+      if (verdict === 'read') addJuice(0.95, 95, 0xffbe2e, 0.42);
+      else if (grade === 'big' || grade === 'gain') addJuice(0.46, 50, 0x2de2ff, 0.18);
+      else if (grade === 'loss' || grade === null) addJuice(0.36, 0, 0xff334b, 0.24);
     }
   };
 
@@ -135,7 +159,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       if (!paused.current) {
         clock.current += delta;
         trauma.current = Math.max(0, trauma.current - delta * 0.0024);
-        flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.0018);
+        flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.002);
         match.tick(clock.current);
         match.drainEvents().forEach(handleEvent);
         if (match.phase === 'matchResult' && !finished.current) {
@@ -177,26 +201,31 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
     };
   }, [match]);
 
-  const pad = (control: Control, label: string, name: string, className: string, extra = '') => (
-    <button
-      className={`pad pad-control-${control} ${className} ${extra}`}
-      aria-label={name}
-      onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        unlockAudio();
-        if (!paused.current) match.press(control, clock.current);
-      }}
-      onPointerUp={() => match.release(control)}
-      onPointerCancel={() => match.release(control)}
-      onLostPointerCapture={() => match.release(control)}
-    >
-      {label}
-    </button>
-  );
+  const pad = (control: Control, label: string, name: string, className: string, extra = '', sub?: string) => {
+    const held = match.gate.held(control);
+    return (
+      <button
+        className={`pad pad-control-${control} ${className} ${extra} ${held ? 'held' : ''}`}
+        aria-label={name}
+        onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          unlockAudio();
+          if (!paused.current) match.press(control, clock.current);
+        }}
+        onPointerUp={() => match.release(control)}
+        onPointerCancel={() => match.release(control)}
+        onLostPointerCapture={() => match.release(control)}
+      >
+        <span className="pad-main">{label}</span>
+        {sub && <span className="pad-sub">{sub}</span>}
+      </button>
+    );
+  };
 
   const now = clock.current;
-  const visualNow = !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null ? hitStopFrozenNow.current : now;
+  const visualNow =
+    !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null ? hitStopFrozenNow.current : now;
   const elapsed = now - match.phaseStartedAt;
   const { phase, slot, task } = match;
   const decision = phase === 'result' || phase === 'resume' ? match.lastDecision() : undefined;
@@ -225,15 +254,25 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const view = { ...rawView, foe: { ...rawView.foe, x: smoothFoeX.current } };
 
   const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
+  const offenseFill =
+    offenseLit && match.offenseWindowUntil !== null
+      ? Math.max(0, Math.min(1, (match.offenseWindowUntil - now) / timing.offenseWindow))
+      : 0;
+  const taskFill =
+    phase === 'neutral' && task !== null
+      ? Math.max(0, Math.min(1, 1 - (now - task.shownAt) / taskLimits[task.kind]))
+      : 0;
+  const momentumFill = offenseLit ? offenseFill : Math.min(1, (match.neutralHits % 5) * 0.2 + (streakRef.current > 0 ? 0.2 : 0.08));
+
   const keiseiFeedback =
-    phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 520 ? match.lastKeisei : null;
-  const feedbackDuration = match.level.id === 'intro' ? 1200 : 560;
+    phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 540 ? match.lastKeisei : null;
+  const feedbackDuration = match.level.id === 'intro' ? 1200 : 620;
   const feedback =
     !keiseiFeedback && phase === 'neutral' && match.lastTask && now - match.lastTask.at < feedbackDuration
       ? match.lastTask
       : null;
 
-  const impactMs = 240;
+  const impactMs = 260;
   const pulseFrom = (at: number | undefined) => (at === undefined ? 0 : Math.max(0, 1 - (now - at) / impactMs));
   const impact = Math.max(
     feedback?.result === 'hit' ? pulseFrom(feedback.at) : 0,
@@ -243,8 +282,8 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
   // Smooth multi-frequency sin trauma² camera shake.
   const t2 = reducedMotion ? 0 : trauma.current * trauma.current;
-  const shakeX = t2 * (Math.sin(now * 0.068) * 10 + Math.sin(now * 0.113) * 4);
-  const shakeY = t2 * (Math.cos(now * 0.083) * 7 + Math.sin(now * 0.141) * 3);
+  const shakeX = t2 * (Math.sin(now * 0.072) * 12 + Math.sin(now * 0.121) * 5);
+  const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
 
   const showHints = hintsOn && match.level.id === 'intro';
   const hintFor = (control: Control): boolean => {
@@ -259,36 +298,87 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
     if (offenseLit) return control === 'offense';
     return control === 'light' && match.canPokeNow(now) && match.distance <= keiseiReach;
   };
-  const decideLabels: Partial<Record<Control, string>> = { light: '打撃', throw: '投げ', back: 'シミー' };
   const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];
 
   let banner: ReactNode = null;
-  if (phase === 'roundStart') banner = <div className="banner">第 {match.round} 戦</div>;
-  if (phase === 'roundBreak') banner = <div className="banner">仕切り直し</div>;
+  if (phase === 'roundStart') {
+    banner = (
+      <div className="banner">
+        <span className="banner-en">ROUND {match.round}</span>
+        <span className="banner-ja">第 {match.round} 戦</span>
+      </div>
+    );
+  }
+  if (phase === 'roundBreak') {
+    banner = (
+      <div className="banner">
+        <span className="banner-en">INTERMISSION</span>
+        <span className="banner-ja">仕切り直し</span>
+      </div>
+    );
+  }
 
   return (
     <div className="game">
-      <div className="hud hud-left">
-        <span>
-          第 {match.round} / {config.rounds} 戦
-        </span>
-        <span className="round-pips" aria-hidden="true">
-          {Array.from({ length: config.rounds }, (_, i) => (
-            <i key={i} className={i + 1 < match.round ? 'pip done' : i + 1 === match.round ? 'pip current' : 'pip'} />
-          ))}
-        </span>
-      </div>
-      <div className={`hud hud-time ${secondsLeft <= 5 ? 'critical' : secondsLeft <= 10 ? 'warning' : ''}`}>
-        {secondsLeft}
-      </div>
-      <button className="hud hud-pause" onClick={() => pause(true)}>
-        一時停止
-      </button>
-      {match.level.id === 'intro' && (
-        <button className="hud hud-hints" aria-pressed={hintsOn} onClick={() => setHintsOn((v) => !v)}>
-          ヒント: {hintsOn ? 'あり' : 'なし'}
+      {/* === Classic Fighting-Game Top Battle Bar === */}
+      <header className="battle-bar">
+        <div className="bar-wing left">
+          <div className="bar-meta">
+            <span className="fighter-tag p1">YOU</span>
+            <span className="round-orbs" aria-label={`第 ${match.round} / ${config.rounds} 戦`}>
+              {Array.from({ length: config.rounds }, (_, i) => (
+                <i
+                  key={i}
+                  className={i + 1 < match.round ? 'orb done' : i + 1 === match.round ? 'orb current' : 'orb'}
+                />
+              ))}
+            </span>
+            {offenseLit && <span className="bar-alert gold">OFFENSE READY</span>}
+          </div>
+          <div className={`gauge p1 ${offenseLit ? 'ignited' : ''}`}>
+            <div className="gauge-fill" style={{ width: `${Math.round(momentumFill * 100)}%` }} />
+          </div>
+          {streakRef.current >= 2 && (
+            <div className="chain-counter" aria-hidden="true">
+              <strong>{streakRef.current}</strong> <span>CHAIN</span>
+            </div>
+          )}
+        </div>
+
+        <div className={`arcade-clock ${secondsLeft <= 5 ? 'critical' : secondsLeft <= 10 ? 'warning' : ''}`}>
+          <span className="clock-label">TIME</span>
+          <span className="clock-num">{secondsLeft}</span>
+        </div>
+
+        <div className="bar-wing right">
+          <div className="bar-meta right">
+            {phase === 'neutral' && task && <span className="bar-alert red">{taskEnglish[task.kind]}!</span>}
+            {interrupted && slot && <span className="bar-alert slot">{slotEnglish[slot.id] ?? slot.id}</span>}
+            <span className="level-chip">{levelBadges[match.level.id] ?? match.level.id.toUpperCase()}</span>
+            <span className="fighter-tag p2">RIVAL</span>
+          </div>
+          <div className={`gauge p2 ${task ? 'danger' : ''}`}>
+            <div
+              className="gauge-fill"
+              style={{
+                width: `${task ? Math.round(taskFill * 100) : interrupted ? 100 : 100}%`,
+                background: interrupted && slot ? slot.color : undefined,
+              }}
+            />
+          </div>
+        </div>
+      </header>
+
+      <div className="hud-utils">
+        {match.level.id === 'intro' && (
+          <button className="hud-util" aria-pressed={hintsOn} onClick={() => setHintsOn((v) => !v)}>
+            ヒント: {hintsOn ? 'あり' : 'なし'}
+          </button>
+        )}
+        <button className="hud-util" onClick={() => pause(true)}>
+          一時停止
         </button>
-      )}
+      </div>
 
       <Stage
         view={view}
@@ -310,19 +400,29 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       )}
 
       {phase === 'neutral' && task && (
-        <div className="task-mark" aria-label={taskLabels[task.kind]}>
+        <div className={`task-mark kind-${task.kind}`} aria-label={taskLabels[task.kind]}>
           <span className="task-mark-glyph">{taskLabels[task.kind]}</span>
+          <span className="task-mark-en">{taskEnglish[task.kind]}</span>
         </div>
       )}
 
       {feedback && (
         <div className={`task-feedback ${feedback.result}`}>
-          {feedback.result === 'hit' ? counterCallouts[feedback.kind] : '✕'}
-          {feedback.reason && (
-            <span className="task-feedback-reason">
-              {failureReasonLabels[feedback.reason]}
-              {match.level.id === 'intro' && ` ・ ${taskCorrectInputLabels[feedback.kind]}`}
-            </span>
+          {feedback.result === 'hit' ? (
+            <>
+              <span className="fb-en">{counterCallouts[feedback.kind].en}</span>
+              <span className="fb-ja">{counterCallouts[feedback.kind].ja}</span>
+            </>
+          ) : (
+            <>
+              <span className="fb-en">MISS</span>
+              {feedback.reason && (
+                <span className="task-feedback-reason">
+                  {failureReasonLabels[feedback.reason]}
+                  {match.level.id === 'intro' && ` ・ ${taskCorrectInputLabels[feedback.kind]}`}
+                </span>
+              )}
+            </>
           )}
         </div>
       )}
@@ -332,7 +432,22 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             keiseiFeedback.result === 'hit' ? 'bonus' : keiseiFeedback.result === 'whiff' ? 'whiff' : 'guard'
           }`}
         >
-          {keiseiFeedback.result === 'hit' ? '当' : keiseiFeedback.result === 'whiff' ? '空振り！' : '守'}
+          {keiseiFeedback.result === 'hit' ? (
+            <>
+              <span className="fb-en">HIT!</span>
+              <span className="fb-ja">当</span>
+            </>
+          ) : keiseiFeedback.result === 'whiff' ? (
+            <>
+              <span className="fb-en">WHIFF!</span>
+              <span className="fb-ja">空振り</span>
+            </>
+          ) : (
+            <>
+              <span className="fb-en">GUARD</span>
+              <span className="fb-ja">守</span>
+            </>
+          )}
         </div>
       )}
 
@@ -341,7 +456,10 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           <span className="seal" style={{ background: slot.color }}>
             {slot.kanji}
           </span>
-          <span className="cutin-label">{slot.label}</span>
+          <div className="cutin-text">
+            {phase === 'cutIn' && <span className="cutin-en">OFFENSE RUSH!!</span>}
+            <span className="cutin-label">{slot.label}</span>
+          </div>
         </div>
       )}
 
@@ -364,6 +482,15 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
       {decision && (
         <div className={`verdict ${decision.verdict}`} role="status">
+          <span className="verdict-en">
+            {decision.verdict === 'read'
+              ? 'READ!!'
+              : decision.verdict === 'safe'
+                ? 'SOLID'
+                : decision.verdict === 'timeout'
+                  ? 'TIME UP'
+                  : 'MISS'}
+          </span>
           <strong>{verdictLabels[decision.verdict]}</strong>
           {decision.observation && (
             <span className="verdict-detail">
@@ -386,10 +513,11 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           <div className="dpad-cluster">
             {pad(
               'back',
-              phase === 'decide' ? decideLabels.back! : '◀',
+              phase === 'decide' ? 'シミー' : '◀',
               '後ろ',
               'pad-back',
               [phase === 'decide' && 'small-label', hintFor('back') && 'hint'].filter(Boolean).join(' '),
+              phase === 'decide' ? 'SHIMMY' : undefined,
             )}
             {pad(
               'forward',
@@ -418,14 +546,23 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           [hintFor('heavy') && 'hint', phase === 'decide' && decideDims.includes('heavy') && 'dim']
             .filter(Boolean)
             .join(' '),
+          'HP',
         )}
-        {pad('throw', phase === 'decide' ? decideLabels.throw! : '投', '投げ', positionOf('throw'))}
+        {pad(
+          'throw',
+          phase === 'decide' ? '投げ' : '投',
+          '投げ',
+          positionOf('throw'),
+          phase === 'decide' ? 'small-label' : '',
+          phase === 'decide' ? 'THROW' : 'TH',
+        )}
         {pad(
           'light',
-          phase === 'decide' ? decideLabels.light! : '弱',
+          phase === 'decide' ? '打撃' : '弱',
           '弱攻撃',
           positionOf('light'),
-          hintFor('light') ? 'hint' : '',
+          [hintFor('light') && 'hint', phase === 'decide' && 'small-label'].filter(Boolean).join(' '),
+          phase === 'decide' ? 'STRIKE' : 'LP',
         )}
         {pad(
           'offense',
@@ -435,12 +572,14 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           [offenseLit && 'glow', phase === 'decide' && decideDims.includes('offense') && 'dim']
             .filter(Boolean)
             .join(' '),
+          offenseLit ? 'NOW!' : 'GO',
         )}
       </div>
 
       {isPaused && (
         <div className="overlay">
           <div className="overlay-card">
+            <span className="panel-en">GAME PAUSED</span>
             <h2 className="overlay-title">一時停止中</h2>
             {match.voided && <p className="overlay-warn">選択中に停止したため、この試合は無効です</p>}
             <div className="row">

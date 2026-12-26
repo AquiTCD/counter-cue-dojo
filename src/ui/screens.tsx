@@ -7,7 +7,6 @@ import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
 
-/** Eases a result stat up from 0 on mount, so the headline numbers land with some weight. */
 function useCountUp(target: number | null, durationMs = 700): number | null {
   const [value, setValue] = useState<number | null>(target === null ? null : 0);
   useEffect(() => {
@@ -37,7 +36,8 @@ export function Title(props: {
 }) {
   return (
     <div className="screen title-screen">
-      <div className="title-beam" aria-hidden="true" />
+      <div className="title-beam cyan" aria-hidden="true" />
+      <div className="title-beam crimson" aria-hidden="true" />
       <img
         className="title-silhouette title-silhouette-me"
         src={`${import.meta.env.BASE_URL}sprites/ink/stand.png`}
@@ -54,16 +54,14 @@ export function Title(props: {
 
       <div className="title-core">
         <div className="title-eyebrow">
-          <span className="title-stamp" aria-hidden="true">
-            看・究
-          </span>
-          <span className="title-sub">COUNTER-CUE DOJO</span>
+          <span className="title-badge">TRAINING ARENA</span>
+          <span className="title-ja-tag">カンキュー道場</span>
         </div>
-        <h1 className="title">カンキュー道場</h1>
+        <h1 className="title">COUNTER-CUE</h1>
         <div className="title-divider" aria-hidden="true">
-          <span />
+          <span className="left" />
           <i />
-          <span />
+          <span className="right" />
         </div>
         <p className="lead">見る・判別する・次に活かす</p>
         <button className="button primary large title-cta" onClick={props.onStart}>
@@ -88,15 +86,15 @@ export function Title(props: {
 
 export function HowTo({ onClose }: { onClose: () => void }) {
   return (
-    <div className="screen dojo-backdrop howto">
-      <div className="dojo-panel howto-panel">
+    <div className="screen arena-backdrop howto">
+      <div className="arcade-panel howto-panel">
         <div className="panel-head">
           <h2>遊び方</h2>
           <span className="panel-en">HOW TO PLAY</span>
         </div>
         <div className="howto-body">
           <section className="howto-card">
-            <h3>普段の差し合い (N)</h3>
+            <h3>普段の差し合い (NEUTRAL)</h3>
             <ul>
               <li>
                 <kbd className="keycap">◀</kbd> <kbd className="keycap">▶</kbd> で間合い調整（<kbd className="keycap">▼</kbd> 押し中はしゃがみ）
@@ -105,7 +103,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
                 <span className="mini-seal danger">飛</span> は <kbd className="keycap">▼</kbd>＋<kbd className="keycap heavy">強</kbd>（↙ / ↘ もOK）
               </li>
               <li>
-                <span className="mini-seal danger">突</span> はオーラを見たら <kbd className="keycap light">弱</kbd>
+                <span className="mini-seal rush">突</span> はオーラを見たら <kbd className="keycap light">弱</kbd>
               </li>
               <li>
                 <span className="mini-seal danger">振</span> は空振り後に <kbd className="keycap">◀</kbd> → <kbd className="keycap heavy">強</kbd>
@@ -119,9 +117,9 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             <h3>勝ったら「攻」で読み合いへ</h3>
             <ul>
               <li>
-                N に勝つ（自弱・自強が当たった時も）と <kbd className="keycap offense">攻</kbd> が光る
+                N に勝つ（自弱・自強が当たった時も）と <kbd className="keycap offense">攻</kbd> が発光
               </li>
-              <li>光っている間に押すとコンボから読み合いへ突入</li>
+              <li>光っている間に押すとコンボラッシュから読み合いへ突入</li>
               <li>押し逃すと差し合いに戻る。攻めは自分から取る</li>
             </ul>
           </section>
@@ -183,25 +181,27 @@ function Choice<T extends string | number>(props: {
   );
 }
 
-const attackLabels: Record<AttackControl, string> = { light: '弱', heavy: '強', throw: '投', offense: '攻' };
+const attackMeta: Record<AttackControl, { ja: string; en: string }> = {
+  light: { ja: '弱', en: 'LP' },
+  heavy: { ja: '強', en: 'HP' },
+  throw: { ja: '投', en: 'TH' },
+  offense: { ja: '攻', en: 'GO' },
+};
 const layoutPositions: ButtonPosition[] = ['tl', 'tr', 'bl', 'br'];
 
-/** A 2x2 arcade-cap preview of the real in-match grid. Tap two slots to swap them. */
 function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange: (value: ButtonLayout) => void }) {
   const [selected, setSelected] = useState<ButtonPosition | null>(null);
   const tap = (pos: ButtonPosition) => {
-    if (selected === null) {
-      setSelected(pos);
-    } else if (selected === pos) {
-      setSelected(null);
-    } else {
+    if (selected === null) setSelected(pos);
+    else if (selected === pos) setSelected(null);
+    else {
       onChange({ ...value, [selected]: value[pos], [pos]: value[selected] });
       setSelected(null);
     }
   };
   return (
     <div className="layout-editor" role="group" aria-label="ボタン配置">
-      <span className="layout-title">攻撃ボタン配置</span>
+      <span className="layout-title">BUTTON LAYOUT</span>
       <div className="layout-cabinet">
         <div className="layout-grid">
           {layoutPositions.map((pos) => {
@@ -214,7 +214,8 @@ function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange
                 aria-pressed={pos === selected}
                 onClick={() => tap(pos)}
               >
-                {attackLabels[ctrl]}
+                <span className="pad-main">{attackMeta[ctrl].ja}</span>
+                <span className="pad-sub">{attackMeta[ctrl].en}</span>
               </button>
             );
           })}
@@ -233,8 +234,8 @@ export function Setup(props: {
 }) {
   const { settings, onChange } = props;
   return (
-    <div className="screen dojo-backdrop setup">
-      <div className="dojo-panel setup-panel">
+    <div className="screen arena-backdrop setup">
+      <div className="arcade-panel setup-panel">
         <div className="panel-head">
           <h2>稽古の設定</h2>
           <span className="panel-en">MATCH SETUP</span>
@@ -321,15 +322,16 @@ export function Result(props: {
       : `参考記録 (差し合い ${percent(neutralFloor)} 未満)`;
 
   return (
-    <div className="screen dojo-backdrop result">
-      <div className="dojo-panel result-panel">
+    <div className="screen arena-backdrop result">
+      <div className="arcade-panel result-panel">
         <div className="result-hero">
+          <span className="result-en">BATTLE RESULT</span>
           <div className="result-stat primary">
             <span className="result-stat-label">読み率</span>
             <strong>{percent(readRate)}</strong>
           </div>
           <div className="result-stat-divider" aria-hidden="true" />
-          <div className="result-stat">
+          <div className="result-stat neutral">
             <span className="result-stat-label">差し合い</span>
             <strong>{percent(neutralRate)}</strong>
           </div>
@@ -379,7 +381,8 @@ export function Result(props: {
 
         <div className="result-foot">
           <p className="legend">
-            <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全 <span className="legend-dot other" /> その他
+            <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全{' '}
+            <span className="legend-dot other" /> その他
           </p>
           <div className="row">
             <button className="button" onClick={props.onTitle}>
@@ -391,7 +394,11 @@ export function Result(props: {
             <button className="button primary large" onClick={props.onAgain}>
               もう一度
             </button>
-            {copied && <span className="copy-status" role="status">{copied}</span>}
+            {copied && (
+              <span className="copy-status" role="status">
+                {copied}
+              </span>
+            )}
           </div>
         </div>
       </div>

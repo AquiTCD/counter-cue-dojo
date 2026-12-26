@@ -5,7 +5,7 @@ import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { Fighter } from './Fighter';
-import { FOE, INK, scenes, slotPoses, type Pose } from './scenes';
+import { scenes, slotPoses, type Pose } from './scenes';
 import { gradeMarks } from './text';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;
@@ -33,8 +33,8 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
   const [me, foe]: [Pose, Pose] = explanation ? scenes[explanation.observation]! : ['stand', slotPoses[slot.id]!];
 
   return (
-    <div className="screen dojo-backdrop quiz">
-      <div className="dojo-panel quiz-panel">
+    <div className="screen arena-backdrop quiz">
+      <div className="arcade-panel quiz-panel">
         <div className="quiz-head">
           <span className="seal small" style={{ background: slot.color }}>
             {slot.kanji}
@@ -49,8 +49,8 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
         </div>
 
         <div className="quiz-stage">
-          <Fighter pose={me} color={INK} x={270} />
-          <Fighter pose={foe} color={FOE} x={410} facingLeft />
+          <Fighter pose={me} color="#2de2ff" x={270} />
+          <Fighter pose={foe} color="#ff475e" x={410} facingLeft />
         </div>
 
         {!explanation ? (
