@@ -136,19 +136,25 @@ describe('offense window', () => {
       match.release('light');
       if (match.offenseWindowUntil === null) continue;
       match.press('offense', now);
-      if (match.slot?.id === 'C') {
+      if (match.slot?.id === 'A') {
         sawC = true;
+        expect(match.cutInKind).toBe('sweepCombo');
         expect(match.keiseiHits).toBe(1);
       } else {
         expect(match.slot?.id).toBe('B');
+        expect(match.cutInKind).toBe('guardString');
         expect(match.keiseiHits).toBe(0);
       }
     }
     expect(sawC).toBe(true);
   });
 
-  test('jump and whiff route to A, rush routes to B', () => {
-    const route: Record<'jump' | 'rush' | 'whiff', string> = { jump: 'A', rush: 'B', whiff: 'A' };
+  test('all neutral task counters route to slot A with distinct cut-in kinds', () => {
+    const expectedCutIn: Record<'jump' | 'rush' | 'whiff', string> = {
+      jump: 'antiairDash',
+      rush: 'sweepCombo',
+      whiff: 'sweepCombo',
+    };
     for (const kind of ['jump', 'rush', 'whiff'] as const) {
       // The intro level's opening grace suppresses the window; use 'middle' to test routing alone.
       const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
@@ -158,16 +164,22 @@ describe('offense window', () => {
       if (kind === 'jump') {
         match.press('down', now);
         match.press('heavy', now);
+        match.release('heavy');
+        match.release('down');
       } else if (kind === 'rush') {
         match.press('light', now);
+        match.release('light');
       } else {
         match.press('back', now);
-        match.release('back');
         match.press('heavy', now);
+        match.release('heavy');
+        match.release('back');
       }
-      expect(match.offenseWindowUntil).not.toBeNull();
+      expect(match.offenseSlot).toBe('A');
       match.press('offense', now);
-      expect(match.slot?.id).toBe(route[kind]);
+      match.release('offense');
+      expect(match.slot?.id).toBe('A');
+      expect(match.cutInKind).toBe(expectedCutIn[kind]);
     }
   });
 
@@ -212,7 +224,7 @@ describe('offense window', () => {
       match.release('light');
       expect(match.offenseWindowUntil).not.toBeNull();
       match.press('offense', now);
-      expect(match.slot?.id).toBe('B');
+      expect(['A', 'B']).toContain(match.slot?.id);
     }
   });
 
@@ -705,7 +717,7 @@ describe('distance-driven task selection (Unit C)', () => {
     for (const kind of ['jump', 'rush', 'whiff'] as const) {
       expect(kindCounts[kind] / kindTotal).toBeGreaterThanOrEqual(0.15);
     }
-    expect((slotCounts.B ?? 0) / slotTotal).toBeGreaterThanOrEqual(0.2);
+    expect((slotCounts.A ?? 0) / slotTotal).toBe(1);
   });
 });
 

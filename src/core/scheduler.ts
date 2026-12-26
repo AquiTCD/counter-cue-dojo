@@ -25,7 +25,7 @@ export function weightedPick<T>(items: readonly T[], weight: (item: T) => number
 }
 
 export function slotsFor(pack: Pack, rounds: number): Slot[] {
-  return pack.slots.slice(0, rounds === 1 ? 2 : 3);
+  return pack.slots.slice(0, Math.min(pack.slots.length, rounds === 1 ? 2 : 3));
 }
 
 /** One habit per slot, never all answerable by the same option. */

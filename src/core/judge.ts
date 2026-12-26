@@ -48,9 +48,10 @@ export function remember(pack: Pack, level: Level, history: readonly Observed[],
   return candidates(pack, level, next).length > 0 ? next : [seen];
 }
 
-/** The habit the opponent holds after this choice, given the pack's adaptation rules. */
+/** The habit the opponent holds after this choice, given the pack's adaptation rules and level profile. */
 export function adaptedHabit(
   pack: Pack,
+  level: Level,
   habitId: string,
   history: readonly Observed[],
   option: OptionId,
@@ -58,8 +59,24 @@ export function adaptedHabit(
 ): string {
   const rule = pack.adaptations.find((a) => a.option === option && a.from.includes(habitId));
   if (!rule) return habitId;
-  const chance = Math.min(0.7, 0.35 * (streak(history, option) - 1));
-  return chance > 0 && rng() < chance ? rule.to : habitId;
+  const targets = rule.to.filter((id) => id in level.habitWeights);
+  if (targets.length === 0) return habitId;
+
+  let chance = 0;
+  if (rule.trigger === 'big') {
+    const cell = cellOf(pack, habitId, option);
+    const painful = cell.grade === 'big' || cell.observation === 'parryWhiff';
+    if (!painful) return habitId;
+    const hitCount = Math.max(1, history.filter((seen) => seen.option === option).length);
+    chance = hitCount === 1 ? level.adaptProfile.bigFirstChance : level.adaptProfile.bigRepeatChance;
+  } else {
+    chance = Math.min(0.85, level.adaptProfile.repeatChancePerStreak * (streak(history, option) - 1));
+  }
+
+  if (chance > 0 && rng() < chance) {
+    return targets[Math.min(targets.length - 1, Math.floor(rng() * targets.length))]!;
+  }
+  return habitId;
 }
 
 /** The choices that are sound with what is known, without peeking at the habit. */
@@ -99,7 +116,7 @@ export function judge(
 
   // Seeing your own repetition coming back at you is a read too.
   const anticipated = pack.adaptations.some(
-    (a) => a.to === habitId && streak(history, a.option) >= 2 && bestOptions(pack, level, a.to).includes(option),
+    (a) => a.to.includes(habitId) && streak(history, a.option) >= 2 && bestOptions(pack, level, habitId).includes(option),
   );
   if (anticipated && landed) return 'read';
 

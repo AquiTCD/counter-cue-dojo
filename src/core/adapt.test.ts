@@ -69,8 +69,37 @@ test('throwing again and again makes guarding and mashing opponents tech', () =>
   const changes = Array.from({ length: 30 }, (_, seed) => throwAll(seed)).flat();
   expect(changes.length).toBeGreaterThan(0);
   for (const [from, to] of changes) {
-    expect(['guard', 'mash']).toContain(from);
+    expect(['guard', 'mash', 'fuzzyMash']).toContain(from);
     expect(to).toBe('delayTech');
+  }
+});
+
+test('shimmying a reversal on middle/advanced causes the opponent to adapt away from reversal', () => {
+  const switched = new Set<string>();
+  for (let seed = 0; seed < 30; seed++) {
+    const match = new Match(sf6, { levelId: 'advanced', rounds: 2, tempo: 'fast', seed }, 0);
+    let now = 0;
+    while (match.phase !== 'decide') {
+      now += 10;
+      autoplayStep(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    const slotId = match.slot!.id;
+    match.habits[slotId] = 'reversal';
+    match.press('back', now);
+    match.release('back');
+    if (match.shimmyPrompt) {
+      const req = match.shimmyPrompt.requiredControl;
+      match.press(req, now);
+      match.release(req);
+    }
+    if (match.habits[slotId] !== 'reversal') {
+      switched.add(match.habits[slotId]!);
+    }
+  }
+  expect(switched.size).toBeGreaterThan(0);
+  for (const target of switched) {
+    expect(['guard', 'mash']).toContain(target);
   }
 });
 

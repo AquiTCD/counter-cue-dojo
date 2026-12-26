@@ -11,8 +11,16 @@ const row = (meaty: Cell, delayed: Cell, throwCell: Cell, shimmy: Cell): Record<
 
 export const sf6: Pack = {
   id: 'sf6-offense',
-  version: 2,
-  adaptations: [{ option: 'throw', from: ['guard', 'mash'], to: 'delayTech' }],
+  version: 3,
+  adaptations: [
+    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash'], to: ['delayTech'], trigger: 'repeat' },
+    { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'], trigger: 'big' },
+    { option: 'shimmy', from: ['delayTech'], to: ['guard', 'mash'], trigger: 'big' },
+    { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: ['mash', 'reversal', 'guard'], trigger: 'big' },
+    { option: 'meaty', from: ['mash'], to: ['guard', 'reversal', 'parry'], trigger: 'big' },
+    { option: 'throw', from: ['parry'], to: ['delayTech', 'mash', 'fastJump'], trigger: 'big' },
+    { option: 'shimmy', from: ['parry'], to: ['guard', 'mash'], trigger: 'big' },
+  ],
   options: [
     { id: 'meaty', label: '重ね打撃' },
     { id: 'delayed', label: '遅らせ打撃' },
@@ -32,7 +40,6 @@ export const sf6: Pack = {
   slots: [
     { id: 'A', label: '起き攻め', kanji: '起', color: '#a92a19' },
     { id: 'B', label: 'ガードさせて有利', kanji: '守', color: '#1f4a7a' },
-    { id: 'C', label: 'ヒットさせて有利', kanji: '当', color: '#2f6b3a' },
   ],
   matrix: {
     //            重ね打撃                  遅らせ打撃                    投げ                          シミー
@@ -51,12 +58,15 @@ export const sf6: Pack = {
       label: '入門',
       optionIds: ['meaty', 'throw', 'shimmy'],
       habitWeights: { guard: 28, delayTech: 28, mash: 29, reversal: 15 },
+      adaptProfile: { bigFirstChance: 0, bigRepeatChance: 0.25, repeatChancePerStreak: 0.25 },
     },
     {
       id: 'middle',
       label: '中級',
       optionIds: ['meaty', 'delayed', 'throw', 'shimmy'],
-      habitWeights: { guard: 22, delayTech: 22, mash: 23, fuzzyMash: 20, reversal: 13 },
+      // Middle adds delayed strike and parry; jumps unlock at advanced.
+      habitWeights: { guard: 18, delayTech: 19, mash: 19, fuzzyMash: 17, reversal: 12, parry: 15 },
+      adaptProfile: { bigFirstChance: 0.35, bigRepeatChance: 0.8, repeatChancePerStreak: 0.35 },
     },
     {
       id: 'advanced',
@@ -72,13 +82,13 @@ export const sf6: Pack = {
         fuzzyJump: 12,
         parry: 12,
       },
+      adaptProfile: { bigFirstChance: 0.65, bigRepeatChance: 0.95, repeatChancePerStreak: 0.45 },
     },
     {
       id: 'expert',
       label: '達人',
       optionIds: ['meaty', 'delayed', 'throw', 'shimmy'],
-      // Same 4 options as advanced, but the habit mix itself is the harder opponent: light on the
-      // easy reads (guard/mash), heavy on the ones that punish a flat answer (parry/fuzzy*/reversal).
+      // Same 4 options as advanced, but harder habit weights, rapid adaptation, and tighter neutral limits.
       habitWeights: {
         guard: 9,
         delayTech: 13,
@@ -89,6 +99,8 @@ export const sf6: Pack = {
         fuzzyJump: 15,
         parry: 16,
       },
+      adaptProfile: { bigFirstChance: 0.85, bigRepeatChance: 1.0, repeatChancePerStreak: 0.55 },
+      taskLimitScale: 0.85,
     },
   ],
 };

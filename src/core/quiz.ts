@@ -64,7 +64,7 @@ export class Quiz {
     };
     const next = remember(this.pack, this.level, history, { option, observation });
     this.history[this.slot.id] = next;
-    this.habits[this.slot.id] = adaptedHabit(this.pack, habitId, next, option, this.rng);
+    this.habits[this.slot.id] = adaptedHabit(this.pack, this.level, habitId, next, option, this.rng);
     // A first look has no wrong answer, so it is not counted.
     if (informed) {
       this.answered += 1;

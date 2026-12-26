@@ -40,11 +40,10 @@ describe('learning across a match', () => {
     const { choose, everyHabit } = start();
     everyHabit('delayTech');
     const seenSlots = new Set<string>();
-    // Only A and B are reachable without a keisei poke, so expect two distinct slots, not three.
-    // The cap is generous (not 6) so this doesn't depend on exactly which slot this seed's RNG
-    // happens to route to first; it only asserts that a repeat slot is eventually read correctly.
+    // All task counters route to A (no keisei pokes), so the first A encounter gathers evidence
+    // and the next A encounter reads it with shimmy.
     for (let i = 0; i < 30; i++) {
-      const first = seenSlots.size < 2;
+      const first = seenSlots.size < 1;
       const decision = choose(first ? 'throw' : 'back');
       if (!seenSlots.has(decision.slotId)) seenSlots.add(decision.slotId);
       else if (decision.option === 'shimmy') {

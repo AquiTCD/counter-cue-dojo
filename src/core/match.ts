@@ -34,7 +34,7 @@ export const timing = {
   delayedFrom: 900,
   shimmyConfirm: 950,
   introShimmyConfirm: 1200,
-  result: 1100,
+  result: 1400,
   resume: 300,
   roundBreak: 4000,
   taskGap: [500, 1100] as const,
@@ -49,12 +49,15 @@ export const timing = {
 const forwardSpeed = 55; // distance units / sec
 const backSpeed = 45; // distance units / sec
 
-/**
- * Which slot a won neutral exchange opens the offense window on. Tied to this pack's
- * convention that slot 'A' is the knockdown situation and 'B' is the guard-advantage one;
- * a future pack with different slot ids would need this made configurable.
- */
-const routeSlot: Record<TaskKind, string> = { jump: 'A', rush: 'B', whiff: 'A' };
+export type CutInKind = 'antiairDash' | 'sweepCombo' | 'guardString';
+
+/** All neutral task counters route to Slot A (knockdown oki). */
+const routeSlot: Record<TaskKind, string> = { jump: 'A', rush: 'A', whiff: 'A' };
+const routeCutIn: Record<TaskKind, CutInKind> = {
+  jump: 'antiairDash',
+  rush: 'sweepCombo',
+  whiff: 'sweepCombo',
+};
 
 export type Phase =
   | 'roundStart'
@@ -164,6 +167,8 @@ export class Match {
   private taskShownAt = -Infinity;
   private decideFrom = 0;
   private offenseSlotId: string | null = null;
+  private offenseCutInKind: CutInKind | null = null;
+  private activeCutInKind: CutInKind | null = null;
   private offenseWindowCost: 0 | 1 = 0;
   private pendingShimmy: {
     slot: Slot;
@@ -216,6 +221,16 @@ export class Match {
   /** Gauge cost of the currently open offense window (`0` for free task counters, `1` for self-initiated pokes). */
   get offenseCost(): 0 | 1 {
     return this.offenseWindowCost;
+  }
+
+  /** Which cut-in transition animation is currently playing (`antiairDash`, `sweepCombo`, or `guardString`). */
+  get cutInKind(): CutInKind | null {
+    return this.activeCutInKind;
+  }
+
+  /** Reaction window for a neutral task scaled by the current level's `taskLimitScale`. */
+  taskLimitFor(kind: TaskKind): number {
+    return Math.round(taskLimits[kind] * (this.level.taskLimitScale ?? 1));
   }
 
   slotHistory(slotId: string): readonly Observed[] {
@@ -424,11 +439,13 @@ export class Match {
       this.pendingShimmy = null;
       this.shown.pop();
       this.slot = null;
+      this.activeCutInKind = null;
       this.enter('resume', now);
     } else if (this.phase === 'neutral') {
       this.task = null;
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
+      this.offenseCutInKind = null;
       this.offenseWindowCost = 0;
       this.whiffLockUntil = -Infinity;
       this.whiffLockDurationMs = 0;
@@ -456,6 +473,8 @@ export class Match {
     this.neutralTickAt = now;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
+    this.offenseCutInKind = null;
+    this.activeCutInKind = null;
     this.offenseWindowCost = 0;
     this.shimmyPrompt = null;
     this.pendingShimmy = null;
@@ -503,13 +522,14 @@ export class Match {
     if (this.offenseWindowUntil !== null && now > this.offenseWindowUntil) {
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
+      this.offenseCutInKind = null;
       this.offenseWindowCost = 0;
     }
     if (now >= this.roundEndsAt) {
       this.endRound(now);
     } else {
       if (this.task) {
-        if (now - this.task.shownAt >= taskLimits[this.task.kind]) this.finishTask('miss', now, 'late');
+        if (now - this.task.shownAt >= this.taskLimitFor(this.task.kind)) this.finishTask('miss', now, 'late');
       } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at) {
         this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
         this.taskShownAt = now;
@@ -584,7 +604,7 @@ export class Match {
     // Pushes the next wind-up out past the window too, so it opens after finishTask sets it.
     if (result === 'hit' && !this.inGrace(now)) {
       this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
-      this.openOffenseWindow(now, routeSlot[kind], 0);
+      this.openOffenseWindow(now, routeSlot[kind], 0, routeCutIn[kind]);
     }
     this.events.push({ type: 'task', result });
   }
@@ -603,13 +623,13 @@ export class Match {
       this.events.push({ type: 'keisei', result: 'whiff', strength: 'light' });
       return;
     }
-    const choices = this.slots.filter((s) => s.id !== 'A');
-    const slot = choices.length > 1 ? pickSlot(choices, this.shown, this.rng) : choices[0]!;
-    const result = slot.id === 'C' ? 'hit' : 'guard';
+    const slot = this.slots.length > 1 ? pickSlot(this.slots, this.shown, this.rng) : this.slots[0]!;
+    const result = slot.id === 'A' ? 'hit' : 'guard';
+    const cutInKind: CutInKind = result === 'hit' ? 'sweepCombo' : 'guardString';
     if (result === 'hit') this.keiseiHits += 1;
     this.lastKeisei = { result, at: now, strength: 'light' };
     this.lastPlayerAction = { kind: 'poke', at: now };
-    this.openOffenseWindow(now, slot.id, 1);
+    this.openOffenseWindow(now, slot.id, 1, cutInKind);
     this.events.push({ type: 'keisei', result, strength: 'light' });
   }
 
@@ -630,15 +650,15 @@ export class Match {
       this.events.push({ type: 'keisei', result: 'whiff', strength: 'heavy' });
       return;
     }
-    const choices = this.slots.filter((s) => s.id !== 'A');
-    const slot = choices.length > 1 ? pickSlot(choices, this.shown, this.rng) : choices[0]!;
-    const result = slot.id === 'C' ? 'hit' : 'guard';
+    const slot = this.slots.length > 1 ? pickSlot(this.slots, this.shown, this.rng) : this.slots[0]!;
+    const result = slot.id === 'A' ? 'hit' : 'guard';
+    const cutInKind: CutInKind = result === 'hit' ? 'sweepCombo' : 'guardString';
     if (result === 'hit') this.keiseiHits += 1;
     this.lastKeisei = { result, at: now, strength: 'heavy' };
     this.lastPlayerAction = { kind: 'heavyHit', at: now };
     this.whiffLockUntil = now + heavyPokeHitRecoveryMs;
     this.whiffLockDurationMs = heavyPokeHitRecoveryMs;
-    this.openOffenseWindow(now, slot.id, 1);
+    this.openOffenseWindow(now, slot.id, 1, cutInKind);
     this.events.push({ type: 'keisei', result, strength: 'heavy' });
   }
 
@@ -647,9 +667,10 @@ export class Match {
    * task's wind-up until after the window closes too, not just the task itself: otherwise the
    * tell would play, and an early press would be scored, while the offense button is still lit.
    */
-  private openOffenseWindow(now: number, slotId: string, cost: 0 | 1): void {
+  private openOffenseWindow(now: number, slotId: string, cost: 0 | 1, cutInKind: CutInKind): void {
     this.offenseWindowUntil = now + timing.offenseWindow;
     this.offenseSlotId = slotId;
+    this.offenseCutInKind = cutInKind;
     this.offenseWindowCost = cost;
     if (this.upcomingTaskInfo) {
       const minAt = this.offenseWindowUntil + this.upcomingTaskInfo.windupMs;
@@ -664,6 +685,7 @@ export class Match {
     if (this.offenseWindowCost === 1 && this.offenseGauge <= 0) {
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
+      this.offenseCutInKind = null;
       this.offenseWindowCost = 0;
       this.whiffLockUntil = now + offenseEmptyLockMs;
       this.whiffLockDurationMs = offenseEmptyLockMs;
@@ -673,14 +695,17 @@ export class Match {
     }
     this.offenseGauge = Math.max(0, this.offenseGauge - this.offenseWindowCost);
     const slotId = this.offenseSlotId!;
+    const cutInKind = this.offenseCutInKind ?? (slotId === 'B' ? 'guardString' : 'sweepCombo');
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
+    this.offenseCutInKind = null;
     this.offenseWindowCost = 0;
-    this.cutIn(now, slotId);
+    this.cutIn(now, slotId, cutInKind);
   }
 
-  private cutIn(now: number, slotId: string): void {
+  private cutIn(now: number, slotId: string, kind: CutInKind): void {
     this.slot = this.slots.find((s) => s.id === slotId)!;
+    this.activeCutInKind = kind;
     this.shown.push(this.slot.id);
     this.task = null;
     this.whiffLockUntil = -Infinity;
@@ -774,7 +799,7 @@ export class Match {
       neutralMisses: this.neutralMisses,
       ...(confirmed ? { shimmyConfirmed: true } : { shimmyFailed: control === null ? 'late' : 'wrongButton' }),
     };
-    this.finalizeDecision(pending.slot, pending.habitId, history, 'shimmy', pending.cell, decision, now);
+    this.finalizeDecision(pending.slot, pending.habitId, history, 'shimmy', pending.cell, decision, now, confirmed);
   }
 
   private finalizeDecision(
@@ -785,11 +810,14 @@ export class Match {
     cell: Cell | null,
     decision: Decision,
     now: number,
+    allowAdapt = true,
   ): void {
     if (option && cell) {
       const next = remember(this.pack, this.level, history, { option, observation: cell.observation });
       this.history[slot.id] = next;
-      this.habits[slot.id] = adaptedHabit(this.pack, habitId, next, option, this.rng);
+      if (allowAdapt) {
+        this.habits[slot.id] = adaptedHabit(this.pack, this.level, habitId, next, option, this.rng);
+      }
     }
     if (decision.verdict === 'read') {
       this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
@@ -803,6 +831,7 @@ export class Match {
   private endRound(now: number): void {
     this.task = null;
     this.slot = null;
+    this.activeCutInKind = null;
     this.upcomingTaskInfo = null;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
