@@ -43,16 +43,15 @@ describe('stageView', () => {
     expect(stageView(match, now).foe.pose).toBe('windup');
   });
 
-  it('moves both fighters symmetrically from match.distance while idle', () => {
+  it('keeps me anchored when idle while foe moves from Spacing, and moves me on player walk input', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
-    let prevDistance = -1;
-    let prevFoeX = -Infinity;
-    let prevMeX = Infinity;
+    let minFoeX = Infinity;
+    let maxFoeX = -Infinity;
     let sawIdleSample = false;
-    for (let i = 0; i < 4000; i++) {
-      now += 5;
+    for (let i = 0; i < 1200; i++) {
+      now += 10;
       match.tick(now);
       if (match.phase === 'neutral' && match.task) clearTask(match, now);
       const u = match.upcomingTask;
@@ -61,23 +60,42 @@ describe('stageView', () => {
       const inFoeReaction =
         (match.lastTask?.result === 'hit' && now - match.lastTask.at < 360) ||
         (match.lastKeisei !== null && now - match.lastKeisei.at < 320);
-      if (match.phase !== 'neutral' || match.task || inWindup || inPlayerAnim || inFoeReaction) continue;
+      if (
+        match.phase !== 'neutral' ||
+        match.task ||
+        match.offenseWindowUntil !== null ||
+        inWindup ||
+        inPlayerAnim ||
+        inFoeReaction
+      ) {
+        continue;
+      }
 
       const view = stageView(match, now);
-      expect(view.foe.x).toBeGreaterThanOrEqual(418);
-      expect(view.foe.x).toBeLessThanOrEqual(573);
-      expect(view.me.x).toBeGreaterThanOrEqual(147);
-      expect(view.me.x).toBeLessThanOrEqual(302);
-      if (match.distance >= prevDistance) {
-        expect(view.foe.x).toBeGreaterThanOrEqual(prevFoeX);
-        expect(view.me.x).toBeLessThanOrEqual(prevMeX);
-      }
-      prevDistance = match.distance;
-      prevFoeX = view.foe.x;
-      prevMeX = view.me.x;
+      expect(view.me.x).toBe(236);
+      expect(view.foe.x).toBeGreaterThanOrEqual(352);
+      expect(view.foe.x).toBeLessThanOrEqual(620);
+      minFoeX = Math.min(minFoeX, view.foe.x);
+      maxFoeX = Math.max(maxFoeX, view.foe.x);
       sawIdleSample = true;
     }
     expect(sawIdleSample).toBe(true);
+    expect(maxFoeX).toBeGreaterThan(minFoeX);
+
+    // Step out of any lingering offense window / strike follow-through before checking walk pose.
+    match.offenseWindowUntil = null;
+    now += 400;
+    match.tick(now);
+    const startMeX = stageView(match, now).me.x;
+    match.press('forward', now);
+    now += 200;
+    match.tick(now);
+    const walkView = stageView(match, now);
+    expect(walkView.me.x).toBeGreaterThan(startMeX);
+    expect(walkView.me.rotation).toBe(0);
+    expect(walkView.me.y).toBe(0);
+    expect(['stand', 'walk-1', 'walk-2']).toContain(walkView.me.pose);
+    match.release('forward');
   });
 
   it('jump produces a parabolic airborne arc, shrinks shadowScale, and emits takeoff dust', () => {
@@ -249,9 +267,48 @@ describe('stageView', () => {
     expect(quizStageView('A', 'teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
   });
 
+  it('holds the strike follow-through pose while offenseWindowUntil is open', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.task === null) {
+      now += 10;
+      match.tick(now);
+    }
+    match.task = { kind: 'jump', shownAt: now, backed: false };
+    match.press('down', now);
+    match.press('heavy', now);
+    match.release('heavy');
+    match.release('down');
+    expect(match.offenseWindowUntil).not.toBeNull();
+    const holdView = stageView(match, now + 600);
+    expect(holdView.me.pose).toBe('antiair');
+    expect(holdView.me.aura).toBeGreaterThan(0.3);
+    expect(holdView.foe.pose).toBe('down');
+  });
+
+  it('projects shimmyConfirm with exposed punishable foe and active stance', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'decide') {
+      now += 10;
+      autoplayStep(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    const slotId = match.slot!.id;
+    match.habits[slotId] = 'delayTech';
+    match.press('back', now);
+    match.release('back');
+    expect(match.phase).toBe('shimmyConfirm');
+    const view = stageView(match, now + 100);
+    expect(view.foe.punishable).toBe(true);
+    expect(view.foe.pose).toBe('throw-whiff');
+  });
+
   it('maps expanded poses cleanly down to base SVG fallback poses', () => {
     expect(toBasePose('crouch')).toBe('stand');
     expect(toBasePose('heavy-windup')).toBe('stand');
+    expect(toBasePose('walk-1')).toBe('stand');
+    expect(toBasePose('walk-2')).toBe('stand');
     expect(toBasePose('light')).toBe('attack');
     expect(toBasePose('heavy')).toBe('attack');
     expect(toBasePose('antiair')).toBe('attack');

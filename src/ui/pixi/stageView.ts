@@ -18,7 +18,9 @@ export type StagePose =
   | 'throw'
   | 'whiff'
   | 'reversal'
-  | 'throw-whiff';
+  | 'throw-whiff'
+  | 'walk-1'
+  | 'walk-2';
 
 /** Maps an expanded pose down to its closest base `Pose`, for the no-Pixi SVG fallback. */
 export function toBasePose(pose: StagePose): Pose {
@@ -27,7 +29,9 @@ export function toBasePose(pose: StagePose): Pose {
     pose === 'rush-windup' ||
     pose === 'whiff-windup' ||
     pose === 'crouch' ||
-    pose === 'heavy-windup'
+    pose === 'heavy-windup' ||
+    pose === 'walk-1' ||
+    pose === 'walk-2'
   ) {
     return 'stand';
   }
@@ -123,11 +127,12 @@ export interface StageView {
   meHitFlash: number;
   foeHitFlash: number;
   foePunishable: boolean;
+  floorHint?: 'down' | 'guard' | 'stagger' | null;
 }
 
-const centerX = 360;
-const minHalfGap = 58;
-const maxHalfGapExtra = 155;
+const pixelPerDist = 2.68;
+const minGapPx = 116;
+const meBaseAnchorX = 236;
 
 const cyanColor = 0x5ea8e6; // steel indigo blade glint
 const crimsonColor = 0xd92b1e; // vermilion crimson
@@ -173,15 +178,10 @@ function breathingStand(x: number, now: number, phaseOffset = 0): StageFighterVi
   };
 }
 
-function walkStand(x: number, dir: number, now: number, facingLeft = false): StageFighterView {
-  const stride = Math.abs(Math.sin(now / 120));
-  const leanSign = facingLeft ? -dir : dir;
-  return {
-    ...defaultFighter('stand', x),
-    y: -stride * 4,
-    rotation: leanSign * 0.045,
-    scaleY: 1 - stride * 0.02,
-  };
+function walkStand(x: number, _dir: number, now: number, _facingLeft = false): StageFighterView {
+  const step = Math.floor(now / 130) % 4;
+  const pose: StagePose = step === 0 ? 'walk-1' : step === 2 ? 'walk-2' : 'stand';
+  return defaultFighter(pose, x);
 }
 
 interface ObservationResult {
@@ -661,11 +661,12 @@ export function quizStageView(
 export function stageView(match: Match, now: number): StageView {
   const { phase, slot, task } = match;
   const decision = phase === 'result' || phase === 'resume' ? match.lastDecision() : undefined;
-  const interrupted = slot !== null && (phase === 'cutIn' || phase === 'decide' || decision !== undefined);
+  const interrupted =
+    slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
 
-  const halfGap = minHalfGap + (match.distance / 100) * maxHalfGapExtra;
-  const baseMeX = centerX - halfGap;
-  const baseFoeX = centerX + halfGap;
+  // Decoupled positioning: player stays planted unless player walks; opponent moves relative to player.
+  const baseMeX = Math.max(128, Math.min(420, meBaseAnchorX - match.playerOffset * pixelPerDist));
+  const baseFoeX = Math.max(baseMeX + minGapPx, Math.min(620, baseMeX + minGapPx + match.distance * pixelPerDist));
 
   let me = breathingStand(baseMeX, now);
   let foe = breathingStand(baseFoeX, now, 1.8);
@@ -675,10 +676,14 @@ export function stageView(match: Match, now: number): StageView {
   let meHitFlash = 0;
   let foeHitFlash = 0;
   let foePunishable = false;
+  let floorHint: 'down' | 'guard' | 'stagger' | null = null;
 
   if (decision?.observation) {
     const p = clamp01((now - match.phaseStartedAt) / timing.result);
-    const res = projectObservation(decision.observation, decision.verdict, phase === 'resume' ? 1 : p, now);
+    const effectiveObs =
+      decision.observation === 'parryWhiff' && decision.shimmyConfirmed ? 'parryThrown' : decision.observation;
+    const effectiveVerdict = decision.shimmyFailed ? 'miss' : decision.verdict;
+    const res = projectObservation(effectiveObs, effectiveVerdict, phase === 'resume' ? 1 : p, now);
     me = res.me;
     foe = res.foe;
     vfx = res.vfx;
@@ -687,6 +692,38 @@ export function stageView(match: Match, now: number): StageView {
     meHitFlash = phase === 'result' ? res.meHitFlash : 0;
     foeHitFlash = phase === 'result' ? res.foeHitFlash : 0;
     foePunishable = res.foePunishable;
+  } else if (phase === 'shimmyConfirm' && match.shimmyPrompt) {
+    const prompt = match.shimmyPrompt;
+    const p = clamp01((now - prompt.startedAt) / Math.max(1, prompt.deadlineAt - prompt.startedAt));
+    const stepBack = easeOutCubic(Math.min(1, p * 2.4));
+    me = {
+      ...defaultFighter(prompt.requiredControl === 'heavy' ? 'heavy-windup' : 'stand', 300 - stepBack * 68),
+      aura: 0.45 + 0.25 * Math.sin(now / 70),
+      auraColor: goldColor,
+    };
+    foePunishable = true;
+    darkness = 0.24;
+    if (prompt.observation === 'parryWhiff') {
+      foe = { ...defaultFighter('parry', 420), punishable: true, aura: 0.65, auraColor: parryIce, rimColor: parryIce };
+      vfx.push({ kind: 'shield', x: 396, y: -98, radius: 56, color: parryIce, progress: p * 0.55, style: 'parry' });
+    } else if (prompt.observation === 'reversalWhiff') {
+      const arc = Math.sin(Math.min(1, p * 1.4) * Math.PI);
+      foe = {
+        ...defaultFighter(p < 0.55 ? 'reversal' : 'windup', 420),
+        y: -arc * 108,
+        shadowScale: 1 - arc * 0.4,
+        punishable: true,
+        rimColor: goldColor,
+      };
+      vfx.push({ kind: 'flamePillar', x: 420, y: 0, height: 210, color: 0xff5a1a, progress: Math.min(0.8, p) });
+    } else {
+      foe = {
+        ...defaultFighter('throw-whiff', 420 - Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5) * 34),
+        punishable: true,
+        rimColor: goldColor,
+      };
+      vfx.push({ kind: 'grab', x: foe.x - 42, y: -92, color: crimsonColor, progress: p, style: 'whiff' });
+    }
   } else if (phase === 'cutIn' && slot) {
     // 3-hit slot-branching combo movie (760ms) leading cleanly into `decide` standoff (me=300, foe=420).
     const p = clamp01((now - match.phaseStartedAt) / timing.cutIn);
@@ -754,11 +791,23 @@ export function stageView(match: Match, now: number): StageView {
         auraColor: slot.id === 'A' ? crimsonColor : slot.id === 'B' ? guardBlue : goldColor,
       };
       const curFoeX = 446 + Math.sin(q * Math.PI * 0.55) * 26;
+      const bounceY =
+        slot.id === 'A'
+          ? q < 0.65
+            ? -Math.sin((q / 0.65) * Math.PI) * 76
+            : -Math.sin(((q - 0.65) / 0.35) * Math.PI) * 22
+          : 0;
       foe = {
         ...defaultFighter(q > 0.5 ? targetFoePose : 'reel', curFoeX),
-        y: slot.id === 'A' ? -24 * Math.sin(q * Math.PI) : 0,
+        y: bounceY,
+        shadowScale: slot.id === 'A' ? Math.max(0.55, 1 + bounceY / 160) : 1,
         rimColor: slot.id === 'B' ? guardBlue : undefined,
       };
+      if (slot.id === 'A' && q > 0.58) {
+        const bp = clamp01((q - 0.58) / 0.42);
+        vfx.push({ kind: 'ring', x: curFoeX, y: -6, radius: 92, color: crimsonColor, progress: bp });
+        vfx.push({ kind: 'dust', x: curFoeX + 18, y: 0, dir: 1, progress: bp });
+      }
       speedlines = 0.96 * (1 - q * 0.2);
       darkness = 0.56;
       foeHitFlash = q < 0.34 ? 1 - q / 0.34 : 0;
@@ -806,7 +855,16 @@ export function stageView(match: Match, now: number): StageView {
     }
   } else if (interrupted && slot) {
     me = breathingStand(300, now);
-    foe = defaultFighter(slotPoses[slot.id]!, 420);
+    floorHint = slot.id === 'A' ? 'down' : slot.id === 'B' ? 'guard' : 'stagger';
+    if (slot.id === 'B') {
+      foe = { ...defaultFighter(slotPoses[slot.id]!, 420), rimColor: guardBlue };
+      vfx.push({ kind: 'shield', x: 398, y: -96, radius: 48, color: guardBlue, progress: (now % 900) / 900 * 0.35, style: 'guard' });
+    } else if (slot.id === 'C') {
+      foe = { ...defaultFighter(slotPoses[slot.id]!, 420), rimColor: crimsonColor };
+      vfx.push({ kind: 'ring', x: 420, y: -102, radius: 58, color: crimsonColor, progress: (now % 650) / 650 });
+    } else {
+      foe = { ...defaultFighter(slotPoses[slot.id]!, 420), rimColor: goldColor };
+    }
     darkness = 0.18;
   } else if (phase === 'neutral') {
     const action = match.playerAction;
@@ -1129,6 +1187,22 @@ export function stageView(match: Match, now: number): StageView {
     }
   }
 
+  const offenseWindowOpen = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
+  if (offenseWindowOpen && match.playerAction) {
+    const a = match.playerAction;
+    if (a.kind === 'counter') {
+      const holdPose: StagePose = a.taskKind === 'jump' ? 'antiair' : a.taskKind === 'rush' ? 'light' : 'heavy';
+      me = { ...defaultFighter(holdPose, me.x), aura: 0.42, auraColor: goldColor };
+      foe = defaultFighter(a.taskKind === 'jump' ? 'down' : 'reel', foe.x);
+    } else if (a.kind === 'poke') {
+      me = { ...defaultFighter('light', me.x), aura: 0.42, auraColor: goldColor };
+      foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
+    } else if (a.kind === 'heavyHit') {
+      me = { ...defaultFighter('heavy', me.x), aura: 0.42, auraColor: goldColor };
+      foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
+    }
+  }
+
   if (meHitFlash > 0) me = { ...me, hitFlash: meHitFlash };
   if (foeHitFlash > 0) foe = { ...foe, hitFlash: foeHitFlash };
 
@@ -1141,5 +1215,5 @@ export function stageView(match: Match, now: number): StageView {
     preview = { slotId: offenseSlot, kanji: slotObj.kanji, color: slotObj.color, alpha };
   }
 
-  return { me, foe, preview, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable };
+  return { me, foe, preview, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable, floorHint };
 }

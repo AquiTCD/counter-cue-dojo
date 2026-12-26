@@ -23,6 +23,8 @@ const foeTextureUrls: Record<string, string> = {
   parry: `${import.meta.env.BASE_URL}sprites/foe/parry.png`,
   reversal: `${import.meta.env.BASE_URL}sprites/foe/reversal.png`,
   'throw-whiff': `${import.meta.env.BASE_URL}sprites/foe/throw-whiff.png`,
+  'walk-1': `${import.meta.env.BASE_URL}sprites/foe/walk-1.png`,
+  'walk-2': `${import.meta.env.BASE_URL}sprites/foe/walk-2.png`,
 };
 
 const inkTextureUrls: Record<string, string> = {
@@ -38,6 +40,8 @@ const inkTextureUrls: Record<string, string> = {
   sweep: `${import.meta.env.BASE_URL}sprites/ink/sweep.png`,
   throw: `${import.meta.env.BASE_URL}sprites/ink/throw.png`,
   whiff: `${import.meta.env.BASE_URL}sprites/ink/whiff.png`,
+  'walk-1': `${import.meta.env.BASE_URL}sprites/ink/walk-1.png`,
+  'walk-2': `${import.meta.env.BASE_URL}sprites/ink/walk-2.png`,
 };
 
 interface SpriteEntry {
@@ -838,6 +842,21 @@ function PixiScene({
         />
       )}
       <pixiContainer scale={pulse} pivot={{ x: cx, y: floorY }} x={cx + shakeX} y={floorY + shakeY}>
+        {view.floorHint && (
+          <pixiGraphics
+            x={view.foe.x + fighterCenterOffset + foeJitterX}
+            y={floorY - 3}
+            draw={(g) => {
+              g.clear();
+              const pulse = 1 + Math.sin(effectiveRealNow / 130) * 0.08;
+              const color =
+                view.floorHint === 'down' ? 0xd92b1e : view.floorHint === 'guard' ? 0x4584c4 : 0xf0be4c;
+              g.ellipse(0, 0, (view.floorHint === 'down' ? 92 : 70) * pulse * unitScale, 15 * unitScale)
+                .fill({ color, alpha: view.floorHint === 'down' ? 0.24 : 0.16 })
+                .stroke({ color: view.floorHint === 'down' ? 0xff7a59 : color, width: 2.5 * unitScale, alpha: 0.72 });
+            }}
+          />
+        )}
         <FighterBody view={view.me} sprites={inkSprites} now={now} floorY={floorY} unitScale={unitScale} jitterX={meJitterX} />
         <FighterBody
           view={view.foe}
