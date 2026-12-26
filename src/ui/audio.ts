@@ -23,7 +23,9 @@ export type Sound =
   | 'uiClick'
   | 'uiConfirm'
   | 'readSuccess'
-  | 'readFail';
+  | 'readFail'
+  | 'gradeGain'
+  | 'gradeNone';
 
 export interface PlayOptions {
   rate?: number;
@@ -66,6 +68,8 @@ const sampleConfig: Record<Sound, { file: string; gain: number }> = {
   uiConfirm: { file: 'sfx/uiConfirm.mp3', gain: 0.65 },
   readSuccess: { file: 'sfx/readSuccess.mp3', gain: 1.0 },
   readFail: { file: 'sfx/readFail.mp3', gain: 0.92 },
+  gradeGain: { file: 'sfx/gradeGain.mp3', gain: 0.92 },
+  gradeNone: { file: 'sfx/gradeNone.mp3', gain: 0.78 },
 };
 
 export const allSounds: readonly Sound[] = Object.keys(sampleConfig) as Sound[];
@@ -243,6 +247,11 @@ const fallbackSounds: Record<Sound, (delay: number, gain: number, rate: number) 
     tone(150, 96, 0.18, 0.48 * g, 'sawtooth', d, r);
     tone(110, 72, 0.16, 0.36 * g, 'square', d, r);
   },
+  gradeGain: (d, g, r) => {
+    tone(780, 1040, 0.12, 0.34 * g, 'triangle', d, r);
+    tone(1560, 1560, 0.14, 0.2 * g, 'sine', d + 0.02, r);
+  },
+  gradeNone: (d, g, r) => tone(420, 320, 0.06, 0.28 * g, 'triangle', d, r),
 };
 
 export function play(sound: Sound, opts?: PlayOptions): void {

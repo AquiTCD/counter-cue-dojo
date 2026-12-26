@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comboCutInSounds, observationFeedback, shimmyOutcomeFeedback, streakPitch } from './feedback';
+import { comboCutInSounds, gradeCueDelaySec, observationFeedback, shimmyOutcomeFeedback, streakPitch } from './feedback';
 
 const allObservations = [
   'blocked',
@@ -61,17 +61,26 @@ describe('feedback', () => {
     expect(guard.some((s) => s.sound === 'hit')).toBe(false);
   });
 
-  it('uses guard SFX for jabHit and flags miss verdicts with readFail and safe verdicts with uiConfirm', () => {
-    const jab = observationFeedback('jabHit', 'probe');
+  it('maps each matrix grade (big/gain/none/loss) to its distinct hit-synced sound cue', () => {
+    const big = observationFeedback('counterHit', 'read', 'big');
+    expect(big.sounds.find((s) => s.sound === 'readSuccess')?.delaySec).toBe(gradeCueDelaySec);
+
+    const gain = observationFeedback('thrown', 'probe', 'gain');
+    expect(gain.sounds.find((s) => s.sound === 'gradeGain')?.delaySec).toBe(gradeCueDelaySec);
+
+    const none = observationFeedback('blocked', 'probe', 'none');
+    expect(none.sounds.find((s) => s.sound === 'gradeNone')?.delaySec).toBe(gradeCueDelaySec);
+
+    const loss = observationFeedback('reversal', 'miss', 'loss');
+    expect(loss.sounds.find((s) => s.sound === 'readFail')?.delaySec).toBe(gradeCueDelaySec);
+    expect(loss.juice.flashColor).toBe(0xd92b1e);
+  });
+
+  it('uses guard SFX for jabHit without flesh damage', () => {
+    const jab = observationFeedback('jabHit', 'probe', 'loss');
     expect(jab.sounds.some((s) => s.sound === 'soft')).toBe(true);
     expect(jab.sounds.some((s) => s.sound === 'damage')).toBe(false);
-
-    const miss = observationFeedback('blocked', 'miss');
-    expect(miss.sounds.some((s) => s.sound === 'readFail')).toBe(true);
-    expect(miss.juice.flashColor).toBe(0xd92b1e);
-
-    const safe = observationFeedback('blocked', 'safe');
-    expect(safe.sounds.some((s) => s.sound === 'uiConfirm')).toBe(true);
+    expect(jab.sounds.find((s) => s.sound === 'readFail')?.delaySec).toBe(gradeCueDelaySec);
   });
 
   it('scales streakPitch upward smoothly and caps it', () => {
@@ -87,11 +96,12 @@ describe('feedback', () => {
     expect(revHit.sounds.some((s) => s.sound === 'read')).toBe(true);
     expect(revHit.sounds.some((s) => s.sound === 'reversal')).toBe(false);
 
-    const parryHit = shimmyOutcomeFeedback('parryWhiff', true, 'read');
+    const parryHit = shimmyOutcomeFeedback('parryWhiff', true, 'read', 'gain');
     expect(parryHit.sounds.some((s) => s.sound === 'shatter')).toBe(true);
+    expect(parryHit.sounds.some((s) => s.sound === 'gradeGain')).toBe(true);
     expect(parryHit.sounds.some((s) => s.sound === 'parry')).toBe(false);
 
-    const techFail = shimmyOutcomeFeedback('techWhiff', false, 'miss');
+    const techFail = shimmyOutcomeFeedback('techWhiff', false, 'miss', 'none');
     expect(techFail.sounds.map((s) => s.sound)).toEqual(['readFail']);
     expect(techFail.sounds.some((s) => s.sound === 'whiffSwing')).toBe(false);
   });

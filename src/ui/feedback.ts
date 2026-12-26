@@ -1,6 +1,24 @@
 import type { Verdict } from '../core/judge';
 import type { CutInKind } from '../core/match';
+import type { Grade } from '../core/types';
 import { play, type Sound } from './audio';
+
+export const gradeCueDelaySec = 0.16;
+
+const gradeSoundMap: Record<Grade, Sound> = {
+  big: 'readSuccess',
+  gain: 'gradeGain',
+  none: 'gradeNone',
+  loss: 'readFail',
+};
+
+function resolveEffectiveGrade(verdict: Verdict | null, grade: Grade | null): Grade {
+  if (verdict === 'miss' || verdict === 'timeout') return 'loss';
+  if (grade) return grade;
+  if (verdict === 'read') return 'big';
+  if (verdict === 'safe') return 'gain';
+  return 'none';
+}
 
 export type HitStopTarget = 'me' | 'foe' | 'both';
 
@@ -66,7 +84,11 @@ export function comboCutInSounds(kind: CutInKind): ScheduledSound[] {
   ];
 }
 
-export function observationFeedback(observation: string, verdict: Verdict | null): ObservationFeedback {
+export function observationFeedback(
+  observation: string,
+  verdict: Verdict | null,
+  grade: Grade | null = null,
+): ObservationFeedback {
   const isRead = verdict === 'read';
   let result: ObservationFeedback;
 
@@ -251,13 +273,14 @@ export function observationFeedback(observation: string, verdict: Verdict | null
       break;
   }
 
-  // Ensure any decisive read verdict always carries the sharp "シャキーン" chime, Issen flash, and weighty hit-stop.
+  const effectiveGrade = resolveEffectiveGrade(verdict, grade);
+  const gradeCueSound = gradeSoundMap[effectiveGrade];
+  const sounds = [...result.sounds.filter((s) => s.sound !== 'readSuccess' && s.sound !== 'readFail' && s.sound !== 'gradeGain' && s.sound !== 'gradeNone')];
+  sounds.push({ sound: gradeCueSound, delaySec: gradeCueDelaySec });
+
+  // Ensure any decisive read verdict always carries the read chime, Issen flash, and weighty hit-stop.
   if (isRead) {
-    const sounds = [...result.sounds];
     if (!sounds.some((s) => s.sound === 'read')) sounds.push({ sound: 'read', delaySec: 0.08 });
-    if (!sounds.some((s) => s.sound === 'readSuccess')) {
-      sounds.push({ sound: 'readSuccess', delaySec: 0.04 });
-    }
     return {
       sounds,
       juice: {
@@ -270,12 +293,8 @@ export function observationFeedback(observation: string, verdict: Verdict | null
     };
   }
 
-  // Ensure bad/missed reads always play an unmistakable "ブッ" fail cue and crimson warning flash.
-  if (verdict === 'miss' || verdict === 'timeout') {
-    const sounds = [...result.sounds];
-    if (!sounds.some((s) => s.sound === 'readFail')) {
-      sounds.push({ sound: 'readFail', delaySec: 0.12 });
-    }
+  // Ensure bad/missed/loss outcomes always carry a crimson warning flash.
+  if (effectiveGrade === 'loss') {
     return {
       sounds,
       juice: {
@@ -286,14 +305,10 @@ export function observationFeedback(observation: string, verdict: Verdict | null
     };
   }
 
-  if (verdict === 'safe') {
-    return {
-      sounds: [...result.sounds, { sound: 'uiConfirm', delaySec: 0.14, gain: 0.55 }],
-      juice: result.juice,
-    };
-  }
-
-  return result;
+  return {
+    sounds,
+    juice: result.juice,
+  };
 }
 
 /**
@@ -304,18 +319,21 @@ export function shimmyOutcomeFeedback(
   observation: string,
   confirmed: boolean,
   _verdict: Verdict | null,
+  grade: Grade | null = null,
 ): ObservationFeedback {
   if (!confirmed) {
     return {
-      sounds: [{ sound: 'readFail' }],
+      sounds: [{ sound: 'readFail', delaySec: gradeCueDelaySec }],
       juice: { trauma: 0.28, stopMs: 0, stopTarget: 'me', flashColor: 0xd92b1e, flashAlpha: 0.2 },
     };
   }
+  const effectiveGrade: Grade = grade ?? (observation === 'parryWhiff' ? 'gain' : 'big');
+  const gradeCue: ScheduledSound = { sound: gradeSoundMap[effectiveGrade], delaySec: gradeCueDelaySec };
   if (observation === 'parryWhiff') {
     return {
       sounds: [
         { sound: 'shatter' },
-        { sound: 'readSuccess', delaySec: 0.04 },
+        gradeCue,
         { sound: 'read', delaySec: 0.08 },
         { sound: 'throwSlam', delaySec: 0.34 },
       ],
@@ -325,7 +343,7 @@ export function shimmyOutcomeFeedback(
   return {
     sounds: [
       { sound: 'hit' },
-      { sound: 'readSuccess', delaySec: 0.04 },
+      gradeCue,
       { sound: 'read', delaySec: 0.08 },
     ],
     juice: { trauma: 0.95, stopMs: 115, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.42, issen: true },

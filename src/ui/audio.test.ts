@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { allSounds, play, setSoundEnabled } from './audio';
 
 describe('audio', () => {
-  it('registers all 25 unique sound keys', () => {
-    expect(allSounds).toHaveLength(25);
-    expect(new Set(allSounds).size).toBe(25);
+  it('registers all 27 unique sound keys', () => {
+    expect(allSounds).toHaveLength(27);
+    expect(new Set(allSounds).size).toBe(27);
   });
 
   it('never throws when uninitialized or disabled', () => {
