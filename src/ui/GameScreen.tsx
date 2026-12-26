@@ -18,7 +18,7 @@ import {
 } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
-import { failureReasonLabels, rivalActionLabels, taskCorrectInputLabels } from './text';
+import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
 import { VirtualStick } from './VirtualStick';
 
 const keys: Record<string, Control> = {
@@ -219,12 +219,12 @@ export function GameScreen({
       else play('whiffSwing');
       addJuice({ trauma: 0.25, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.14 });
     } else if (event.type === 'decided') {
-      const { observation, verdict, shimmyConfirmed, shimmyFailed } = event.decision;
+      const { observation, verdict, grade, shimmyConfirmed, shimmyFailed } = event.decision;
       if (observation) {
         const fb =
           shimmyConfirmed || shimmyFailed
-            ? shimmyOutcomeFeedback(observation, Boolean(shimmyConfirmed), verdict)
-            : observationFeedback(observation, verdict);
+            ? shimmyOutcomeFeedback(observation, Boolean(shimmyConfirmed), verdict, grade)
+            : observationFeedback(observation, verdict, grade);
         playScheduled(fb.sounds);
         addJuice(fb.juice);
       } else {
@@ -459,7 +459,6 @@ export function GameScreen({
 
   const showHints = hintsOn && match.level.id === 'intro';
   const slotHistory = slot ? match.slotHistory(slot.id) : [];
-  const slotAdvised = slot ? match.slotAdvice(slot.id) : [];
   const showLearningStrip =
     phase === 'decide' && slot !== null && (showHints || match.level.id === 'middle');
   const shimmyPrompt = phase === 'shimmyConfirm' ? match.shimmyPrompt : null;
@@ -467,12 +466,7 @@ export function GameScreen({
   const hintFor = (control: Control): boolean => {
     if (!showHints) return false;
     if (shimmyPrompt) return control === shimmyPrompt.requiredControl;
-    if (phase === 'decide' && slot && slotHistory.length > 0) {
-      if (control === 'light') return slotAdvised.includes('meaty') || slotAdvised.includes('delayed');
-      if (control === 'throw') return slotAdvised.includes('throw');
-      if (control === 'back') return slotAdvised.includes('shimmy');
-      return false;
-    }
+    // Never glow buttons during `decide` so reading choices stay mental, not reflex-based.
     if (phase !== 'neutral') return false;
     if (task) {
       if (control === 'heavy') return task.kind === 'jump' || task.kind === 'whiff';
@@ -520,8 +514,6 @@ export function GameScreen({
               {match.slots.map((s) => {
                 const seen = match.scout[s.id];
                 const rival = seen ? rivalActionLabels[seen.observation] : null;
-                const adv =
-                  match.level.id === 'intro' && hintsOn ? match.slotAdvice(s.id).map(optionLabel).join('・') : '';
                 return (
                   <div key={s.id} className="scout-row">
                     <span className="seal small scout-seal" style={{ background: s.color }}>
@@ -530,9 +522,8 @@ export function GameScreen({
                     <span className="scout-slot">{s.label}</span>
                     <span className="scout-arrow">{seen ? `${optionLabel(seen.option)} →` : ''}</span>
                     <strong className={`scout-obs tone-${rival?.tone ?? 'guard'}`}>
-                      {rival?.ja ?? (seen ? observationLabels[seen.observation] : '')}
+                      {rival?.short ?? (seen ? observationLabels[seen.observation] : '')}
                     </strong>
-                    {adv && <span className="scout-hint">▶ {adv}を狙え</span>}
                   </div>
                 );
               })}
@@ -699,20 +690,15 @@ export function GameScreen({
       {offenseEmptyBanner && (
         <div className="task-feedback whiff">
           <span className="fb-ja">ゲージ枯渇！</span>
-          <span className="fb-en">NO GAUGE</span>
         </div>
       )}
       {feedback && (
         <div className={`task-feedback ${feedback.result}`}>
           {feedback.result === 'hit' ? (
-            <>
-              <span className="fb-ja">{counterCallouts[feedback.kind].ja}</span>
-              <span className="fb-en">{counterCallouts[feedback.kind].en}</span>
-            </>
+            <span className="fb-ja">{counterCallouts[feedback.kind].ja}</span>
           ) : (
             <>
               <span className="fb-ja">失</span>
-              <span className="fb-en">MISS</span>
               {feedback.reason && (
                 <span className="task-feedback-reason">
                   {failureReasonLabels[feedback.reason]}
@@ -730,20 +716,11 @@ export function GameScreen({
           }`}
         >
           {keiseiFeedback.result === 'hit' ? (
-            <>
-              <span className="fb-ja">当！</span>
-              <span className="fb-en">HIT</span>
-            </>
+            <span className="fb-ja">当！</span>
           ) : keiseiFeedback.result === 'whiff' ? (
-            <>
-              <span className="fb-ja">空振り！</span>
-              <span className="fb-en">WHIFF</span>
-            </>
+            <span className="fb-ja">空振り！</span>
           ) : (
-            <>
-              <span className="fb-ja">守</span>
-              <span className="fb-en">GUARD</span>
-            </>
+            <span className="fb-ja">守</span>
           )}
         </div>
       )}
@@ -766,16 +743,13 @@ export function GameScreen({
       {showLearningStrip && slot && (
         <div className="learning-strip" role="status">
           {slotHistory.length === 0 ? (
-            <span>初見：打撃・投げで反応を見よう</span>
+            <span>初見：まずは反応を見よう</span>
           ) : (
-            <>
-              <span>
-                前回：{optionLabel(slotHistory.at(-1)!.option)} → {observationLabels[slotHistory.at(-1)!.observation]}
-              </span>
-              {showHints && slotAdvised.length > 0 && (
-                <strong className="learning-next">▶ 次は【{slotAdvised.map(optionLabel).join('・')}】！</strong>
-              )}
-            </>
+            <span>
+              前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
+              {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
+                observationLabels[slotHistory.at(-1)!.observation]}
+            </span>
           )}
         </div>
       )}
@@ -803,14 +777,12 @@ export function GameScreen({
       {rivalStamp && (
         <div className={`rival-callout tone-${rivalStamp.tone}`} role="status">
           <span className="rival-callout-ja">{rivalStamp.ja}</span>
-          <span className="rival-callout-en">{rivalStamp.en}</span>
         </div>
       )}
 
       {combatTag && (
         <div className={`combat-tag kind-${combatTag.kind}`} role="status">
           <span className="combat-tag-en">{combatTag.en}</span>
-          <span className="combat-tag-ja">{combatTag.ja}</span>
         </div>
       )}
 
@@ -833,56 +805,68 @@ export function GameScreen({
 
       {decision && (() => {
         const rival = decision.observation ? rivalActionLabels[decision.observation] ?? null : null;
-        const resultSlot = decision.slotId ? match.slots.find((s) => s.id === decision.slotId) : null;
-        const nextAdvised =
-          match.level.id === 'intro' && hintsOn && decision.slotId ? match.slotAdvice(decision.slotId) : [];
+        const myAction = decision.option ? optionLabel(decision.option) : '時間切れ';
+        const foeAction = rival?.short ?? (decision.observation ? observationLabels[decision.observation] : '―');
+        const effectiveGrade =
+          decision.shimmyFailed || decision.verdict === 'miss' || decision.verdict === 'timeout'
+            ? 'loss'
+            : (decision.grade ?? (decision.verdict === 'read' ? 'big' : decision.verdict === 'safe' ? 'gain' : 'none'));
+        const gradeTag = decision.shimmyFailed
+          ? '確反ミス'
+          : decision.verdict === 'timeout'
+            ? '時間切れ'
+            : decision.verdict === 'read'
+              ? '読み切り！'
+              : decision.verdict === 'miss'
+                ? '悪手'
+                : decision.verdict === 'repeat'
+                  ? '単調'
+                  : decision.verdict === 'lucky'
+                    ? 'たまたま'
+                    : effectiveGrade === 'big'
+                      ? '大成功'
+                      : effectiveGrade === 'gain'
+                        ? '有利'
+                        : effectiveGrade === 'none'
+                          ? '様子見'
+                          : '不利';
         const trueHabitLabel = sf6.habits.find((h) => h.id === decision.habitId)?.label ?? decision.habitId;
         const trueBestLabels = bestOptions(sf6, match.level, decision.habitId).map(optionLabel).join('・');
-        const showAnswer = decision.informed || match.level.id === 'intro' || match.level.id === 'middle';
-        const isBad = decision.shimmyFailed || decision.verdict === 'miss' || decision.verdict === 'timeout';
-        const chipLabel = decision.shimmyFailed
-          ? '✕ 確反ミス！'
-          : decision.verdict === 'read'
-            ? '◎ 最適解！読み切り'
-            : decision.verdict === 'safe'
-              ? '○ 堅実な選択'
-              : decision.verdict === 'probe'
-                ? '△ 様子見'
-                : decision.verdict === 'repeat'
-                  ? '△ 単調'
-                  : decision.verdict === 'lucky'
-                    ? '△ たまたま成功'
-                    : decision.verdict === 'timeout'
-                      ? '✕ 時間切れ'
-                      : '✕ 悪手・見落とし';
+        const showCoach =
+          !decision.shimmyFailed &&
+          effectiveGrade !== 'big' &&
+          decision.verdict !== 'read' &&
+          ((match.level.id === 'intro' && hintsOn) ||
+            (match.level.id === 'middle' && (effectiveGrade === 'loss' || decision.verdict === 'miss')));
         return (
-          <div className={`result-callout-stack ${decision.verdict}`} role="status">
-            <div className={`verdict-chip ${isBad ? 'miss' : decision.verdict}`}>
-              <strong>{chipLabel}</strong>
+          <div className="result-editorial" role="status" key={match.decisions.length}>
+            <div className="matchup-card">
+              <div className="matchup-side me">
+                <span className="matchup-eyebrow">己</span>
+                <strong className="matchup-move">{myAction}</strong>
+              </div>
+              <span className="matchup-x" aria-hidden="true">
+                ×
+              </span>
+              <div className={`matchup-side foe tone-${rival?.tone ?? 'guard'}`}>
+                <span className="matchup-eyebrow">敵</span>
+                <strong className="matchup-move">{foeAction}</strong>
+              </div>
             </div>
-            {rival ? (
-              <div className={`rival-hero tone-${rival.tone}`}>
-                <span className="rival-hero-ja">{rival.ja}</span>
-                <span className="rival-hero-en">{rival.en}</span>
-              </div>
-            ) : decision.observation ? (
-              <div className="rival-hero tone-guard">
-                <span className="rival-hero-ja">相手：{observationLabels[decision.observation]}</span>
-              </div>
-            ) : null}
+            <div className={`grade-stamp grade-${effectiveGrade}`}>
+              <span className="grade-symbol">{gradeMarks[effectiveGrade]}</span>
+              <span className="grade-tag">{gradeTag}</span>
+            </div>
             {decision.shimmyFailed && (
-              <span className="verdict-detail">
-                正しくは {decision.observation === 'parryWhiff' ? '投' : '強'}
+              <span className="result-coach-line bad">
+                確反は【{decision.observation === 'parryWhiff' ? '投' : '強'}】
               </span>
             )}
-            {showAnswer && (
-              <span className={`answer-reveal-pill ${isBad ? 'bad' : decision.verdict === 'read' ? 'good' : ''}`}>
-                答え：相手は「{trueHabitLabel}」 → 最適は <b>{trueBestLabels}◎</b>
-              </span>
-            )}
-            {!decision.shimmyFailed && resultSlot && nextAdvised.length > 0 && (
-              <span className="next-advice-pill">
-                ▶ 次の「{resultSlot.kanji}」は 【{nextAdvised.map(optionLabel).join('・')}】 を狙え！
+            {showCoach && (
+              <span className={`result-coach-line ${effectiveGrade === 'loss' ? 'bad' : ''}`}>
+                {match.level.id === 'intro' && hintsOn
+                  ? `▶ ${trueHabitLabel}には【${trueBestLabels}】`
+                  : `最適：【${trueBestLabels}】`}
               </span>
             )}
           </div>
@@ -958,7 +942,9 @@ export function GameScreen({
           [
             (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
             shimmyPrompt?.requiredControl === 'heavy' && 'glow',
-            phase === 'decide' && decideDims.includes('heavy') && 'dim',
+            ((phase === 'decide' && decideDims.includes('heavy')) ||
+              (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
+              'dim',
           ]
             .filter(Boolean)
             .join(' '),

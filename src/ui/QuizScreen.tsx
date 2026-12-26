@@ -88,7 +88,7 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
     unlockAudio();
     const res = quiz.answer(option);
     answeredAt.current = clockRef.current;
-    const fb = observationFeedback(res.observation, res.correct ? 'read' : 'miss');
+    const fb = observationFeedback(res.observation, res.correct ? 'read' : 'miss', res.grade);
     playScheduled(fb.sounds);
     addJuice(fb.juice);
     refresh();
