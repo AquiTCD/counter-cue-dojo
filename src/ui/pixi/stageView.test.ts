@@ -170,7 +170,7 @@ describe('stageView', () => {
     expect(view.me.scaleX).toBeGreaterThan(1);
   });
 
-  it('cutIn plays a 2-hit combo rush emitting slash, impact, and speedlines before settling', () => {
+  it('cutIn plays a 2-hit combo rush emitting slash, screenSlash, impact, darkness, and speedlines before settling', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.phase !== 'cutIn') {
@@ -180,13 +180,29 @@ describe('stageView', () => {
     }
     const mid = stageView(match, now + timing.cutIn * 0.55);
     expect(mid.speedlines).toBeGreaterThan(0.5);
+    expect(mid.darkness).toBeGreaterThan(0.4);
     expect(mid.vfx.some((fx) => fx.kind === 'slash' && fx.heavy)).toBe(true);
+    expect(mid.vfx.some((fx) => fx.kind === 'screenSlash')).toBe(true);
     expect(mid.vfx.some((fx) => fx.kind === 'impact' && fx.big)).toBe(true);
 
     const end = stageView(match, now + timing.cutIn);
     expect(end.me.x).toBeCloseTo(300, 1);
     expect(end.foe.x).toBeCloseTo(420, 1);
     expect(end.speedlines).toBeCloseTo(0, 2);
+  });
+
+  it('sets foePunishable during live whiff recovery task', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    while (match.task === null) {
+      now += 10;
+      match.tick(now);
+    }
+    match.task = { kind: 'whiff', shownAt: now, backed: false };
+    const view = stageView(match, now + 80);
+    expect(view.foePunishable).toBe(true);
+    expect(view.foe.punishable).toBe(true);
   });
 
   it('sets whiffLockRatio > 0 during player whiff recovery', () => {

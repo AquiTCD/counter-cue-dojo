@@ -32,7 +32,9 @@ export type StageVfx =
       heavy?: boolean;
     }
   | { kind: 'impact'; x: number; y: number; color: number; progress: number; big?: boolean }
-  | { kind: 'dust'; x: number; y: number; dir: 1 | -1; progress: number };
+  | { kind: 'dust'; x: number; y: number; dir: 1 | -1; progress: number }
+  | { kind: 'screenSlash'; y: number; angle: number; color: number; progress: number }
+  | { kind: 'ring'; x: number; y: number; radius: number; color: number; progress: number };
 
 export interface StageFighterView {
   pose: StagePose;
@@ -42,8 +44,14 @@ export interface StageFighterView {
   scaleX: number;
   scaleY: number;
   rotation: number;
-  /** 0..1 aura intensity (used for the rush tell flash and heavy startup coil). */
+  /** 0..1 aura intensity (used for rush tell flash, heavy coil, combo rush). */
   aura: number;
+  /** Optional override hex color for aura/afterimage (defaults to theme role). */
+  auraColor?: number;
+  /** 0..1 white-hot impact flash when struck. */
+  hitFlash?: number;
+  /** True while opponent is wide open for a whiff punish. */
+  punishable?: boolean;
   /** Normalized progress within the current motion (0..1). */
   progress: number;
   /** Ground shadow width/alpha scale (shrinks while airborne). */
@@ -69,6 +77,12 @@ export interface StageView {
   vfx: StageVfx[];
   /** 0..1 radial manga speedlines intensity for high-energy moments (cutIn, counter, read). */
   speedlines: number;
+  /** 0..1 dramatic background dimming behind fighters/VFX during super/counter moments. */
+  darkness: number;
+  /** 0..1 white-hot flash intensity on the opponent on impact frames. */
+  foeHitFlash: number;
+  /** True while opponent whiff recovery window is live. */
+  foePunishable: boolean;
 }
 
 /** Symmetric neutral spacing around the center of the stage. */
@@ -76,10 +90,11 @@ const centerX = 360;
 const minHalfGap = 58;
 const maxHalfGapExtra = 155;
 
-const inkColor = 0x1d1a16;
-const shuColor = 0xc92c1b;
-const goldColor = 0xf2b544;
-const guardBlue = 0x4b7cb8;
+const cyanColor = 0x2de2ff;
+const crimsonColor = 0xff334b;
+const goldColor = 0xffbe2e;
+const emeraldColor = 0x2ee68a;
+const guardBlue = 0x4ca8ff;
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -109,9 +124,8 @@ function defaultFighter(pose: StagePose, x: number): StageFighterView {
 }
 
 /**
- * Pure projection from `Match` state at time `now` to what the stage should show. No side
- * effects, no randomness of its own: calling this twice with the same (match, now) always
- * gives the same result, so it's safe to call every frame and to unit-test directly.
+ * Pure projection from `Match` state at time `now` to what the stage should show.
+ * Deterministic and side-effect free.
  */
 export function stageView(match: Match, now: number): StageView {
   const { phase, slot, task } = match;
@@ -126,27 +140,62 @@ export function stageView(match: Match, now: number): StageView {
   let foe: StageFighterView = defaultFighter('stand', baseFoeX);
   const vfx: StageVfx[] = [];
   let speedlines = 0;
+  let darkness = 0;
+  let foeHitFlash = 0;
+  let foePunishable = false;
 
   if (decision?.observation) {
     const [p1, p2] = scenes[decision.observation]!;
     me = defaultFighter(p1, decision.option === 'shimmy' ? 236 : 318);
     foe = defaultFighter(p2, 424);
     if (decision.verdict === 'read' && phase === 'result') {
-      const p = clamp01((now - match.phaseStartedAt) / 650);
-      speedlines = Math.max(0, 1 - p) * 0.9;
+      const p = clamp01((now - match.phaseStartedAt) / 700);
+      speedlines = Math.max(0, 1 - p);
+      darkness = 0.65 * (1 - p);
+      foeHitFlash = p < 0.2 ? 1 - p / 0.2 : 0;
+      vfx.push({
+        kind: 'screenSlash',
+        y: -115,
+        angle: -0.14,
+        color: goldColor,
+        progress: p,
+      });
+      if (p < 0.8) {
+        vfx.push({
+          kind: 'ring',
+          x: 372,
+          y: -102,
+          radius: 135,
+          color: goldColor,
+          progress: clamp01(p / 0.8),
+        });
+      }
       if (p < 0.72) {
         vfx.push({
           kind: 'impact',
           x: 372,
-          y: -112,
+          y: -102,
           color: goldColor,
           progress: clamp01(p / 0.72),
           big: true,
         });
       }
+    } else if (decision.verdict === 'safe' && phase === 'result') {
+      const p = clamp01((now - match.phaseStartedAt) / 480);
+      darkness = 0.22 * (1 - p);
+      if (p < 0.7) {
+        vfx.push({
+          kind: 'ring',
+          x: 372,
+          y: -98,
+          radius: 95,
+          color: cyanColor,
+          progress: clamp01(p / 0.7),
+        });
+      }
     }
   } else if (phase === 'cutIn' && slot) {
-    // 2-hit combo rush animation leading seamlessly into the `decide` standoff (me=300, foe=420).
+    // 2-hit hyper combo rush leading seamlessly into the `decide` standoff (me=300, foe=420).
     const p = clamp01((now - match.phaseStartedAt) / timing.cutIn);
     const targetFoePose = slotPoses[slot.id]!;
 
@@ -162,45 +211,42 @@ export function stageView(match: Match, now: number): StageView {
           afterimages.push({
             x: lagX,
             y: 0,
-            alpha: Math.max(0, (0.38 - i * 0.09) * (1 - q * 0.35)),
-            rotation: 0.14,
+            alpha: Math.max(0, (0.46 - i * 0.1) * (1 - q * 0.3)),
+            rotation: 0.15,
           });
         }
       }
+      const hit1 = clamp01((q - 0.38) / 0.62);
       me = {
-        ...defaultFighter(q > 0.45 ? 'attack' : 'stand', curMeX),
+        ...defaultFighter(q > 0.42 ? 'attack' : 'stand', curMeX),
         scaleX: 1.07 - 0.04 * q,
         scaleY: 0.94 + 0.04 * q,
         rotation: 0.16,
-        aura: 0.45 + 0.35 * q,
+        aura: 0.55 + 0.35 * q,
+        auraColor: goldColor,
         progress: q,
         afterimages,
       };
-      const hit1 = clamp01((q - 0.42) / 0.58);
       foe = {
         ...defaultFighter(hit1 > 0 ? 'reel' : 'stand', baseFoeX + (426 - baseFoeX) * ease * 0.6 + hit1 * 18),
         rotation: 0.16 * hit1,
         progress: q,
       };
-      speedlines = 0.35 + 0.3 * q;
+      speedlines = 0.45 + 0.35 * q;
+      darkness = 0.45;
+      if (hit1 > 0 && hit1 < 0.42) foeHitFlash = 1 - hit1 / 0.42;
       if (q < 0.6) {
-        vfx.push({
-          kind: 'dust',
-          x: baseMeX,
-          y: 0,
-          dir: 1,
-          progress: clamp01(q / 0.6),
-        });
+        vfx.push({ kind: 'dust', x: baseMeX, y: 0, dir: 1, progress: clamp01(q / 0.6) });
       }
-      if (q >= 0.35) {
-        const sp = clamp01((q - 0.35) / 0.65);
+      if (q >= 0.34) {
+        const sp = clamp01((q - 0.34) / 0.66);
         vfx.push({
           kind: 'slash',
           x: curMeX + 26,
           y: -94,
-          radius: 82,
+          radius: 86,
           dir: 1,
-          color: goldColor,
+          color: cyanColor,
           progress: sp,
         });
         vfx.push({
@@ -208,6 +254,14 @@ export function stageView(match: Match, now: number): StageView {
           x: (curMeX + foe.x) * 0.5 + 14,
           y: -96,
           color: goldColor,
+          progress: sp,
+        });
+        vfx.push({
+          kind: 'ring',
+          x: (curMeX + foe.x) * 0.5 + 14,
+          y: -96,
+          radius: 82,
+          color: cyanColor,
           progress: sp,
         });
       }
@@ -222,7 +276,8 @@ export function stageView(match: Match, now: number): StageView {
         scaleX: 1.09 - 0.06 * ease,
         scaleY: 0.96 + 0.04 * ease,
         rotation: 0.22 * (1 - q * 0.35),
-        aura: 0.85 * (1 - q * 0.4),
+        aura: 0.92 * (1 - q * 0.35),
+        auraColor: crimsonColor,
         progress: q,
         shadowScale: 0.9,
       };
@@ -233,35 +288,46 @@ export function stageView(match: Match, now: number): StageView {
         progress: q,
         shadowScale: targetFoePose === 'down' ? 0.86 : 1,
       };
-      speedlines = 0.88 * (1 - q * 0.25);
+      speedlines = 0.95 * (1 - q * 0.22);
+      darkness = 0.55;
+      foeHitFlash = q < 0.36 ? 1 - q / 0.36 : 0;
+      vfx.push({
+        kind: 'screenSlash',
+        y: -102,
+        angle: -0.18,
+        color: crimsonColor,
+        progress: q,
+      });
       vfx.push({
         kind: 'slash',
         x: curMeX + 30,
         y: -98,
-        radius: 96,
+        radius: 98,
         dir: 1,
-        color: shuColor,
+        color: crimsonColor,
         progress: q,
         heavy: true,
       });
-      if (q < 0.82) {
+      if (q < 0.84) {
         vfx.push({
           kind: 'impact',
           x: (curMeX + curFoeX) * 0.5 + 16,
           y: -100,
           color: goldColor,
-          progress: clamp01(q / 0.82),
+          progress: clamp01(q / 0.84),
           big: true,
+        });
+        vfx.push({
+          kind: 'ring',
+          x: (curMeX + curFoeX) * 0.5 + 16,
+          y: -100,
+          radius: 120,
+          color: goldColor,
+          progress: clamp01(q / 0.84),
         });
       }
       if (q < 0.65) {
-        vfx.push({
-          kind: 'dust',
-          x: curFoeX - 10,
-          y: 0,
-          dir: -1,
-          progress: clamp01(q / 0.65),
-        });
+        vfx.push({ kind: 'dust', x: curFoeX - 10, y: 0, dir: -1, progress: clamp01(q / 0.65) });
       }
     } else {
       const q = easeInOutQuad((p - 0.78) / 0.22);
@@ -270,7 +336,8 @@ export function stageView(match: Match, now: number): StageView {
         scaleX: 1.03 - 0.03 * q,
         scaleY: 0.98 + 0.02 * q,
         rotation: 0.08 * (1 - q),
-        aura: 0.35 * (1 - q),
+        aura: 0.4 * (1 - q),
+        auraColor: goldColor,
         progress: q,
       };
       foe = {
@@ -279,10 +346,12 @@ export function stageView(match: Match, now: number): StageView {
         progress: q,
       };
       speedlines = 0.45 * (1 - q);
+      darkness = 0.55 + (0.18 - 0.55) * q;
     }
   } else if (interrupted && slot) {
     me = defaultFighter('stand', 300);
     foe = defaultFighter(slotPoses[slot.id]!, 420);
+    darkness = 0.18;
   } else if (phase === 'neutral') {
     const breath = Math.sin(now / 650);
     const action = match.playerAction;
@@ -290,7 +359,6 @@ export function stageView(match: Match, now: number): StageView {
     const lastKeisei = match.lastKeisei;
     const lastTask = match.lastTask;
 
-    // Default living idle breathing.
     me = {
       ...defaultFighter('stand', baseMeX),
       scaleX: 1 - breath * 0.01,
@@ -304,18 +372,18 @@ export function stageView(match: Match, now: number): StageView {
 
     // --- Player responsive motion & VFX ---
     if (startup) {
-      // Heavy poke wind-up coil: pulls back sharply with an amber/crimson aura.
       const q = clamp01((now - startup.startedAt) / heavyPokeStartupMs);
       me = {
         ...defaultFighter('stand', baseMeX - 18 * q),
         scaleX: 1 + 0.08 * q,
         scaleY: 1 - 0.11 * q,
         rotation: -0.22 * q,
-        aura: 0.35 + 0.45 * q,
+        aura: 0.45 + 0.45 * q,
+        auraColor: crimsonColor,
         progress: q,
       };
-    } else if (action && action.kind === 'heavyHit' && now >= action.at && now - action.at < 320) {
-      const p = clamp01((now - action.at) / 320);
+    } else if (action && action.kind === 'heavyHit' && now >= action.at && now - action.at < 340) {
+      const p = clamp01((now - action.at) / 340);
       const lunge = 1 - p;
       me = {
         ...defaultFighter('attack', baseMeX + 38 * lunge),
@@ -324,25 +392,35 @@ export function stageView(match: Match, now: number): StageView {
         rotation: 0.16 * lunge,
         progress: p,
       };
-      speedlines = Math.max(speedlines, 0.35 * (1 - p));
+      speedlines = Math.max(speedlines, 0.52 * (1 - p));
+      darkness = Math.max(darkness, 0.24 * (1 - p));
+      foeHitFlash = p < 0.34 ? 1 - p / 0.34 : 0;
       vfx.push({
         kind: 'slash',
         x: me.x + 26,
         y: -94,
-        radius: 94,
+        radius: 96,
         dir: 1,
-        color: shuColor,
+        color: crimsonColor,
         progress: p,
         heavy: true,
       });
-      if (p < 0.78) {
+      if (p < 0.8) {
         vfx.push({
           kind: 'impact',
           x: (me.x + baseFoeX) * 0.5 + 16,
           y: -96,
           color: goldColor,
-          progress: clamp01(p / 0.78),
+          progress: clamp01(p / 0.8),
           big: true,
+        });
+        vfx.push({
+          kind: 'ring',
+          x: (me.x + baseFoeX) * 0.5 + 16,
+          y: -96,
+          radius: 96,
+          color: crimsonColor,
+          progress: clamp01(p / 0.8),
         });
       }
     } else if (action && action.kind === 'heavyWhiff' && match.whiffLockedAt(now)) {
@@ -362,21 +440,15 @@ export function stageView(match: Match, now: number): StageView {
           kind: 'slash',
           x: me.x + 24,
           y: -96,
-          radius: 96,
+          radius: 94,
           dir: 1,
-          color: inkColor,
+          color: 0x5c6880,
           progress: clamp01((now - action.at) / 300),
           heavy: true,
         });
       }
       if (now - action.at < 420) {
-        vfx.push({
-          kind: 'dust',
-          x: baseMeX + 20,
-          y: 0,
-          dir: 1,
-          progress: clamp01((now - action.at) / 420),
-        });
+        vfx.push({ kind: 'dust', x: baseMeX + 20, y: 0, dir: 1, progress: clamp01((now - action.at) / 420) });
       }
     } else if (match.whiffLockedAt(now) && action?.kind === 'pokeWhiff') {
       const dur = match.whiffLockDuration || keiseiWhiffLockMs;
@@ -395,24 +467,18 @@ export function stageView(match: Match, now: number): StageView {
         vfx.push({
           kind: 'slash',
           x: me.x + 24,
-          y: -102,
+          y: -96,
           radius: 68,
           dir: 1,
-          color: inkColor,
+          color: 0x5c6880,
           progress: clamp01((now - action.at) / 210),
         });
       }
       if (now - action.at < 360) {
-        vfx.push({
-          kind: 'dust',
-          x: baseMeX + 10,
-          y: 0,
-          dir: 1,
-          progress: clamp01((now - action.at) / 360),
-        });
+        vfx.push({ kind: 'dust', x: baseMeX + 10, y: 0, dir: 1, progress: clamp01((now - action.at) / 360) });
       }
-    } else if (action && action.kind === 'counter' && now >= action.at && now - action.at < 360) {
-      const p = clamp01((now - action.at) / 360);
+    } else if (action && action.kind === 'counter' && now >= action.at && now - action.at < 380) {
+      const p = clamp01((now - action.at) / 380);
       const isAntiAir = action.taskKind === 'jump';
       const lunge = 1 - p;
       me = {
@@ -421,28 +487,49 @@ export function stageView(match: Match, now: number): StageView {
         scaleX: 1 + 0.06 * lunge,
         scaleY: isAntiAir ? 1 + 0.08 * lunge : 1,
         rotation: isAntiAir ? -0.18 * lunge : 0.14 * lunge,
+        aura: 0.65 * (1 - p),
+        auraColor: cyanColor,
         progress: p,
         shadowScale: isAntiAir ? 0.86 : 1,
       };
-      speedlines = Math.max(speedlines, 0.55 * (1 - p));
+      speedlines = Math.max(speedlines, 0.72 * (1 - p));
+      darkness = Math.max(darkness, 0.35 * (1 - p));
+      foeHitFlash = p < 0.3 ? 1 - p / 0.3 : 0;
+      const impactX = (me.x + baseFoeX) * 0.5 + (isAntiAir ? 0 : 12);
+      const impactY = isAntiAir ? -142 : -100;
+      vfx.push({
+        kind: 'screenSlash',
+        y: impactY,
+        angle: isAntiAir ? -0.45 : -0.12,
+        color: cyanColor,
+        progress: p,
+      });
       vfx.push({
         kind: 'slash',
         x: me.x + (isAntiAir ? 24 : 30),
-        y: isAntiAir ? -146 : -104,
-        radius: isAntiAir ? 92 : 84,
+        y: isAntiAir ? -136 : -96,
+        radius: isAntiAir ? 92 : 86,
         dir: 1,
-        color: shuColor,
+        color: cyanColor,
         progress: p,
         heavy: true,
       });
-      if (p < 0.74) {
+      if (p < 0.78) {
         vfx.push({
           kind: 'impact',
-          x: (me.x + baseFoeX) * 0.5 + (isAntiAir ? 0 : 12),
-          y: isAntiAir ? -152 : -108,
+          x: impactX,
+          y: impactY,
           color: goldColor,
-          progress: clamp01(p / 0.74),
+          progress: clamp01(p / 0.78),
           big: true,
+        });
+        vfx.push({
+          kind: 'ring',
+          x: impactX,
+          y: impactY,
+          radius: 108,
+          color: cyanColor,
+          progress: clamp01(p / 0.78),
         });
       }
     } else if (action && action.kind === 'poke' && now >= action.at && now - action.at < 260) {
@@ -452,14 +539,17 @@ export function stageView(match: Match, now: number): StageView {
         rotation: 0.08 * (1 - p),
         progress: p,
       };
+      if (lastKeisei?.result === 'hit' && p < 0.38) {
+        foeHitFlash = Math.max(foeHitFlash, 1 - p / 0.38);
+      }
       if (p < 0.8) {
         vfx.push({
           kind: 'slash',
           x: me.x + 24,
-          y: -102,
-          radius: 66,
+          y: -96,
+          radius: 68,
           dir: 1,
-          color: inkColor,
+          color: cyanColor,
           progress: clamp01(p / 0.8),
         });
       }
@@ -492,13 +582,10 @@ export function stageView(match: Match, now: number): StageView {
           shadowScale: 1 - arc * 0.48,
         };
         if (p < 0.25) {
-          vfx.push({
-            kind: 'dust',
-            x: baseFoeX,
-            y: 0,
-            dir: -1,
-            progress: clamp01(p / 0.25),
-          });
+          vfx.push({ kind: 'dust', x: baseFoeX, y: 0, dir: -1, progress: clamp01(p / 0.25) });
+        }
+        if (p < 0.32) {
+          vfx.push({ kind: 'ring', x: baseFoeX, y: -12, radius: 68, color: cyanColor, progress: clamp01(p / 0.32) });
         }
       } else if (task.kind === 'rush') {
         if (p < 0.26) {
@@ -508,9 +595,11 @@ export function stageView(match: Match, now: number): StageView {
             scaleX: 1 + 0.08 * q,
             scaleY: 1 - 0.1 * q,
             rotation: 0.08 * q,
-            aura: 0.45 + 0.55 * Math.sin(q * Math.PI),
+            aura: 0.6 + 0.4 * Math.sin(q * Math.PI),
+            auraColor: emeraldColor,
             progress: p,
           };
+          vfx.push({ kind: 'ring', x: baseFoeX + 12 * q, y: -96, radius: 92, color: emeraldColor, progress: q });
         } else {
           const q = (p - 0.26) / 0.74;
           const ease = easeOutCubic(q);
@@ -525,7 +614,7 @@ export function stageView(match: Match, now: number): StageView {
               afterimages.push({
                 x: lagX,
                 y: 0,
-                alpha: Math.max(0, (0.36 - i * 0.09) * (1 - q * 0.45)),
+                alpha: Math.max(0, (0.42 - i * 0.1) * (1 - q * 0.42)),
                 rotation: rot,
               });
             }
@@ -535,42 +624,55 @@ export function stageView(match: Match, now: number): StageView {
             scaleX: 1.06 - 0.06 * q,
             scaleY: 0.95 + 0.05 * q,
             rotation: rot,
-            aura: Math.max(0, 0.85 * (1 - q)),
+            aura: Math.max(0, 0.9 * (1 - q)),
+            auraColor: emeraldColor,
             progress: p,
             afterimages,
           };
-          if (p < 0.55) {
+          if (p < 0.38) {
             vfx.push({
-              kind: 'dust',
+              kind: 'ring',
               x: baseFoeX + 12,
-              y: 0,
-              dir: -1,
-              progress: clamp01((p - 0.26) / 0.29),
+              y: -92,
+              radius: 108,
+              color: goldColor,
+              progress: clamp01((p - 0.26) / 0.12),
             });
+          }
+          if (p < 0.55) {
+            vfx.push({ kind: 'dust', x: baseFoeX + 12, y: 0, dir: -1, progress: clamp01((p - 0.26) / 0.29) });
           }
         }
       } else {
+        // whiff live recovery: clearly punishable!
+        foePunishable = true;
         const stagger = Math.sin(p * Math.PI * 5) * 0.025 * (1 - p);
         foe = {
           ...defaultFighter('windup', baseFoeX - 38 * (1 - p * 0.65)),
           scaleY: 0.92 + 0.08 * p,
           rotation: -0.2 * (1 - p * 0.7) + stagger,
+          punishable: true,
           progress: p,
         };
         if (p < 0.22) {
           vfx.push({
             kind: 'slash',
             x: foe.x - 24,
-            y: -100,
+            y: -96,
             radius: 96,
             dir: -1,
-            color: shuColor,
+            color: crimsonColor,
             progress: clamp01(0.45 + (p / 0.22) * 0.55),
             heavy: true,
           });
         }
       }
-    } else if (match.upcomingTask && match.upcomingTask.windupMs > 0 && now >= match.upcomingTask.at - match.upcomingTask.windupMs && now < match.upcomingTask.at) {
+    } else if (
+      match.upcomingTask &&
+      match.upcomingTask.windupMs > 0 &&
+      now >= match.upcomingTask.at - match.upcomingTask.windupMs &&
+      now < match.upcomingTask.at
+    ) {
       const u = match.upcomingTask;
       const wp = clamp01((now - (u.at - u.windupMs)) / u.windupMs);
       if (u.kind === 'whiff') {
@@ -583,10 +685,10 @@ export function stageView(match: Match, now: number): StageView {
           vfx.push({
             kind: 'slash',
             x: foe.x - 24,
-            y: -100,
+            y: -96,
             radius: 96,
             dir: -1,
-            color: shuColor,
+            color: crimsonColor,
             progress: clamp01(((wp - 0.45) / 0.55) * 0.45),
             heavy: true,
           });
@@ -631,7 +733,7 @@ export function stageView(match: Match, now: number): StageView {
           vfx.push({
             kind: 'impact',
             x: (me.x + foe.x) * 0.5 + 14,
-            y: -104,
+            y: -96,
             color: goldColor,
             progress: clamp01(p / 0.78),
           });
@@ -645,10 +747,18 @@ export function stageView(match: Match, now: number): StageView {
           vfx.push({
             kind: 'impact',
             x: (me.x + foe.x) * 0.5 + 12,
-            y: -104,
+            y: -96,
             color: guardBlue,
             progress: clamp01(p / 0.78),
             big: heavy,
+          });
+          vfx.push({
+            kind: 'ring',
+            x: (me.x + foe.x) * 0.5 + 12,
+            y: -96,
+            radius: heavy ? 86 : 62,
+            color: guardBlue,
+            progress: clamp01(p / 0.78),
           });
         }
       }
@@ -661,6 +771,9 @@ export function stageView(match: Match, now: number): StageView {
     }
   }
 
+  // Copy foe flash flag onto fighter view too for convenience in FighterBody.
+  if (foeHitFlash > 0) foe = { ...foe, hitFlash: foeHitFlash };
+
   const offenseSlot = match.offenseSlot;
   let preview: StagePreview | null = null;
   if (phase === 'neutral' && offenseSlot !== null && match.offenseWindowUntil !== null) {
@@ -670,5 +783,5 @@ export function stageView(match: Match, now: number): StageView {
     preview = { slotId: offenseSlot, kanji: slotObj.kanji, color: slotObj.color, alpha };
   }
 
-  return { me, foe, preview, vfx, speedlines };
+  return { me, foe, preview, vfx, speedlines, darkness, foeHitFlash, foePunishable };
 }
