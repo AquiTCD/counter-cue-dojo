@@ -24,7 +24,7 @@ import type { Grade, Level, OptionId, Pack, Slot } from './types';
 export const timing = {
   roundStart: 1500,
   round: 90_000,
-  cutIn: 680,
+  cutIn: 760,
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
   afterTask: 700,
   decide: 1800,

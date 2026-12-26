@@ -1278,7 +1278,7 @@ button {
   filter: drop-shadow(0 0 18px rgb(45 226 255 / 80%)) drop-shadow(0 3px 0 #0a0e16);
 }
 
-.verdict.lose .verdict-en,
+.verdict.miss .verdict-en,
 .verdict.timeout .verdict-en {
   color: var(--crimson);
 }

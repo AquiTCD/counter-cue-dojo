@@ -1,178 +1,110 @@
 import { Application, extend } from '@pixi/react';
-import { Assets, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { Fighter } from '../Fighter';
 import { FOE, INK } from '../scenes';
+import { drawFighterRig, type FighterStyle } from './fighterRig';
 import { toBasePose, type StageFighterView, type StageVfx, type StageView } from './stageView';
 
-extend({ Container, Graphics, Sprite, Text });
+extend({ Container, Graphics });
 
-const foeTextureUrls: Partial<Record<string, string>> = {
-  stand: `${import.meta.env.BASE_URL}sprites/foe/stand.png`,
-  'jump-windup': `${import.meta.env.BASE_URL}sprites/foe/jump-windup.png`,
-  'rush-windup': `${import.meta.env.BASE_URL}sprites/foe/rush-windup.png`,
-  'whiff-windup': `${import.meta.env.BASE_URL}sprites/foe/whiff-windup.png`,
-  jump: `${import.meta.env.BASE_URL}sprites/foe/jump.png`,
-  rush: `${import.meta.env.BASE_URL}sprites/foe/rush.png`,
-  windup: `${import.meta.env.BASE_URL}sprites/foe/windup.png`,
-  down: `${import.meta.env.BASE_URL}sprites/foe/down.png`,
-  guard: `${import.meta.env.BASE_URL}sprites/foe/guard.png`,
-  reel: `${import.meta.env.BASE_URL}sprites/foe/reel.png`,
-};
-
-const inkTextureUrls: Partial<Record<string, string>> = {
-  stand: `${import.meta.env.BASE_URL}sprites/ink/stand.png`,
-  attack: `${import.meta.env.BASE_URL}sprites/ink/attack.png`,
-  reel: `${import.meta.env.BASE_URL}sprites/ink/reel.png`,
-  jump: `${import.meta.env.BASE_URL}sprites/ink/jump.png`,
-};
-
-function useTextures(urls: Partial<Record<string, string>>): Partial<Record<string, Texture>> | null {
-  const [textures, setTextures] = useState<Partial<Record<string, Texture>> | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    const entries = Object.entries(urls) as [string, string][];
-    Assets.load(entries.map(([, url]) => url)).then((loaded: Record<string, Texture>) => {
-      if (cancelled) return;
-      const byPose: Partial<Record<string, Texture>> = {};
-      for (const [pose, url] of entries) byPose[pose] = loaded[url];
-      setTextures(byPose);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [urls]);
-  return textures;
-}
-
-const poseColors: Record<string, number> = {
-  stand: 0x8a8a8a,
-  jump: 0x2de2ff,
-  down: 0x6e3030,
-  guard: 0x4ca8ff,
-  reel: 0xff334b,
-  attack: 0xffbe2e,
-  rush: 0x2ee68a,
-  windup: 0xff6b35,
-  parry: 0x2de2ff,
-  'jump-windup': 0x1e5c8a,
-  'rush-windup': 0x1f6e49,
-  'whiff-windup': 0x7a2a3f,
-};
-
-function hexColor(cssColor: string): number {
-  return Number.parseInt(cssColor.replace('#', ''), 16);
-}
-
-/** Ground line aligned with the arena floor perspective. */
-const fighterY = 332;
-const fighterHeight = 204;
-const fighterWidth = Math.round((fighterHeight * 56) / 130);
+const defaultFighterY = 332;
 const fighterCenterOffset = 62;
-
-function idleBobY(pose: string, now: number): number {
-  return pose === 'stand' ? Math.sin(now / 900) * 2 : 0;
-}
 
 function FighterBody({
   view,
-  baseColor,
+  style,
   facingLeft,
-  texture,
   now,
+  floorY,
+  unitScale,
 }: {
   view: StageFighterView;
-  baseColor: string;
+  style: FighterStyle;
   facingLeft?: boolean;
-  texture?: Texture;
   now: number;
+  floorY: number;
+  unitScale: number;
 }) {
-  const flip = texture ? 1 : facingLeft ? -1 : 1;
+  const flip = facingLeft ? -1 : 1;
   const lockRatio = view.whiffLockRatio ?? 0;
   const auraColor = view.auraColor ?? (facingLeft ? 0xff334b : 0x2de2ff);
+  const rimColor = view.rimColor ?? (facingLeft ? 0xff475e : 0x2de2ff);
   const hitFlash = view.hitFlash ?? 0;
   const punishable = view.punishable ?? false;
 
   return (
     <>
-      {/* Grounded shadow anchored on the arena floor line. */}
+      {/* Grounded contact + diffuse shadow anchored on the floor line. */}
       <pixiGraphics
         x={view.x + fighterCenterOffset}
-        y={fighterY - 6}
+        y={floorY - 4}
         draw={(g) => {
           g.clear();
-          g.ellipse(0, 0, 58 * view.shadowScale, 12 * view.shadowScale).fill({
+          g.ellipse(0, 0, 56 * view.shadowScale * unitScale, 11 * view.shadowScale * unitScale).fill({
             color: 0x05070c,
-            alpha: 0.28 * view.shadowScale,
+            alpha: 0.3 * view.shadowScale,
           });
-          g.ellipse(0, 0, 42 * view.shadowScale, 6.5 * view.shadowScale).fill({
+          g.ellipse(0, 0, 40 * view.shadowScale * unitScale, 6 * view.shadowScale * unitScale).fill({
             color: 0x05070c,
-            alpha: 0.48 * view.shadowScale,
+            alpha: 0.5 * view.shadowScale,
           });
-          // Subtle neon rim reflection under active player/foe stance
-          g.ellipse(0, 0, 46 * view.shadowScale, 3 * view.shadowScale).fill({
-            color: facingLeft ? 0xff334b : 0x2de2ff,
-            alpha: 0.14 * view.shadowScale,
+          g.ellipse(0, 0, 44 * view.shadowScale * unitScale, 2.8 * view.shadowScale * unitScale).fill({
+            color: rimColor,
+            alpha: 0.2 * view.shadowScale,
           });
         }}
       />
 
-      {/* Trailing ghost silhouettes for high-speed dashes (rush / cutIn combo). */}
+      {/* Trailing ghost silhouettes for high-speed dashes (rush / combo cut-in). */}
       {view.afterimages.map((ghost, i) => (
-        <pixiContainer key={i} x={ghost.x + fighterCenterOffset} y={fighterY + ghost.y} alpha={ghost.alpha}>
-          <pixiContainer scale={{ x: flip * view.scaleX, y: view.scaleY }} rotation={ghost.rotation}>
-            {texture ? (
-              <pixiSprite
-                texture={texture}
-                tint={auraColor}
-                anchor={{ x: 0.5, y: 0.94 }}
-                width={fighterHeight}
-                height={fighterHeight}
-              />
-            ) : (
-              <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
-            )}
-          </pixiContainer>
+        <pixiContainer key={i} x={ghost.x + fighterCenterOffset} y={floorY + ghost.y * unitScale} alpha={ghost.alpha}>
+          <pixiGraphics
+            scale={{ x: flip * unitScale, y: unitScale }}
+            rotation={ghost.rotation}
+            draw={(g) => {
+              g.clear();
+              drawFighterRig(g, ghost.rig, style, now, { rimColor: auraColor, bodyColor: auraColor });
+            }}
+          />
         </pixiContainer>
       ))}
 
-      <pixiContainer x={view.x + fighterCenterOffset} y={fighterY + view.y + idleBobY(view.pose, now)}>
-        {/* Pulsing punish opening reticle behind whiffed opponent. */}
+      <pixiContainer x={view.x + fighterCenterOffset} y={floorY + view.y * unitScale}>
+        {/* Pulsing punish opening reticle behind whiffed/bait-punished opponent. */}
         {punishable && (
           <pixiGraphics
             draw={(g) => {
               g.clear();
               const pulse = 1 + Math.sin(now / 65) * 0.08;
-              const r = 74 * pulse;
-              g.circle(0, -fighterHeight * 0.48, r)
-                .fill({ color: 0xffbe2e, alpha: 0.12 })
-                .stroke({ color: 0xff334b, width: 3.5, alpha: 0.9 });
-              g.circle(0, -fighterHeight * 0.48, r * 0.78).stroke({
-                color: 0xffbe2e,
-                width: 2.2,
-                alpha: 0.85,
-              });
+              const r = 74 * pulse * unitScale;
+              const cy = -98 * unitScale;
+              g.circle(0, cy, r)
+                .fill({ color: 0xffbe2e, alpha: 0.14 })
+                .stroke({ color: 0xff334b, width: 3.5, alpha: 0.92 });
+              g.circle(0, cy, r * 0.78).stroke({ color: 0xffbe2e, width: 2.2, alpha: 0.88 });
               for (let k = 0; k < 4; k += 1) {
                 const a = (k * Math.PI) / 2 + now / 450;
-                g.moveTo(Math.cos(a) * (r - 12), -fighterHeight * 0.48 + Math.sin(a) * (r - 12))
-                  .lineTo(Math.cos(a) * (r + 12), -fighterHeight * 0.48 + Math.sin(a) * (r + 12))
+                g.moveTo(Math.cos(a) * (r - 12 * unitScale), cy + Math.sin(a) * (r - 12 * unitScale))
+                  .lineTo(Math.cos(a) * (r + 12 * unitScale), cy + Math.sin(a) * (r + 12 * unitScale))
                   .stroke({ color: 0xfff5cc, width: 3, alpha: 0.95, cap: 'round' });
               }
             }}
           />
         )}
 
-        {/* Kinetic neon aura ring (rush tell, heavy coil, counter, combo rush). */}
+        {/* Kinetic neon aura ring (rush tell, heavy coil, counter, parry, DP, combo rush). */}
         {view.aura > 0.02 && (
           <pixiGraphics
             draw={(g) => {
               g.clear();
               const pulse = 1 + Math.sin(now / 48) * 0.06;
-              const r = fighterHeight * (0.4 + view.aura * 0.16) * pulse;
-              g.ellipse(0, -fighterHeight * 0.49, r * 0.84, r)
-                .fill({ color: auraColor, alpha: view.aura * 0.2 })
+              const r = (84 + view.aura * 30) * pulse * unitScale;
+              const cy = -96 * unitScale;
+              g.ellipse(0, cy, r * 0.82, r)
+                .fill({ color: auraColor, alpha: view.aura * 0.22 })
                 .stroke({ color: auraColor, width: 4.5, alpha: view.aura * 0.92 });
-              g.ellipse(0, -fighterHeight * 0.49, r * 0.64, r * 0.82).stroke({
+              g.ellipse(0, cy, r * 0.62, r * 0.82).stroke({
                 color: 0xfff6d6,
                 width: 2.2,
                 alpha: view.aura * 0.88,
@@ -181,37 +113,23 @@ function FighterBody({
           />
         )}
 
-        <pixiContainer scale={{ x: flip * view.scaleX, y: view.scaleY }} rotation={view.rotation}>
-          {texture ? (
-            <>
-              <pixiSprite
-                texture={texture}
-                tint={lockRatio > 0 ? 0xff7080 : 0xffffff}
-                anchor={{ x: 0.5, y: 0.94 }}
-                width={fighterHeight}
-                height={fighterHeight}
-              />
-              {/* Bright rim silhouette halo so dark fighters pop cleanly against the dark arena */}
-              {hitFlash > 0.05 && (
-                <pixiGraphics
-                  draw={(g) => {
-                    g.clear();
-                    g.ellipse(0, -fighterHeight * 0.46, 56, fighterHeight * 0.48).fill({
-                      color: 0xffffff,
-                      alpha: hitFlash * 0.55,
-                    });
-                  }}
-                />
-              )}
-            </>
-          ) : (
-            <PlaceholderBlock pose={view.pose} baseColor={baseColor} />
-          )}
-        </pixiContainer>
+        {/* 60fps Articulated Martial-Artist Silhouette Rig */}
+        <pixiGraphics
+          scale={{ x: flip * view.scaleX * unitScale, y: view.scaleY * unitScale }}
+          rotation={view.rotation}
+          draw={(g) => {
+            g.clear();
+            drawFighterRig(g, view.rig, style, now, {
+              rimColor: lockRatio > 0 ? 0xff334b : rimColor,
+              flashAlpha: hitFlash,
+              openHands: view.openHands,
+            });
+          }}
+        />
 
         {/* Unmistakable player whiff recovery lock bar directly above head. */}
         {lockRatio > 0 && (
-          <pixiContainer x={0} y={-fighterHeight - 10}>
+          <pixiContainer x={0} y={-204 * unitScale}>
             <pixiGraphics
               draw={(g) => {
                 g.clear();
@@ -221,10 +139,7 @@ function FighterBody({
                   .fill({ color: 0x0b0e14, alpha: 0.95 })
                   .stroke({ color: 0xff334b, width: 1.8, alpha: 0.95 });
                 g.roundRect(-w / 2, -h / 2, w, h, 2).fill({ color: 0x2c141a, alpha: 0.95 });
-                g.roundRect(-w / 2, -h / 2, Math.max(2, w * lockRatio), h, 2).fill({
-                  color: 0xff334b,
-                  alpha: 1,
-                });
+                g.roundRect(-w / 2, -h / 2, Math.max(2, w * lockRatio), h, 2).fill({ color: 0xff334b, alpha: 1 });
                 g.rect(-w / 2, -h / 2, Math.max(2, w * lockRatio), 2.5).fill({ color: 0xffd1d6, alpha: 0.85 });
                 const drop = (1 - lockRatio) * 8;
                 for (const side of [-1, 1]) {
@@ -236,64 +151,53 @@ function FighterBody({
             />
           </pixiContainer>
         )}
-
-        {!texture && (
-          <pixiText
-            text={view.pose}
-            anchor={0.5}
-            x={0}
-            y={-fighterHeight - 14}
-            style={{ fontSize: 11, fill: baseColor, fontFamily: 'sans-serif' }}
-          />
-        )}
       </pixiContainer>
     </>
   );
 }
 
 /** Dramatic modern fighting-game arena lighting layered over `dojo.webp`. */
-function ArenaAtmosphere({ now }: { now: number }) {
+function ArenaAtmosphere({ now, width, height, floorY }: { now: number; width: number; height: number; floorY: number }) {
   const sway = Math.sin(now / 3200) * 18;
+  const cx = width * 0.5;
   return (
     <pixiContainer>
-      {/* Cool slate-indigo atmospheric tint to unify arena & make dark fighters/neon VFX pop */}
       <pixiGraphics
         draw={(g) => {
           g.clear();
-          g.rect(0, 0, 844, 390).fill({ color: 0x162235, alpha: 0.24 });
-          // Overhead spotlight cone framing center stage
-          g.moveTo(290 + sway * 0.4, 0)
-            .lineTo(554 + sway * 0.4, 0)
-            .lineTo(740 + sway * 0.6, 390)
-            .lineTo(104 + sway * 0.6, 390)
+          g.rect(0, 0, width, height).fill({ color: 0x101a2b, alpha: 0.28 });
+          // Overhead spotlight cone
+          g.moveTo(cx - 130 + sway * 0.4, 0)
+            .lineTo(cx + 130 + sway * 0.4, 0)
+            .lineTo(cx + 320 + sway * 0.6, height)
+            .lineTo(cx - 320 + sway * 0.6, height)
             .closePath()
             .fill({ color: 0xdff6ff, alpha: 0.085 });
           // Left cyan rim beam
           g.moveTo(-20 + sway, 0)
-            .lineTo(150 + sway, 0)
-            .lineTo(310 + sway, 390)
-            .lineTo(60 + sway, 390)
+            .lineTo(140 + sway, 0)
+            .lineTo(290 + sway, height)
+            .lineTo(50 + sway, height)
             .closePath()
-            .fill({ color: 0x2de2ff, alpha: 0.07 });
+            .fill({ color: 0x2de2ff, alpha: 0.075 });
           // Right crimson rim beam
-          g.moveTo(690 - sway, 0)
-            .lineTo(864 - sway, 0)
-            .lineTo(784 - sway, 390)
-            .lineTo(530 - sway, 390)
+          g.moveTo(width - 140 - sway, 0)
+            .lineTo(width + 20 - sway, 0)
+            .lineTo(width - 50 - sway, height)
+            .lineTo(width - 290 - sway, height)
             .closePath()
-            .fill({ color: 0xff334b, alpha: 0.065 });
+            .fill({ color: 0xff334b, alpha: 0.07 });
           // Glossy arena floor band & center line glow
-          g.rect(0, fighterY - 6, 844, 64).fill({ color: 0x0b0f18, alpha: 0.28 });
-          g.rect(40, fighterY - 4, 764, 2).fill({ color: 0x2de2ff, alpha: 0.28 });
-          g.rect(180, fighterY - 3, 484, 1).fill({ color: 0xffffff, alpha: 0.3 });
+          g.rect(0, floorY - 5, width, Math.max(24, height - floorY + 8)).fill({ color: 0x0a0f18, alpha: 0.34 });
+          g.rect(36, floorY - 3, width - 72, 2).fill({ color: 0x2de2ff, alpha: 0.34 });
+          g.rect(width * 0.22, floorY - 2, width * 0.56, 1).fill({ color: 0xffffff, alpha: 0.36 });
         }}
       />
 
-      {/* Floating cyan & gold ember motes */}
       {moteSeeds.map((seed, i) => {
         const t = now / seed.speed + seed.phase;
-        const y = 380 - (((now / seed.speed) * 105 + seed.phase * 42) % 340);
-        const x = seed.x + Math.sin(t) * seed.drift;
+        const y = height - (((now / seed.speed) * 95 + seed.phase * 38) % (height - 20));
+        const x = (seed.x / 844) * width + Math.sin(t) * seed.drift;
         const alpha = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.4));
         return (
           <pixiGraphics
@@ -316,10 +220,10 @@ function ArenaAtmosphere({ now }: { now: number }) {
 
 const speedlineAngles = Array.from({ length: 32 }, (_, i) => (i / 32) * Math.PI * 2 + (i % 3) * 0.03);
 
-function SpeedlinesLayer({ intensity, now }: { intensity: number; now: number }) {
+function SpeedlinesLayer({ intensity, now, width, height }: { intensity: number; now: number; width: number; height: number }) {
   if (intensity <= 0.02) return null;
-  const cx = 422;
-  const cy = 205;
+  const cx = width * 0.5;
+  const cy = height * 0.52;
   const flicker = Math.floor(now / 40) % 2;
   return (
     <pixiGraphics
@@ -327,39 +231,44 @@ function SpeedlinesLayer({ intensity, now }: { intensity: number; now: number })
         g.clear();
         for (let i = 0; i < speedlineAngles.length; i += 1) {
           const angle = speedlineAngles[i]! + (flicker ? 0.045 : 0);
-          const inner = 205 + ((i * 53 + flicker * 31) % 75);
-          const outer = 540;
+          const inner = width * 0.24 + ((i * 53 + flicker * 31) % 75);
+          const outer = width * 0.68;
           const color = i % 4 === 0 ? 0xffbe2e : i % 4 === 1 ? 0x2de2ff : i % 4 === 2 ? 0xffffff : 0x0b0e14;
           const w = i % 4 === 0 ? 4 : 2 + (i % 3);
           g.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner)
             .lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer)
-            .stroke({
-              color,
-              width: w,
-              alpha: intensity * (color === 0x0b0e14 ? 0.45 : 0.72),
-            });
+            .stroke({ color, width: w, alpha: intensity * (color === 0x0b0e14 ? 0.45 : 0.72) });
         }
       }}
     />
   );
 }
 
-/** Explosive multi-layered arcade VFX driven by `stageView().vfx`. */
-function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
+function drawHexagon(g: Graphics, r: number): void {
+  const pts: number[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI) / 3 - Math.PI / 6;
+    pts.push(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  g.poly(pts);
+}
+
+/** Explosive multi-layered arcade VFX including thrust, shield/parry/shatter, grab/tech/whiff, and flamePillar. */
+function StageVfxLayer({ vfx, floorY, unitScale, width }: { vfx: StageVfx[]; floorY: number; unitScale: number; width: number }) {
   if (vfx.length === 0) return null;
   return (
     <pixiContainer>
       {vfx.map((fx, i) => {
         if (fx.kind === 'screenSlash') {
           const alpha = Math.max(0, 1 - fx.progress * 0.95);
-          const halfW = 540;
-          const thickness = (1 - fx.progress * 0.78) * 34;
+          const halfW = width * 0.68;
+          const thickness = (1 - fx.progress * 0.78) * 32 * unitScale;
           const dy = Math.tan(fx.angle) * halfW;
           return (
             <pixiGraphics
               key={`sslash-${i}`}
-              x={422}
-              y={fighterY + fx.y}
+              x={width * 0.5}
+              y={floorY + fx.y * unitScale}
               draw={(g) => {
                 g.clear();
                 g.moveTo(-halfW, -dy)
@@ -372,14 +281,160 @@ function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
             />
           );
         }
+        if (fx.kind === 'thrust') {
+          const alpha = Math.max(0, 1 - fx.progress * 0.92);
+          const len = fx.length * (0.45 + fx.progress * 0.75) * unitScale;
+          const h = (16 - fx.progress * 11) * unitScale;
+          return (
+            <pixiGraphics
+              key={`thrust-${i}`}
+              x={fx.x + fighterCenterOffset}
+              y={floorY + fx.y * unitScale}
+              draw={(g) => {
+                g.clear();
+                // Sharp horizontal piercing lance (distinct from heavy curved slash!)
+                g.poly([0, -h * 0.45, fx.dir * len, 0, 0, h * 0.45]).fill({ color: fx.color, alpha: alpha * 0.85 });
+                g.poly([fx.dir * len * 0.15, -h * 0.2, fx.dir * len * 1.08, 0, fx.dir * len * 0.15, h * 0.2]).fill({
+                  color: 0xffffff,
+                  alpha: alpha * 0.96,
+                });
+              }}
+            />
+          );
+        }
+        if (fx.kind === 'shield') {
+          const alpha = Math.max(0, fx.style === 'shatter' ? 1 - fx.progress : 0.92 - fx.progress * 0.55);
+          const r = fx.radius * unitScale * (fx.style === 'shatter' ? 0.8 + fx.progress * 0.4 : 0.78 + fx.progress * 0.32);
+          return (
+            <pixiGraphics
+              key={`shield-${i}`}
+              x={fx.x + fighterCenterOffset}
+              y={floorY + fx.y * unitScale}
+              draw={(g) => {
+                g.clear();
+                if (fx.style === 'shatter') {
+                  // Exploding crystalline parry shards when throw shatters parry!
+                  for (let k = 0; k < 8; k += 1) {
+                    const a = (k * Math.PI) / 4 + 0.2;
+                    const dist = r * (0.35 + fx.progress * 1.15);
+                    const sz = (14 - fx.progress * 8) * unitScale;
+                    const sx = Math.cos(a) * dist;
+                    const sy = Math.sin(a) * dist;
+                    g.poly([
+                      sx + Math.cos(a) * sz,
+                      sy + Math.sin(a) * sz,
+                      sx + Math.cos(a + 2.1) * sz * 0.6,
+                      sy + Math.sin(a + 2.1) * sz * 0.6,
+                      sx + Math.cos(a - 2.1) * sz * 0.6,
+                      sy + Math.sin(a - 2.1) * sz * 0.6,
+                    ])
+                      .fill({ color: fx.color, alpha: alpha * 0.85 })
+                      .stroke({ color: 0xffffff, width: 1.5, alpha });
+                  }
+                } else {
+                  drawHexagon(g, r);
+                  g.fill({ color: fx.color, alpha: fx.style === 'parry' ? alpha * 0.24 : alpha * 0.18 }).stroke({
+                    color: fx.color,
+                    width: (fx.style === 'parry' ? 4.5 : 3.5) * unitScale,
+                    alpha,
+                  });
+                  if (fx.style === 'parry') {
+                    drawHexagon(g, r * 0.72);
+                    g.stroke({ color: 0xffffff, width: 2.5 * unitScale, alpha: alpha * 0.92 });
+                    g.circle(0, 0, r * 1.18).stroke({ color: fx.color, width: 2, alpha: alpha * 0.55 });
+                  }
+                }
+              }}
+            />
+          );
+        }
+        if (fx.kind === 'grab') {
+          const alpha = Math.max(0, 1 - fx.progress * 0.9);
+          const r = (fx.style === 'tech' ? 54 : 38) * (0.65 + fx.progress * 0.65) * unitScale;
+          return (
+            <pixiGraphics
+              key={`grab-${i}`}
+              x={fx.x + fighterCenterOffset}
+              y={floorY + fx.y * unitScale}
+              draw={(g) => {
+                g.clear();
+                if (fx.style === 'whiff') {
+                  // Hollow dashed broken ring signaling missed throw / punish!
+                  for (let k = 0; k < 4; k += 1) {
+                    const start = k * (Math.PI / 2) + 0.22;
+                    g.arc(0, 0, r, start, start + 0.72).stroke({
+                      color: fx.color,
+                      width: 4 * unitScale,
+                      alpha,
+                      cap: 'round',
+                    });
+                  }
+                  // Crossed X crack inside
+                  const d = 14 * unitScale;
+                  g.moveTo(-d, -d).lineTo(d, d).stroke({ color: 0xffbe2e, width: 3 * unitScale, alpha });
+                  g.moveTo(d, -d).lineTo(-d, d).stroke({ color: 0xffbe2e, width: 3 * unitScale, alpha });
+                } else if (fx.style === 'tech') {
+                  // Violent clash X shock burst for throw tech!
+                  g.circle(0, 0, r).stroke({ color: fx.color, width: 6 * unitScale, alpha });
+                  for (let k = 0; k < 8; k += 1) {
+                    const a = (k * Math.PI) / 4;
+                    g.moveTo(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3)
+                      .lineTo(Math.cos(a) * r * 1.45, Math.sin(a) * r * 1.45)
+                      .stroke({ color: k % 2 === 0 ? 0xffffff : fx.color, width: 3.8 * unitScale, alpha });
+                  }
+                } else {
+                  g.circle(0, 0, r).fill({ color: fx.color, alpha: alpha * 0.2 }).stroke({
+                    color: fx.color,
+                    width: 4.5 * unitScale,
+                    alpha,
+                  });
+                  g.circle(0, 0, r * 0.68).stroke({ color: 0xffffff, width: 2 * unitScale, alpha: alpha * 0.85 });
+                }
+              }}
+            />
+          );
+        }
+        if (fx.kind === 'flamePillar') {
+          const alpha = Math.max(0, 1 - fx.progress * 0.92);
+          const h = fx.height * (0.45 + fx.progress * 0.72) * unitScale;
+          const w = (48 - fx.progress * 18) * unitScale;
+          return (
+            <pixiGraphics
+              key={`flame-${i}`}
+              x={fx.x + fighterCenterOffset}
+              y={floorY + fx.y * unitScale}
+              draw={(g) => {
+                g.clear();
+                // Rising crimson-gold Shoryuken dragon flame column
+                g.poly([-w, 0, -w * 0.45, -h * 0.72, 0, -h, w * 0.45, -h * 0.72, w, 0]).fill({
+                  color: fx.color,
+                  alpha: alpha * 0.48,
+                });
+                g.poly([-w * 0.56, 0, -w * 0.22, -h * 0.78, 0, -h * 1.05, w * 0.22, -h * 0.78, w * 0.56, 0]).fill({
+                  color: 0xffbe2e,
+                  alpha: alpha * 0.65,
+                });
+                // Spiral fire ribbons wrapping the pillar
+                for (let s = 0; s < 3; s += 1) {
+                  const yRing = -h * (0.2 + s * 0.28 + fx.progress * 0.14);
+                  g.ellipse(0, yRing, w * (1.15 - s * 0.16), 9 * unitScale).stroke({
+                    color: s === 2 ? 0xffffff : 0xffbe2e,
+                    width: 3 * unitScale,
+                    alpha: alpha * 0.85,
+                  });
+                }
+              }}
+            />
+          );
+        }
         if (fx.kind === 'ring') {
           const alpha = Math.max(0, 1 - fx.progress);
-          const r = fx.radius * (0.28 + fx.progress * 0.92);
+          const r = fx.radius * (0.28 + fx.progress * 0.92) * unitScale;
           return (
             <pixiGraphics
               key={`ring-${i}`}
               x={fx.x + fighterCenterOffset}
-              y={fighterY + fx.y}
+              y={floorY + fx.y * unitScale}
               draw={(g) => {
                 g.clear();
                 g.circle(0, 0, r).stroke({
@@ -405,24 +460,24 @@ function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
             <pixiGraphics
               key={`slash-${i}`}
               x={fx.x + fighterCenterOffset}
-              y={fighterY + fx.y}
+              y={floorY + fx.y * unitScale}
               draw={(g) => {
                 g.clear();
-                g.arc(0, 0, fx.radius + 2, start, end).stroke({
+                g.arc(0, 0, (fx.radius + 2) * unitScale, start, end).stroke({
                   color: 0x0b0e14,
-                  width: (fx.heavy ? 22 : 13) * (1 - fx.progress * 0.5),
+                  width: (fx.heavy ? 22 : 13) * (1 - fx.progress * 0.5) * unitScale,
                   alpha: alpha * 0.85,
                   cap: 'round',
                 });
-                g.arc(0, 0, fx.radius, start + 0.04, end).stroke({
+                g.arc(0, 0, fx.radius * unitScale, start + 0.04, end).stroke({
                   color: fx.color,
-                  width: (fx.heavy ? 13 : 7.5) * (1 - fx.progress * 0.45),
+                  width: (fx.heavy ? 13 : 7.5) * (1 - fx.progress * 0.45) * unitScale,
                   alpha,
                   cap: 'round',
                 });
-                g.arc(0, 0, fx.radius - 4, start + 0.12, end).stroke({
+                g.arc(0, 0, (fx.radius - 4) * unitScale, start + 0.12, end).stroke({
                   color: 0xffffff,
-                  width: (fx.heavy ? 4.8 : 2.8) * (1 - fx.progress * 0.52),
+                  width: (fx.heavy ? 4.8 : 2.8) * (1 - fx.progress * 0.52) * unitScale,
                   alpha: alpha * 0.96,
                   cap: 'round',
                 });
@@ -432,7 +487,7 @@ function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
         }
         if (fx.kind === 'impact') {
           const alpha = Math.max(0, 1 - fx.progress);
-          const outerR = (fx.big ? 68 : 40) * (0.32 + fx.progress * 0.95);
+          const outerR = (fx.big ? 68 : 40) * (0.32 + fx.progress * 0.95) * unitScale;
           const sparkStart = outerR * 0.48;
           const sparkEnd = outerR * 1.65;
           const rayCount = fx.big ? 12 : 8;
@@ -441,11 +496,11 @@ function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
             <pixiGraphics
               key={`impact-${i}`}
               x={fx.x + fighterCenterOffset}
-              y={fighterY + fx.y}
+              y={floorY + fx.y * unitScale}
               draw={(g) => {
                 g.clear();
                 if (fx.progress < 0.35) {
-                  g.circle(0, 0, (fx.big ? 36 : 20) * (1 - fx.progress * 1.9)).fill({
+                  g.circle(0, 0, (fx.big ? 36 : 20) * (1 - fx.progress * 1.9) * unitScale).fill({
                     color: 0xffffff,
                     alpha: (1 - fx.progress / 0.35) * 0.92,
                   });
@@ -475,7 +530,7 @@ function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
                 for (let k = 0; k < dropCount; k += 1) {
                   const a = k * 0.92 + 0.35;
                   const dist = outerR * (0.78 + (k % 4) * 0.28);
-                  const r = (fx.big ? 4.6 : 3) * (1 - fx.progress * 0.58);
+                  const r = (fx.big ? 4.6 : 3) * (1 - fx.progress * 0.58) * unitScale;
                   g.circle(Math.cos(a) * dist, Math.sin(a) * dist, Math.max(0.8, r)).fill({
                     color: k % 2 === 0 ? 0xffffff : fx.color,
                     alpha: alpha * 0.92,
@@ -491,14 +546,14 @@ function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
           <pixiGraphics
             key={`dust-${i}`}
             x={fx.x + fighterCenterOffset}
-            y={fighterY}
+            y={floorY}
             draw={(g) => {
               g.clear();
               for (let k = 0; k < 4; k += 1) {
-                const px = -fx.dir * (8 + k * 16) * fx.progress - fx.dir * k * 4;
-                const py = -5 - (8 + k * 5) * fx.progress;
-                const rx = 12 + (14 + k * 4) * fx.progress;
-                const ry = 6 + (6 + k * 2) * fx.progress;
+                const px = (-fx.dir * (8 + k * 16) * fx.progress - fx.dir * k * 4) * unitScale;
+                const py = (-5 - (8 + k * 5) * fx.progress) * unitScale;
+                const rx = (12 + (14 + k * 4) * fx.progress) * unitScale;
+                const ry = (6 + (6 + k * 2) * fx.progress) * unitScale;
                 g.ellipse(px, py, rx, ry).fill({
                   color: k === 3 ? 0x2de2ff : 0xdbe6f5,
                   alpha: k === 3 ? alpha * 0.26 : alpha,
@@ -512,28 +567,18 @@ function StageVfxLayer({ vfx }: { vfx: StageVfx[] }) {
   );
 }
 
-function PlaceholderBlock({ pose, baseColor }: { pose: string; baseColor: string }) {
-  const tint = poseColors[pose] ?? hexColor(baseColor);
-  return (
-    <pixiGraphics
-      draw={(g) => {
-        g.clear();
-        g.roundRect(-fighterWidth / 2, -fighterHeight, fighterWidth, fighterHeight, 10).fill({ color: tint });
-      }}
-    />
-  );
-}
-
 interface PixiSceneProps {
   view: StageView;
-  foeTextures: Partial<Record<string, Texture>> | null;
-  inkTextures: Partial<Record<string, Texture>> | null;
   now: number;
   impact: number;
   shakeX: number;
   shakeY: number;
   flashAlpha: number;
   flashColor: number;
+  stageWidth: number;
+  stageHeight: number;
+  floorY: number;
+  unitScale: number;
 }
 
 const moteCount = 24;
@@ -547,38 +592,41 @@ const moteSeeds = Array.from({ length: moteCount }, (_, i) => ({
 
 function PixiScene({
   view,
-  foeTextures,
-  inkTextures,
   now,
   impact,
   shakeX,
   shakeY,
   flashAlpha,
   flashColor,
+  stageWidth,
+  stageHeight,
+  floorY,
+  unitScale,
 }: PixiSceneProps) {
-  const pulse = 1 + impact * 0.075;
+  const pulse = 1 + impact * 0.07;
+  const cx = stageWidth * 0.5;
   return (
     <>
-      <ArenaAtmosphere now={now} />
+      <ArenaAtmosphere now={now} width={stageWidth} height={stageHeight} floorY={floorY} />
       {view.darkness > 0.01 && (
         <pixiGraphics
           draw={(g) => {
             g.clear();
-            g.rect(0, 0, 844, 390).fill({ color: 0x070a12, alpha: view.darkness });
+            g.rect(0, 0, stageWidth, stageHeight).fill({ color: 0x070a12, alpha: view.darkness });
           }}
         />
       )}
-      <SpeedlinesLayer intensity={view.speedlines} now={now} />
-      <pixiContainer scale={pulse} pivot={{ x: 422, y: fighterY }} x={422 + shakeX} y={fighterY + shakeY}>
-        <FighterBody view={view.me} baseColor={INK} texture={inkTextures?.[view.me.pose]} now={now} />
-        <FighterBody view={view.foe} baseColor={FOE} facingLeft texture={foeTextures?.[view.foe.pose]} now={now} />
-        <StageVfxLayer vfx={view.vfx} />
+      <SpeedlinesLayer intensity={view.speedlines} now={now} width={stageWidth} height={stageHeight} />
+      <pixiContainer scale={pulse} pivot={{ x: cx, y: floorY }} x={cx + shakeX} y={floorY + shakeY}>
+        <FighterBody view={view.me} style="martial" now={now} floorY={floorY} unitScale={unitScale} />
+        <FighterBody view={view.foe} style="ronin" facingLeft now={now} floorY={floorY} unitScale={unitScale} />
+        <StageVfxLayer vfx={view.vfx} floorY={floorY} unitScale={unitScale} width={stageWidth} />
       </pixiContainer>
       {flashAlpha > 0.01 && (
         <pixiGraphics
           draw={(g) => {
             g.clear();
-            g.rect(0, 0, 844, 390).fill({ color: flashColor, alpha: flashAlpha });
+            g.rect(0, 0, stageWidth, stageHeight).fill({ color: flashColor, alpha: flashAlpha });
           }}
         />
       )}
@@ -619,6 +667,10 @@ export function Stage({
   shakeY = 0,
   flashAlpha = 0,
   flashColor = 0xffbe2e,
+  stageWidth = 844,
+  stageHeight = 390,
+  floorY = defaultFighterY,
+  fighterScale = 1,
 }: {
   view: StageView;
   scale: number;
@@ -628,11 +680,13 @@ export function Stage({
   shakeY?: number;
   flashAlpha?: number;
   flashColor?: number;
+  stageWidth?: number;
+  stageHeight?: number;
+  floorY?: number;
+  fighterScale?: number;
 }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const foeTextures = useTextures(foeTextureUrls);
-  const inkTextures = useTextures(inkTextureUrls);
   const resolution = Math.min(window.devicePixelRatio * scale, 3);
 
   useEffect(() => {
@@ -655,8 +709,8 @@ export function Stage({
         <div className="pixi-stage" style={{ opacity: ready ? 1 : 0 }}>
           <PixiErrorBoundary onFail={() => setFailed(true)}>
             <Application
-              width={844}
-              height={390}
+              width={stageWidth}
+              height={stageHeight}
               resolution={resolution}
               autoDensity
               backgroundAlpha={0}
@@ -665,14 +719,16 @@ export function Stage({
             >
               <PixiScene
                 view={view}
-                foeTextures={foeTextures}
-                inkTextures={inkTextures}
                 now={now}
                 impact={impact}
                 shakeX={shakeX}
                 shakeY={shakeY}
                 flashAlpha={flashAlpha}
                 flashColor={flashColor}
+                stageWidth={stageWidth}
+                stageHeight={stageHeight}
+                floorY={floorY}
+                unitScale={fighterScale}
               />
             </Application>
           </PixiErrorBoundary>

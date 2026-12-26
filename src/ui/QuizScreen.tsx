@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cellOf } from '../core/judge';
 import { Quiz } from '../core/quiz';
 import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
-import { Fighter } from './Fighter';
-import { scenes, slotPoses, type Pose } from './scenes';
+import { Stage } from './pixi/FighterSprite';
+import { quizStageView } from './pixi/stageView';
 import { gradeMarks } from './text';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;
@@ -15,12 +15,28 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
   const [quiz] = useState(() => new Quiz(sf6, levelId, Date.now() >>> 0));
   const [hint, setHint] = useState(false);
   const [, setVersion] = useState(0);
+  const answeredAt = useRef(0);
+  const clockRef = useRef(0);
   const refresh = () => setVersion((v) => v + 1);
   const { slot, explanation, level } = quiz;
 
+  useEffect(() => {
+    let frame = 0;
+    const start = performance.now();
+    const loop = (stamp: number) => {
+      clockRef.current = stamp - start;
+      setVersion((v) => v + 1);
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   const answer = (option: OptionId) => {
     unlockAudio();
-    play(quiz.answer(option).correct ? 'hit' : 'bad');
+    const res = quiz.answer(option);
+    answeredAt.current = clockRef.current;
+    play(res.correct ? 'hit' : 'bad');
     refresh();
   };
 
@@ -30,7 +46,14 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
     refresh();
   };
 
-  const [me, foe]: [Pose, Pose] = explanation ? scenes[explanation.observation]! : ['stand', slotPoses[slot.id]!];
+  const elapsed = explanation ? Math.max(0, clockRef.current - answeredAt.current) : 0;
+  const view = quizStageView(
+    slot.id,
+    explanation ? explanation.observation : null,
+    explanation ? explanation.correct : null,
+    elapsed,
+    clockRef.current,
+  );
 
   return (
     <div className="screen arena-backdrop quiz">
@@ -49,8 +72,15 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
         </div>
 
         <div className="quiz-stage">
-          <Fighter pose={me} color="#2de2ff" x={270} />
-          <Fighter pose={foe} color="#ff475e" x={410} facingLeft />
+          <Stage
+            view={view}
+            scale={1}
+            now={clockRef.current}
+            stageWidth={764}
+            stageHeight={196}
+            floorY={174}
+            fighterScale={0.78}
+          />
         </div>
 
         {!explanation ? (

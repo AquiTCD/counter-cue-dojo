@@ -106,7 +106,7 @@ describe('round end and pause', () => {
 describe('agreed numbers', () => {
   test('timing matches the plan', () => {
     expect([timing.round, timing.cutIn, timing.afterTask, timing.decide, timing.delayedFrom]).toEqual([
-      90_000, 680, 700, 1800, 900,
+      90_000, 760, 700, 1800, 900,
     ]);
     expect(tempoRanges).toEqual({ slow: [3000, 15000], fast: [2000, 7000] });
   });
