@@ -54,10 +54,10 @@ export function Title(props: {
 
       <div className="title-core">
         <div className="title-eyebrow">
-          <span className="title-badge">TRAINING ARENA</span>
-          <span className="title-ja-tag">カンキュー道場</span>
+          <span className="title-badge">看・究</span>
+          <span className="title-ja-tag">COUNTER-CUE</span>
         </div>
-        <h1 className="title">COUNTER-CUE</h1>
+        <h1 className="title">カンキュー道場</h1>
         <div className="title-divider" aria-hidden="true">
           <span className="left" />
           <i />
@@ -201,7 +201,7 @@ function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange
   };
   return (
     <div className="layout-editor" role="group" aria-label="ボタン配置">
-      <span className="layout-title">BUTTON LAYOUT</span>
+      <span className="layout-title">ボタン配置</span>
       <div className="layout-cabinet">
         <div className="layout-grid">
           {layoutPositions.map((pos) => {
@@ -325,7 +325,7 @@ export function Result(props: {
     <div className="screen arena-backdrop result">
       <div className="arcade-panel result-panel">
         <div className="result-hero">
-          <span className="result-en">BATTLE RESULT</span>
+          <span className="result-en">試合結果</span>
           <div className="result-stat primary">
             <span className="result-stat-label">読み率</span>
             <strong>{percent(readRate)}</strong>

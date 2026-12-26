@@ -29,12 +29,12 @@ const counterCallouts: Record<TaskKind, { en: string; ja: string }> = {
   whiff: { en: 'PUNISH!!', ja: '差し返し！' },
 };
 const levelBadges: Record<string, string> = {
-  intro: 'INTRO',
-  middle: 'MIDDLE',
-  advanced: 'ADV',
-  expert: 'EXPERT',
+  intro: '入門',
+  middle: '中級',
+  advanced: '上級',
+  expert: '達人',
 };
-const slotEnglish: Record<string, string> = { A: 'DOWN', B: 'GUARD', C: 'REEL' };
+const slotEnglish: Record<string, string> = { A: '起・不利', B: '守・有利', C: '当・有利' };
 
 const portraitQuery = '(orientation: portrait)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -304,7 +304,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   if (phase === 'roundStart') {
     banner = (
       <div className="banner">
-        <span className="banner-en">ROUND {match.round}</span>
+        <span className="banner-en">いざ尋常に</span>
         <span className="banner-ja">第 {match.round} 戦</span>
       </div>
     );
@@ -312,7 +312,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   if (phase === 'roundBreak') {
     banner = (
       <div className="banner">
-        <span className="banner-en">INTERMISSION</span>
+        <span className="banner-en">一息入れよ</span>
         <span className="banner-ja">仕切り直し</span>
       </div>
     );
@@ -320,11 +320,13 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
   return (
     <div className="game">
-      {/* === Classic Fighting-Game Top Battle Bar === */}
+      {/* === Samurai Fighting-Game Top Battle Bar === */}
       <header className="battle-bar">
         <div className="bar-wing left">
           <div className="bar-meta">
-            <span className="fighter-tag p1">YOU</span>
+            <span className="fighter-tag p1">
+              己 <small>YOU</small>
+            </span>
             <span className="round-orbs" aria-label={`第 ${match.round} / ${config.rounds} 戦`}>
               {Array.from({ length: config.rounds }, (_, i) => (
                 <i
@@ -333,29 +335,31 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
                 />
               ))}
             </span>
-            {offenseLit && <span className="bar-alert gold">OFFENSE READY</span>}
+            {offenseLit && <span className="bar-alert gold">攻勢！</span>}
           </div>
           <div className={`gauge p1 ${offenseLit ? 'ignited' : ''}`}>
             <div className="gauge-fill" style={{ width: `${Math.round(momentumFill * 100)}%` }} />
           </div>
           {streakRef.current >= 2 && (
             <div className="chain-counter" aria-hidden="true">
-              <strong>{streakRef.current}</strong> <span>CHAIN</span>
+              <strong>{streakRef.current}</strong> <span>連撃</span>
             </div>
           )}
         </div>
 
         <div className={`arcade-clock ${secondsLeft <= 5 ? 'critical' : secondsLeft <= 10 ? 'warning' : ''}`}>
-          <span className="clock-label">TIME</span>
+          <span className="clock-label">刻</span>
           <span className="clock-num">{secondsLeft}</span>
         </div>
 
         <div className="bar-wing right">
           <div className="bar-meta right">
-            {phase === 'neutral' && task && <span className="bar-alert red">{taskEnglish[task.kind]}!</span>}
+            {phase === 'neutral' && task && <span className="bar-alert red">{taskLabels[task.kind]}！</span>}
             {interrupted && slot && <span className="bar-alert slot">{slotEnglish[slot.id] ?? slot.id}</span>}
-            <span className="level-chip">{levelBadges[match.level.id] ?? match.level.id.toUpperCase()}</span>
-            <span className="fighter-tag p2">RIVAL</span>
+            <span className="level-chip">{levelBadges[match.level.id] ?? match.level.id}</span>
+            <span className="fighter-tag p2">
+              <small>RIVAL</small> 敵
+            </span>
           </div>
           <div className={`gauge p2 ${task ? 'danger' : ''}`}>
             <div
@@ -410,11 +414,12 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         <div className={`task-feedback ${feedback.result}`}>
           {feedback.result === 'hit' ? (
             <>
-              <span className="fb-en">{counterCallouts[feedback.kind].en}</span>
               <span className="fb-ja">{counterCallouts[feedback.kind].ja}</span>
+              <span className="fb-en">{counterCallouts[feedback.kind].en}</span>
             </>
           ) : (
             <>
+              <span className="fb-ja">失</span>
               <span className="fb-en">MISS</span>
               {feedback.reason && (
                 <span className="task-feedback-reason">
@@ -434,18 +439,18 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         >
           {keiseiFeedback.result === 'hit' ? (
             <>
-              <span className="fb-en">HIT!</span>
-              <span className="fb-ja">当</span>
+              <span className="fb-ja">当！</span>
+              <span className="fb-en">HIT</span>
             </>
           ) : keiseiFeedback.result === 'whiff' ? (
             <>
-              <span className="fb-en">WHIFF!</span>
-              <span className="fb-ja">空振り</span>
+              <span className="fb-ja">空振り！</span>
+              <span className="fb-en">WHIFF</span>
             </>
           ) : (
             <>
-              <span className="fb-en">GUARD</span>
               <span className="fb-ja">守</span>
+              <span className="fb-en">GUARD</span>
             </>
           )}
         </div>
@@ -457,7 +462,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             {slot.kanji}
           </span>
           <div className="cutin-text">
-            {phase === 'cutIn' && <span className="cutin-en">OFFENSE RUSH!!</span>}
+            {phase === 'cutIn' && <span className="cutin-en">攻勢一閃</span>}
             <span className="cutin-label">{slot.label}</span>
           </div>
         </div>
@@ -482,16 +487,24 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
       {decision && (
         <div className={`verdict ${decision.verdict}`} role="status">
+          <strong>
+            {decision.verdict === 'read'
+              ? '読み切り！'
+              : decision.verdict === 'safe'
+                ? '堅実'
+                : decision.verdict === 'timeout'
+                  ? '時間切れ'
+                  : verdictLabels[decision.verdict]}
+          </strong>
           <span className="verdict-en">
             {decision.verdict === 'read'
-              ? 'READ!!'
+              ? 'DECISIVE READ'
               : decision.verdict === 'safe'
                 ? 'SOLID'
                 : decision.verdict === 'timeout'
                   ? 'TIME UP'
                   : 'MISS'}
           </span>
-          <strong>{verdictLabels[decision.verdict]}</strong>
           {decision.observation && (
             <span className="verdict-detail">
               {decision.grade && gradeMarks[decision.grade]} {observationLabels[decision.observation]}
@@ -572,7 +585,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           [offenseLit && 'glow', phase === 'decide' && decideDims.includes('offense') && 'dim']
             .filter(Boolean)
             .join(' '),
-          offenseLit ? 'NOW!' : 'GO',
+          offenseLit ? '今！' : 'GO',
         )}
       </div>
 
