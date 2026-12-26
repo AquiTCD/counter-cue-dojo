@@ -301,11 +301,12 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];
 
   let banner: ReactNode = null;
+  const roundKanji = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   if (phase === 'roundStart') {
     banner = (
       <div className="banner">
         <span className="banner-en">いざ尋常に</span>
-        <span className="banner-ja">第 {match.round} 戦</span>
+        <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
       </div>
     );
   }
