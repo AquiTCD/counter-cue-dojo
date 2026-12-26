@@ -2,6 +2,7 @@ import { Application, extend } from '@pixi/react';
 import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { Fighter } from '../Fighter';
+import type { HitStopTarget } from '../feedback';
 import { FOE, INK } from '../scenes';
 import { toBasePose, type StageFighterView, type StagePose, type StageVfx, type StageView } from './stageView';
 
@@ -125,6 +126,7 @@ function FighterBody({
   now,
   floorY,
   unitScale,
+  jitterX = 0,
 }: {
   view: StageFighterView;
   sprites: SpriteMap;
@@ -132,6 +134,7 @@ function FighterBody({
   now: number;
   floorY: number;
   unitScale: number;
+  jitterX?: number;
 }) {
   const lockRatio = view.whiffLockRatio ?? 0;
   const auraColor = view.auraColor ?? (facingLeft ? 0xd92b1e : 0x5ea8e6);
@@ -142,15 +145,22 @@ function FighterBody({
   const entry = sprites[view.pose] ?? sprites.stand;
   const size = fighterHeight * unitScale;
   const rimOff = 2.2 * unitScale;
+  const floorGlowAlpha = hitFlash > 0.1 ? Math.min(0.42, hitFlash * 0.42) : view.aura > 0.15 ? view.aura * 0.28 : 0;
 
   return (
     <>
       {/* Grounded contact + diffuse shadow anchored on the arena floor line. */}
       <pixiGraphics
-        x={view.x + fighterCenterOffset}
+        x={view.x + fighterCenterOffset + jitterX}
         y={floorY - 4}
         draw={(g) => {
           g.clear();
+          if (floorGlowAlpha > 0.01) {
+            g.ellipse(0, 2, 82 * unitScale, 13 * unitScale).fill({
+              color: hitFlash > 0.1 ? 0xfff0c4 : auraColor,
+              alpha: floorGlowAlpha,
+            });
+          }
           g.ellipse(0, 0, 56 * view.shadowScale * unitScale, 11 * view.shadowScale * unitScale).fill({
             color: 0x05070c,
             alpha: 0.34 * view.shadowScale,
@@ -184,7 +194,7 @@ function FighterBody({
         );
       })}
 
-      <pixiContainer x={view.x + fighterCenterOffset} y={floorY + view.y * unitScale}>
+      <pixiContainer x={view.x + fighterCenterOffset + jitterX} y={floorY + view.y * unitScale}>
         {/* Pulsing punish opening reticle behind whiffed/bait-punished opponent. */}
         {punishable && (
           <pixiGraphics
@@ -447,45 +457,57 @@ function StageVfxLayer({ vfx, floorY, unitScale, width }: { vfx: StageVfx[]; flo
           const alpha = Math.max(0, fx.style === 'shatter' ? 1 - fx.progress : 0.92 - fx.progress * 0.55);
           const r = fx.radius * unitScale * (fx.style === 'shatter' ? 0.8 + fx.progress * 0.4 : 0.78 + fx.progress * 0.32);
           return (
-            <pixiGraphics
-              key={`shield-${i}`}
-              x={fx.x + fighterCenterOffset}
-              y={floorY + fx.y * unitScale}
-              draw={(g) => {
-                g.clear();
-                if (fx.style === 'shatter') {
-                  for (let k = 0; k < 8; k += 1) {
-                    const a = (k * Math.PI) / 4 + 0.2;
-                    const dist = r * (0.35 + fx.progress * 1.15);
-                    const sz = (14 - fx.progress * 8) * unitScale;
-                    const sx = Math.cos(a) * dist;
-                    const sy = Math.sin(a) * dist;
-                    g.poly([
-                      sx + Math.cos(a) * sz,
-                      sy + Math.sin(a) * sz,
-                      sx + Math.cos(a + 2.1) * sz * 0.6,
-                      sy + Math.sin(a + 2.1) * sz * 0.6,
-                      sx + Math.cos(a - 2.1) * sz * 0.6,
-                      sy + Math.sin(a - 2.1) * sz * 0.6,
-                    ])
-                      .fill({ color: fx.color, alpha: alpha * 0.85 })
-                      .stroke({ color: 0xffffff, width: 1.5, alpha });
-                  }
-                } else {
-                  drawHexagon(g, r);
-                  g.fill({ color: fx.color, alpha: fx.style === 'parry' ? alpha * 0.24 : alpha * 0.18 }).stroke({
+            <pixiContainer key={`shield-${i}`}>
+              <pixiGraphics
+                x={fx.x + fighterCenterOffset}
+                y={floorY - 2}
+                draw={(g) => {
+                  g.clear();
+                  g.ellipse(0, 0, Math.max(24, r * 1.15), 11 * unitScale).fill({
                     color: fx.color,
-                    width: (fx.style === 'parry' ? 4.5 : 3.5) * unitScale,
-                    alpha,
+                    alpha: alpha * 0.24,
                   });
-                  if (fx.style === 'parry') {
-                    drawHexagon(g, r * 0.72);
-                    g.stroke({ color: 0xffffff, width: 2.5 * unitScale, alpha: alpha * 0.92 });
-                    g.circle(0, 0, r * 1.18).stroke({ color: fx.color, width: 2, alpha: alpha * 0.55 });
+                }}
+              />
+              <pixiGraphics
+                x={fx.x + fighterCenterOffset}
+                y={floorY + fx.y * unitScale}
+                draw={(g) => {
+                  g.clear();
+                  if (fx.style === 'shatter') {
+                    for (let k = 0; k < 8; k += 1) {
+                      const a = (k * Math.PI) / 4 + 0.2;
+                      const dist = r * (0.35 + fx.progress * 1.15);
+                      const sz = (14 - fx.progress * 8) * unitScale;
+                      const sx = Math.cos(a) * dist;
+                      const sy = Math.sin(a) * dist;
+                      g.poly([
+                        sx + Math.cos(a) * sz,
+                        sy + Math.sin(a) * sz,
+                        sx + Math.cos(a + 2.1) * sz * 0.6,
+                        sy + Math.sin(a + 2.1) * sz * 0.6,
+                        sx + Math.cos(a - 2.1) * sz * 0.6,
+                        sy + Math.sin(a - 2.1) * sz * 0.6,
+                      ])
+                        .fill({ color: fx.color, alpha: alpha * 0.85 })
+                        .stroke({ color: 0xffffff, width: 1.5, alpha });
+                    }
+                  } else {
+                    drawHexagon(g, r);
+                    g.fill({ color: fx.color, alpha: fx.style === 'parry' ? alpha * 0.24 : alpha * 0.18 }).stroke({
+                      color: fx.color,
+                      width: (fx.style === 'parry' ? 4.5 : 3.5) * unitScale,
+                      alpha,
+                    });
+                    if (fx.style === 'parry') {
+                      drawHexagon(g, r * 0.72);
+                      g.stroke({ color: 0xffffff, width: 2.5 * unitScale, alpha: alpha * 0.92 });
+                      g.circle(0, 0, r * 1.18).stroke({ color: fx.color, width: 2, alpha: alpha * 0.55 });
+                    }
                   }
-                }
-              }}
-            />
+                }}
+              />
+            </pixiContainer>
           );
         }
         if (fx.kind === 'grab') {
@@ -536,30 +558,42 @@ function StageVfxLayer({ vfx, floorY, unitScale, width }: { vfx: StageVfx[]; flo
           const h = fx.height * (0.45 + fx.progress * 0.72) * unitScale;
           const w = (48 - fx.progress * 18) * unitScale;
           return (
-            <pixiGraphics
-              key={`flame-${i}`}
-              x={fx.x + fighterCenterOffset}
-              y={floorY + fx.y * unitScale}
-              draw={(g) => {
-                g.clear();
-                g.poly([-w, 0, -w * 0.45, -h * 0.72, 0, -h, w * 0.45, -h * 0.72, w, 0]).fill({
-                  color: fx.color,
-                  alpha: alpha * 0.48,
-                });
-                g.poly([-w * 0.56, 0, -w * 0.22, -h * 0.78, 0, -h * 1.05, w * 0.22, -h * 0.78, w * 0.56, 0]).fill({
-                  color: 0xffbe2e,
-                  alpha: alpha * 0.65,
-                });
-                for (let s = 0; s < 3; s += 1) {
-                  const yRing = -h * (0.2 + s * 0.28 + fx.progress * 0.14);
-                  g.ellipse(0, yRing, w * (1.15 - s * 0.16), 9 * unitScale).stroke({
-                    color: s === 2 ? 0xffffff : 0xffbe2e,
-                    width: 3 * unitScale,
-                    alpha: alpha * 0.85,
+            <pixiContainer key={`flame-${i}`}>
+              <pixiGraphics
+                x={fx.x + fighterCenterOffset}
+                y={floorY - 2}
+                draw={(g) => {
+                  g.clear();
+                  g.ellipse(0, 0, Math.max(46, w * 2.2), 14 * unitScale).fill({
+                    color: fx.color,
+                    alpha: alpha * 0.34,
                   });
-                }
-              }}
-            />
+                }}
+              />
+              <pixiGraphics
+                x={fx.x + fighterCenterOffset}
+                y={floorY + fx.y * unitScale}
+                draw={(g) => {
+                  g.clear();
+                  g.poly([-w, 0, -w * 0.45, -h * 0.72, 0, -h, w * 0.45, -h * 0.72, w, 0]).fill({
+                    color: fx.color,
+                    alpha: alpha * 0.48,
+                  });
+                  g.poly([-w * 0.56, 0, -w * 0.22, -h * 0.78, 0, -h * 1.05, w * 0.22, -h * 0.78, w * 0.56, 0]).fill({
+                    color: 0xffbe2e,
+                    alpha: alpha * 0.65,
+                  });
+                  for (let s = 0; s < 3; s += 1) {
+                    const yRing = -h * (0.2 + s * 0.28 + fx.progress * 0.14);
+                    g.ellipse(0, yRing, w * (1.15 - s * 0.16), 9 * unitScale).stroke({
+                      color: s === 2 ? 0xffffff : 0xffbe2e,
+                      width: 3 * unitScale,
+                      alpha: alpha * 0.85,
+                    });
+                  }
+                }}
+              />
+            </pixiContainer>
           );
         }
         if (fx.kind === 'ring') {
@@ -628,51 +662,82 @@ function StageVfxLayer({ vfx, floorY, unitScale, width }: { vfx: StageVfx[]; flo
           const rayCount = fx.big ? 12 : 8;
           const dropCount = fx.big ? 12 : 6;
           return (
-            <pixiGraphics
-              key={`impact-${i}`}
-              x={fx.x + fighterCenterOffset}
-              y={floorY + fx.y * unitScale}
-              draw={(g) => {
-                g.clear();
-                if (fx.progress < 0.35) {
-                  g.circle(0, 0, (fx.big ? 36 : 20) * (1 - fx.progress * 1.9) * unitScale).fill({
-                    color: 0xffffff,
-                    alpha: (1 - fx.progress / 0.35) * 0.92,
+            <pixiContainer key={`impact-${i}`}>
+              {/* Floor light reflection cast by the impact explosion */}
+              <pixiGraphics
+                x={fx.x + fighterCenterOffset}
+                y={floorY - 2}
+                draw={(g) => {
+                  g.clear();
+                  g.ellipse(0, 0, (fx.big ? 98 : 58) * unitScale, 13 * unitScale).fill({
+                    color: fx.color,
+                    alpha: alpha * (fx.big ? 0.34 : 0.22),
                   });
-                }
-                g.circle(0, 0, outerR).stroke({
-                  color: fx.color,
-                  width: (fx.big ? 8 : 5) * (1 - fx.progress * 0.6),
-                  alpha,
-                });
-                g.circle(0, 0, outerR * 0.66).stroke({
-                  color: 0xffffff,
-                  width: (fx.big ? 3.5 : 2) * (1 - fx.progress * 0.6),
-                  alpha: alpha * 0.85,
-                });
-                for (let k = 0; k < rayCount; k += 1) {
-                  const angle = (k * Math.PI * 2) / rayCount + 0.16;
-                  const len = k % 2 === 0 ? sparkEnd : sparkEnd * 0.82;
-                  g.moveTo(Math.cos(angle) * sparkStart, Math.sin(angle) * sparkStart)
-                    .lineTo(Math.cos(angle) * len, Math.sin(angle) * len)
-                    .stroke({
-                      color: k % 3 === 0 ? 0xffffff : k % 3 === 1 ? fx.color : 0x0b0e14,
-                      width: (fx.big ? 4.5 : 2.8) * (1 - fx.progress * 0.42),
-                      alpha,
-                      cap: 'round',
+                }}
+              />
+              <pixiGraphics
+                x={fx.x + fighterCenterOffset}
+                y={floorY + fx.y * unitScale}
+                draw={(g) => {
+                  g.clear();
+                  if (fx.progress < 0.35) {
+                    g.circle(0, 0, (fx.big ? 36 : 20) * (1 - fx.progress * 1.9) * unitScale).fill({
+                      color: 0xffffff,
+                      alpha: (1 - fx.progress / 0.35) * 0.92,
                     });
-                }
-                for (let k = 0; k < dropCount; k += 1) {
-                  const a = k * 0.92 + 0.35;
-                  const dist = outerR * (0.78 + (k % 4) * 0.28);
-                  const r = (fx.big ? 4.6 : 3) * (1 - fx.progress * 0.58) * unitScale;
-                  g.circle(Math.cos(a) * dist, Math.sin(a) * dist, Math.max(0.8, r)).fill({
-                    color: k % 2 === 0 ? 0xffffff : fx.color,
-                    alpha: alpha * 0.92,
+                  }
+                  g.circle(0, 0, outerR).stroke({
+                    color: fx.color,
+                    width: (fx.big ? 8 : 5) * (1 - fx.progress * 0.6),
+                    alpha,
                   });
-                }
-              }}
-            />
+                  g.circle(0, 0, outerR * 0.66).stroke({
+                    color: 0xffffff,
+                    width: (fx.big ? 3.5 : 2) * (1 - fx.progress * 0.6),
+                    alpha: alpha * 0.85,
+                  });
+                  for (let k = 0; k < rayCount; k += 1) {
+                    const angle = (k * Math.PI * 2) / rayCount + 0.16;
+                    const len = k % 2 === 0 ? sparkEnd : sparkEnd * 0.82;
+                    g.moveTo(Math.cos(angle) * sparkStart, Math.sin(angle) * sparkStart)
+                      .lineTo(Math.cos(angle) * len, Math.sin(angle) * len)
+                      .stroke({
+                        color: k % 3 === 0 ? 0xffffff : k % 3 === 1 ? fx.color : 0x0b0e14,
+                        width: (fx.big ? 4.5 : 2.8) * (1 - fx.progress * 0.42),
+                        alpha,
+                        cap: 'round',
+                      });
+                  }
+                  for (let k = 0; k < dropCount; k += 1) {
+                    const a = k * 0.92 + 0.35;
+                    const dist = outerR * (0.78 + (k % 4) * 0.28);
+                    const r = (fx.big ? 4.6 : 3) * (1 - fx.progress * 0.58) * unitScale;
+                    g.circle(Math.cos(a) * dist, Math.sin(a) * dist, Math.max(0.8, r)).fill({
+                      color: k % 2 === 0 ? 0xffffff : fx.color,
+                      alpha: alpha * 0.92,
+                    });
+                  }
+                  // Ballistic sumi-e ink splatter droplets & gold embers on big impacts.
+                  if (fx.big) {
+                    const t = fx.progress;
+                    for (let k = 0; k < 10; k += 1) {
+                      const ang = (k / 10) * Math.PI * 2 + 0.28;
+                      const speed = (108 + (k % 3) * 44) * unitScale;
+                      const vx = Math.cos(ang) * speed;
+                      const vy = Math.sin(ang) * speed - 48 * unitScale;
+                      const px = vx * t;
+                      const py = vy * t + 165 * unitScale * t * t;
+                      const isInk = k % 2 === 0;
+                      const size = (isInk ? 5.2 - t * 2.2 : 3.6 - t * 1.6) * unitScale;
+                      g.circle(px, py, Math.max(0.9, size)).fill({
+                        color: isInk ? 0x0d0a08 : k % 4 === 1 ? fx.color : 0xffe8a3,
+                        alpha: alpha * (isInk ? 0.9 : 0.96),
+                      });
+                    }
+                  }
+                }}
+              />
+            </pixiContainer>
           );
         }
         const alpha = Math.max(0, 0.54 * (1 - fx.progress));
@@ -704,11 +769,14 @@ function StageVfxLayer({ vfx, floorY, unitScale, width }: { vfx: StageVfx[]; flo
 interface PixiSceneProps {
   view: StageView;
   now: number;
+  realNow?: number;
   impact: number;
   shakeX: number;
   shakeY: number;
   flashAlpha: number;
   flashColor: number;
+  hitStopTarget?: HitStopTarget | null;
+  issenAlpha?: number;
   stageWidth: number;
   stageHeight: number;
   floorY: number;
@@ -727,11 +795,14 @@ const moteSeeds = Array.from({ length: moteCount }, (_, i) => ({
 function PixiScene({
   view,
   now,
+  realNow,
   impact,
   shakeX,
   shakeY,
   flashAlpha,
   flashColor,
+  hitStopTarget = null,
+  issenAlpha = 0,
   stageWidth,
   stageHeight,
   floorY,
@@ -739,11 +810,16 @@ function PixiScene({
 }: PixiSceneProps) {
   const inkSprites = useSpriteTextures(inkTextureUrls);
   const foeSprites = useSpriteTextures(foeTextureUrls);
+  const effectiveRealNow = realNow ?? now;
+  const jitter = (Math.floor(effectiveRealNow / 16) % 2 === 0 ? 1 : -1) * 5.5 * unitScale;
+  const meJitterX = hitStopTarget === 'me' || hitStopTarget === 'both' ? jitter : 0;
+  const foeJitterX = hitStopTarget === 'foe' || hitStopTarget === 'both' ? jitter : 0;
   const pulse = 1 + impact * 0.07;
   const cx = stageWidth * 0.5;
+  const showIssenVeil = issenAlpha > 0.65;
   return (
     <>
-      <ArenaAtmosphere now={now} width={stageWidth} height={stageHeight} floorY={floorY} />
+      <ArenaAtmosphere now={effectiveRealNow} width={stageWidth} height={stageHeight} floorY={floorY} />
       {view.darkness > 0.01 && (
         <pixiGraphics
           draw={(g) => {
@@ -752,10 +828,26 @@ function PixiScene({
           }}
         />
       )}
-      <SpeedlinesLayer intensity={view.speedlines} now={now} width={stageWidth} height={stageHeight} />
+      <SpeedlinesLayer intensity={view.speedlines} now={effectiveRealNow} width={stageWidth} height={stageHeight} />
+      {showIssenVeil && (
+        <pixiGraphics
+          draw={(g) => {
+            g.clear();
+            g.rect(0, 0, stageWidth, stageHeight).fill({ color: 0x060403, alpha: 0.62 });
+          }}
+        />
+      )}
       <pixiContainer scale={pulse} pivot={{ x: cx, y: floorY }} x={cx + shakeX} y={floorY + shakeY}>
-        <FighterBody view={view.me} sprites={inkSprites} now={now} floorY={floorY} unitScale={unitScale} />
-        <FighterBody view={view.foe} sprites={foeSprites} facingLeft now={now} floorY={floorY} unitScale={unitScale} />
+        <FighterBody view={view.me} sprites={inkSprites} now={now} floorY={floorY} unitScale={unitScale} jitterX={meJitterX} />
+        <FighterBody
+          view={view.foe}
+          sprites={foeSprites}
+          facingLeft
+          now={now}
+          floorY={floorY}
+          unitScale={unitScale}
+          jitterX={foeJitterX}
+        />
         <StageVfxLayer vfx={view.vfx} floorY={floorY} unitScale={unitScale} width={stageWidth} />
       </pixiContainer>
       {flashAlpha > 0.01 && (
@@ -763,6 +855,17 @@ function PixiScene({
           draw={(g) => {
             g.clear();
             g.rect(0, 0, stageWidth, stageHeight).fill({ color: flashColor, alpha: flashAlpha });
+          }}
+        />
+      )}
+      {showIssenVeil && (
+        <pixiGraphics
+          draw={(g) => {
+            g.clear();
+            g.rect(0, 0, stageWidth, stageHeight).fill({
+              color: 0xfffdf2,
+              alpha: Math.min(1, (issenAlpha - 0.65) * 1.4),
+            });
           }}
         />
       )}
@@ -798,11 +901,14 @@ export function Stage({
   view,
   scale,
   now,
+  realNow,
   impact = 0,
   shakeX = 0,
   shakeY = 0,
   flashAlpha = 0,
   flashColor = 0xffbe2e,
+  hitStopTarget = null,
+  issenAlpha = 0,
   stageWidth = 844,
   stageHeight = 390,
   floorY = defaultFighterY,
@@ -811,11 +917,14 @@ export function Stage({
   view: StageView;
   scale: number;
   now: number;
+  realNow?: number;
   impact?: number;
   shakeX?: number;
   shakeY?: number;
   flashAlpha?: number;
   flashColor?: number;
+  hitStopTarget?: HitStopTarget | null;
+  issenAlpha?: number;
   stageWidth?: number;
   stageHeight?: number;
   floorY?: number;
@@ -856,11 +965,14 @@ export function Stage({
               <PixiScene
                 view={view}
                 now={now}
+                realNow={realNow}
                 impact={impact}
                 shakeX={shakeX}
                 shakeY={shakeY}
                 flashAlpha={flashAlpha}
                 flashColor={flashColor}
+                hitStopTarget={hitStopTarget}
+                issenAlpha={issenAlpha}
                 stageWidth={stageWidth}
                 stageHeight={stageHeight}
                 floorY={floorY}

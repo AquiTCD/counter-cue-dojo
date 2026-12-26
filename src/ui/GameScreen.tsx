@@ -5,6 +5,14 @@ import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
 import { play, unlockAudio } from './audio';
+import {
+  comboCutInSounds,
+  observationFeedback,
+  playScheduled,
+  streakPitch,
+  type HitStopTarget,
+  type JuiceBurst,
+} from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { failureReasonLabels, gradeMarks, taskCorrectInputLabels, verdictLabels } from './text';
@@ -83,57 +91,112 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const smoothFoeX = useRef<number | null>(null);
   const smoothFoeXAt = useRef<number | null>(null);
 
-  // Trauma² camera shake & visual-only hit-stop (never blocks `match.tick` or player input).
+  // Trauma² camera shake, visual-only hit-stop (never blocks `match.tick` or player input), and Issen flash.
   const trauma = useRef(0);
   const hitStopUntil = useRef(0);
   const hitStopFrozenNow = useRef<number | null>(null);
+  const hitStopTargetRef = useRef<HitStopTarget>('foe');
+  const issenAlphaRef = useRef(0);
   const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xffbe2e });
 
-  const addJuice = (amount: number, stopMs = 0, flashColor?: number, flashAlpha = 0) => {
+  // Transition trackers for neutral telegraphs, combo beats, and countdown warning ticks (no src/core/ edits).
+  const comboBeatRef = useRef<{ phaseStartedAt: number; fired: number }>({ phaseStartedAt: -1, fired: 0 });
+  const prevJumpTaskAtRef = useRef<number | null>(null);
+  const prevWhiffWindupAtRef = useRef<number | null>(null);
+  const prevOffenseOpenRef = useRef(false);
+  const prevCountdownSecRef = useRef<number | null>(null);
+
+  const addJuice = (burst: JuiceBurst) => {
     if (reducedMotion) return;
-    trauma.current = Math.min(1, trauma.current + amount);
-    if (stopMs > 0) {
-      const target = clock.current + stopMs;
-      if (target > hitStopUntil.current) {
+    trauma.current = Math.min(1, trauma.current + burst.trauma);
+    if (burst.stopMs > 0) {
+      const target = clock.current + burst.stopMs;
+      if (target >= hitStopUntil.current) {
         hitStopUntil.current = target;
         hitStopFrozenNow.current = clock.current;
+        hitStopTargetRef.current = burst.stopTarget;
       }
     }
-    if (flashColor !== undefined && flashAlpha > flashState.current.alpha) {
-      flashState.current = { alpha: flashAlpha, color: flashColor };
+    if (burst.flashColor !== undefined && (burst.flashAlpha ?? 0) > flashState.current.alpha) {
+      flashState.current = { alpha: burst.flashAlpha ?? 0, color: burst.flashColor };
+    }
+    if (burst.issen) {
+      issenAlphaRef.current = 1;
     }
   };
 
   const handleEvent = (event: MatchEvent) => {
-    react(event);
-    if (event.type === 'cutIn') {
-      addJuice(0.55, 50, 0xffbe2e, 0.28);
+    if (event.type === 'roundStart') {
+      play('clapper');
+    } else if (event.type === 'roundBreak' || event.type === 'matchResult') {
+      play('gong');
+    } else if (event.type === 'heavyWindup') {
+      play('heavyWindup');
+    } else if (event.type === 'rushTell') {
+      play('rushTell');
+    } else if (event.type === 'cutIn') {
+      playScheduled(comboCutInSounds(match.slot?.id ?? 'A'));
+      addJuice({ trauma: 0.35, stopMs: 0, stopTarget: 'foe', flashColor: 0xffbe2e, flashAlpha: 0.16 });
     } else if (event.type === 'task') {
       if (event.result === 'hit') {
         streakRef.current += 1;
-        addJuice(0.56, 55, 0x2de2ff, 0.22);
+        const rate = streakPitch(streakRef.current);
+        const kind = match.lastTask?.kind;
+        if (kind === 'jump') {
+          play('antiair', { rate });
+        } else if (kind === 'whiff') {
+          play('hit', { rate });
+          play('bright', { delaySec: 0.03, rate, gain: 0.72 });
+        } else {
+          play('bright', { rate });
+        }
+        addJuice({
+          trauma: kind === 'whiff' ? 0.64 : 0.56,
+          stopMs: kind === 'whiff' ? 75 : 65,
+          stopTarget: 'foe',
+          flashColor: kind === 'whiff' ? 0xf0be4c : 0x5ea8e6,
+          flashAlpha: 0.24,
+        });
       } else {
         streakRef.current = 0;
-        addJuice(0.32, 0, 0xff334b, 0.2);
+        play('damage');
+        addJuice({ trauma: 0.42, stopMs: 55, stopTarget: 'me', flashColor: 0xd92b1e, flashAlpha: 0.24 });
       }
     } else if (event.type === 'keisei') {
+      const rate = streakPitch(streakRef.current);
       if (event.result === 'hit') {
-        addJuice(
-          event.strength === 'heavy' ? 0.56 : 0.28,
-          event.strength === 'heavy' ? 50 : 0,
-          0xffbe2e,
-          event.strength === 'heavy' ? 0.22 : 0.1,
-        );
+        if (event.strength === 'heavy') {
+          play('hit', { rate });
+          addJuice({ trauma: 0.56, stopMs: 65, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.22 });
+        } else {
+          play('poke', { rate });
+          addJuice({ trauma: 0.28, stopMs: 32, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.1 });
+        }
       } else if (event.result === 'guard') {
-        addJuice(event.strength === 'heavy' ? 0.3 : 0.16, 0, 0x4ca8ff, 0.1);
+        const heavy = event.strength === 'heavy';
+        play('soft', { rate: heavy ? 0.92 : 1.08 });
+        addJuice({
+          trauma: heavy ? 0.3 : 0.16,
+          stopMs: heavy ? 46 : 28,
+          stopTarget: 'foe',
+          flashColor: 0x4584c4,
+          flashAlpha: 0.1,
+        });
       } else if (event.result === 'whiff') {
-        addJuice(0.22, 0);
+        const heavy = event.strength === 'heavy';
+        play(heavy ? 'whiffSwing' : 'bad');
+        addJuice({ trauma: heavy ? 0.28 : 0.18, stopMs: 0, stopTarget: 'me' });
       }
     } else if (event.type === 'decided') {
-      const { verdict, grade } = event.decision;
-      if (verdict === 'read') addJuice(0.95, 95, 0xffbe2e, 0.42);
-      else if (grade === 'big' || grade === 'gain') addJuice(0.46, 50, 0x2de2ff, 0.18);
-      else if (grade === 'loss' || grade === null) addJuice(0.36, 0, 0xff334b, 0.24);
+      const { observation, verdict } = event.decision;
+      if (observation) {
+        const fb = observationFeedback(observation, verdict);
+        playScheduled(fb.sounds);
+        addJuice(fb.juice);
+      } else {
+        play('bad');
+        addJuice({ trauma: 0.36, stopMs: 0, stopTarget: 'me', flashColor: 0xd92b1e, flashAlpha: 0.24 });
+      }
     }
   };
 
@@ -160,8 +223,62 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         clock.current += delta;
         trauma.current = Math.max(0, trauma.current - delta * 0.0024);
         flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.002);
+        issenAlphaRef.current = Math.max(0, issenAlphaRef.current - delta * 0.0055);
         match.tick(clock.current);
         match.drainEvents().forEach(handleEvent);
+
+        const nowMs = clock.current;
+        // 3-beat combo rush micro hit-stops synced with `comboCutInSounds`.
+        if (match.phase === 'cutIn' && match.slot) {
+          if (comboBeatRef.current.phaseStartedAt !== match.phaseStartedAt) {
+            comboBeatRef.current = { phaseStartedAt: match.phaseStartedAt, fired: 0 };
+          }
+          const p = (nowMs - match.phaseStartedAt) / timing.cutIn;
+          if (comboBeatRef.current.fired < 1 && p >= 0.11) {
+            comboBeatRef.current.fired = 1;
+            addJuice({ trauma: 0.3, stopMs: 28, stopTarget: 'foe', flashColor: 0x5ea8e6, flashAlpha: 0.14 });
+          } else if (comboBeatRef.current.fired < 2 && p >= 0.3) {
+            comboBeatRef.current.fired = 2;
+            addJuice({ trauma: 0.45, stopMs: 42, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.2 });
+          } else if (comboBeatRef.current.fired < 3 && p >= 0.58) {
+            comboBeatRef.current.fired = 3;
+            const slotColor = match.slot.id === 'A' ? 0xd92b1e : match.slot.id === 'B' ? 0x4584c4 : 0xf0be4c;
+            addJuice({ trauma: 0.72, stopMs: 68, stopTarget: 'foe', flashColor: slotColor, flashAlpha: 0.28 });
+          }
+        }
+
+        // Neutral telegraph SFX & countdown ticks detected from state transitions.
+        if (match.phase === 'neutral') {
+          if (match.task?.kind === 'jump' && prevJumpTaskAtRef.current !== match.task.shownAt) {
+            prevJumpTaskAtRef.current = match.task.shownAt;
+            play('jumpWhoosh');
+          }
+          const up = match.upcomingTask;
+          if (up?.kind === 'whiff' && up.windupMs > 0 && nowMs >= up.at - up.windupMs && prevWhiffWindupAtRef.current !== up.at) {
+            prevWhiffWindupAtRef.current = up.at;
+            play('whiffSwing');
+          }
+          const offenseOpen = match.offenseWindowUntil !== null && nowMs <= match.offenseWindowUntil;
+          if (offenseOpen && !prevOffenseOpenRef.current) {
+            play('offenseReady');
+            addJuice({ trauma: 0.12, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.1 });
+          }
+          prevOffenseOpenRef.current = offenseOpen;
+
+          const roundLen = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
+          const leftMs = match.roundEndsAt === 0 ? roundLen : match.roundEndsAt - nowMs;
+          const sec = Math.max(0, Math.ceil(leftMs / 1000));
+          if (sec !== prevCountdownSecRef.current) {
+            if (prevCountdownSecRef.current !== null && sec >= 1 && sec <= 5) {
+              play('uiClick', { rate: 1.25, gain: 0.42 });
+            }
+            prevCountdownSecRef.current = sec;
+          }
+        } else {
+          prevOffenseOpenRef.current = false;
+          prevCountdownSecRef.current = null;
+        }
+
         if (match.phase === 'matchResult' && !finished.current) {
           finished.current = true;
           finish.current(match);
@@ -224,8 +341,8 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   };
 
   const now = clock.current;
-  const visualNow =
-    !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null ? hitStopFrozenNow.current : now;
+  const inHitStop = !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null;
+  const visualNow = inHitStop ? hitStopFrozenNow.current! : now;
   const elapsed = now - match.phaseStartedAt;
   const { phase, slot, task } = match;
   const decision = phase === 'result' || phase === 'resume' ? match.lastDecision() : undefined;
@@ -342,7 +459,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             <div className="gauge-fill" style={{ width: `${Math.round(momentumFill * 100)}%` }} />
           </div>
           {streakRef.current >= 2 && (
-            <div className="chain-counter" aria-hidden="true">
+            <div className="chain-counter" key={streakRef.current} aria-hidden="true">
               <strong>{streakRef.current}</strong> <span>連撃</span>
             </div>
           )}
@@ -376,11 +493,26 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
       <div className="hud-utils">
         {match.level.id === 'intro' && (
-          <button className="hud-util" aria-pressed={hintsOn} onClick={() => setHintsOn((v) => !v)}>
+          <button
+            className="hud-util"
+            aria-pressed={hintsOn}
+            onClick={() => {
+              unlockAudio();
+              play('uiClick');
+              setHintsOn((v) => !v);
+            }}
+          >
             ヒント: {hintsOn ? 'あり' : 'なし'}
           </button>
         )}
-        <button className="hud-util" onClick={() => pause(true)}>
+        <button
+          className="hud-util"
+          onClick={() => {
+            unlockAudio();
+            play('uiClick');
+            pause(true);
+          }}
+        >
           一時停止
         </button>
       </div>
@@ -389,11 +521,14 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         view={view}
         scale={scale}
         now={reducedMotion ? 0 : visualNow}
+        realNow={reducedMotion ? 0 : now}
         impact={reducedMotion ? 0 : impact}
         shakeX={shakeX}
         shakeY={shakeY}
         flashAlpha={reducedMotion ? 0 : flashState.current.alpha}
         flashColor={flashState.current.color}
+        hitStopTarget={inHitStop ? hitStopTargetRef.current : null}
+        issenAlpha={reducedMotion ? 0 : issenAlphaRef.current}
       />
 
       {view.preview && (
@@ -597,10 +732,24 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             <h2 className="overlay-title">一時停止中</h2>
             {match.voided && <p className="overlay-warn">選択中に停止したため、この試合は無効です</p>}
             <div className="row">
-              <button className="button" onClick={onQuit}>
+              <button
+                className="button"
+                onClick={() => {
+                  unlockAudio();
+                  play('uiClick');
+                  onQuit();
+                }}
+              >
                 試合をやめる
               </button>
-              <button className="button primary large" onClick={resume}>
+              <button
+                className="button primary large"
+                onClick={() => {
+                  unlockAudio();
+                  play('uiConfirm');
+                  resume();
+                }}
+              >
                 再開する
               </button>
             </div>
@@ -609,22 +758,4 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       )}
     </div>
   );
-}
-
-function react(event: MatchEvent): void {
-  if (event.type === 'roundStart') play('clapper');
-  if (event.type === 'cutIn') play('taiko');
-  if (event.type === 'heavyWindup') play('heavyWindup');
-  if (event.type === 'rushTell') play('rushTell');
-  if (event.type === 'task') play(event.result === 'hit' ? 'bright' : 'bad');
-  if (event.type === 'keisei') {
-    if (event.result === 'whiff') play('bad');
-    else if (event.result === 'guard') play('soft');
-    else play(event.strength === 'heavy' ? 'hit' : 'poke');
-  }
-  if (event.type === 'decided') {
-    const { verdict, grade } = event.decision;
-    if (verdict === 'read') play('read');
-    else play(grade === 'loss' || grade === null ? 'bad' : 'hit');
-  }
 }

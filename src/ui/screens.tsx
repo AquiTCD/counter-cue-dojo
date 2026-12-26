@@ -3,11 +3,12 @@ import type { Summary } from '../core/summary';
 import { neutralFloor } from '../core/summary';
 import { sf6 } from '../packs/sf6';
 import { loadLogs, type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
+import { play, unlockAudio } from './audio';
 import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
 
-function useCountUp(target: number | null, durationMs = 700): number | null {
+function useCountUp(target: number | null, durationMs = 700, withTicks = false): number | null {
   const [value, setValue] = useState<number | null>(target === null ? null : 0);
   useEffect(() => {
     if (target === null) {
@@ -15,15 +16,23 @@ function useCountUp(target: number | null, durationMs = 700): number | null {
       return;
     }
     let frame = 0;
+    let lastStep = -1;
     const start = performance.now();
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / durationMs);
       setValue(target * (1 - (1 - t) ** 3));
+      if (withTicks && target > 0) {
+        const step = Math.min(3, Math.floor(t * 4));
+        if (step > lastStep) {
+          lastStep = step;
+          play('uiClick', { rate: 1.05 + step * 0.06, gain: 0.28 });
+        }
+      }
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [target, durationMs]);
+  }, [target, durationMs, withTicks]);
   return value;
 }
 
@@ -64,19 +73,51 @@ export function Title(props: {
           <span className="right" />
         </div>
         <p className="lead">見る・判別する・次に活かす</p>
-        <button className="button primary large title-cta" onClick={props.onStart}>
+        <button
+          className="button primary large title-cta"
+          onClick={() => {
+            unlockAudio();
+            play('uiConfirm');
+            props.onStart();
+          }}
+        >
           稽古を始める
         </button>
       </div>
 
       <div className="title-bar">
-        <button className="button subtle" onClick={props.onQuiz}>
+        <button
+          className="button subtle"
+          onClick={() => {
+            unlockAudio();
+            play('uiClick');
+            props.onQuiz();
+          }}
+        >
           座学(クイズ)
         </button>
-        <button className="button subtle" onClick={props.onHowTo}>
+        <button
+          className="button subtle"
+          onClick={() => {
+            unlockAudio();
+            play('uiClick');
+            props.onHowTo();
+          }}
+        >
           遊び方
         </button>
-        <button className="button subtle" aria-pressed={props.sound} onClick={props.onToggleSound}>
+        <button
+          className="button subtle"
+          aria-pressed={props.sound}
+          onClick={() => {
+            const turningOn = !props.sound;
+            props.onToggleSound();
+            if (turningOn) {
+              unlockAudio();
+              play('uiClick');
+            }
+          }}
+        >
           音: {props.sound ? 'あり' : 'なし'}
         </button>
       </div>
@@ -147,7 +188,14 @@ export function HowTo({ onClose }: { onClose: () => void }) {
           </section>
         </div>
         <div className="panel-foot">
-          <button className="button primary" onClick={onClose}>
+          <button
+            className="button primary"
+            onClick={() => {
+              unlockAudio();
+              play('uiConfirm');
+              onClose();
+            }}
+          >
             わかった
           </button>
         </div>
@@ -171,7 +219,11 @@ function Choice<T extends string | number>(props: {
             key={value}
             className={value === props.value ? 'button selected' : 'button'}
             aria-pressed={value === props.value}
-            onClick={() => props.onChange(value)}
+            onClick={() => {
+              unlockAudio();
+              play('uiClick');
+              props.onChange(value);
+            }}
           >
             {label}
           </button>
@@ -192,6 +244,8 @@ const layoutPositions: ButtonPosition[] = ['tl', 'tr', 'bl', 'br'];
 function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange: (value: ButtonLayout) => void }) {
   const [selected, setSelected] = useState<ButtonPosition | null>(null);
   const tap = (pos: ButtonPosition) => {
+    unlockAudio();
+    play('uiClick');
     if (selected === null) setSelected(pos);
     else if (selected === pos) setSelected(null);
     else {
@@ -283,10 +337,24 @@ export function Setup(props: {
           />
         </div>
         <div className="panel-foot row">
-          <button className="button" onClick={props.onBack}>
+          <button
+            className="button"
+            onClick={() => {
+              unlockAudio();
+              play('uiClick');
+              props.onBack();
+            }}
+          >
             戻る
           </button>
-          <button className="button primary large" onClick={props.onStart}>
+          <button
+            className="button primary large"
+            onClick={() => {
+              unlockAudio();
+              play('uiConfirm');
+              props.onStart();
+            }}
+          >
             始め
           </button>
         </div>
@@ -303,10 +371,12 @@ export function Result(props: {
 }) {
   const { summary, previousBest } = props;
   const [copied, setCopied] = useState('');
-  const readRate = useCountUp(summary.readRate);
+  const readRate = useCountUp(summary.readRate, 700, true);
   const neutralRate = useCountUp(summary.neutralRate);
 
   const copy = async () => {
+    unlockAudio();
+    play('uiClick');
     try {
       await navigator.clipboard.writeText(JSON.stringify(loadLogs(window.localStorage)));
       setCopied('コピーしました');
@@ -385,13 +455,27 @@ export function Result(props: {
             <span className="legend-dot other" /> その他
           </p>
           <div className="row">
-            <button className="button" onClick={props.onTitle}>
+            <button
+              className="button"
+              onClick={() => {
+                unlockAudio();
+                play('uiClick');
+                props.onTitle();
+              }}
+            >
               タイトルへ
             </button>
             <button className="button" onClick={copy}>
               記録をコピー
             </button>
-            <button className="button primary large" onClick={props.onAgain}>
+            <button
+              className="button primary large"
+              onClick={() => {
+                unlockAudio();
+                play('uiConfirm');
+                props.onAgain();
+              }}
+            >
               もう一度
             </button>
             {copied && (

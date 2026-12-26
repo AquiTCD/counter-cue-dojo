@@ -4,27 +4,62 @@ import { Quiz } from '../core/quiz';
 import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
+import { observationFeedback, playScheduled, type HitStopTarget, type JuiceBurst } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { quizStageView } from './pixi/stageView';
 import { gradeMarks } from './text';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;
 const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)!.label;
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
 export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () => void }) {
   const [quiz] = useState(() => new Quiz(sf6, levelId, Date.now() >>> 0));
   const [hint, setHint] = useState(false);
+  const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setVersion] = useState(0);
   const answeredAt = useRef(0);
   const clockRef = useRef(0);
+  const traumaRef = useRef(0);
+  const hitStopUntilRef = useRef(0);
+  const hitStopFrozenNowRef = useRef<number | null>(null);
+  const hitStopTargetRef = useRef<HitStopTarget>('foe');
+  const issenAlphaRef = useRef(0);
+  const flashRef = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xffbe2e });
+
   const refresh = () => setVersion((v) => v + 1);
   const { slot, explanation, level } = quiz;
 
+  const addJuice = (burst: JuiceBurst) => {
+    if (reducedMotion) return;
+    traumaRef.current = Math.min(1, traumaRef.current + burst.trauma);
+    if (burst.stopMs > 0) {
+      const target = clockRef.current + burst.stopMs;
+      if (target >= hitStopUntilRef.current) {
+        hitStopUntilRef.current = target;
+        hitStopFrozenNowRef.current = clockRef.current;
+        hitStopTargetRef.current = burst.stopTarget;
+      }
+    }
+    if (burst.flashColor !== undefined && (burst.flashAlpha ?? 0) > flashRef.current.alpha) {
+      flashRef.current = { alpha: burst.flashAlpha ?? 0, color: burst.flashColor };
+    }
+    if (burst.issen) {
+      issenAlphaRef.current = 1;
+    }
+  };
+
   useEffect(() => {
     let frame = 0;
-    const start = performance.now();
+    let last = performance.now();
+    const start = last;
     const loop = (stamp: number) => {
+      const delta = Math.min(stamp - last, 100);
+      last = stamp;
       clockRef.current = stamp - start;
+      traumaRef.current = Math.max(0, traumaRef.current - delta * 0.0024);
+      flashRef.current.alpha = Math.max(0, flashRef.current.alpha - delta * 0.002);
+      issenAlphaRef.current = Math.max(0, issenAlphaRef.current - delta * 0.0055);
       setVersion((v) => v + 1);
       frame = requestAnimationFrame(loop);
     };
@@ -36,24 +71,34 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
     unlockAudio();
     const res = quiz.answer(option);
     answeredAt.current = clockRef.current;
-    play(res.correct ? 'hit' : 'bad');
+    const fb = observationFeedback(res.observation, res.correct ? 'read' : 'miss');
+    playScheduled(fb.sounds);
+    addJuice(fb.juice);
     refresh();
   };
 
   const next = () => {
+    unlockAudio();
+    play('uiConfirm');
     quiz.next();
     setHint(false);
     refresh();
   };
 
-  const elapsed = explanation ? Math.max(0, clockRef.current - answeredAt.current) : 0;
+  const now = clockRef.current;
+  const inHitStop = !reducedMotion && now < hitStopUntilRef.current && hitStopFrozenNowRef.current !== null;
+  const visualNow = inHitStop ? hitStopFrozenNowRef.current! : now;
+  const elapsed = explanation ? Math.max(0, visualNow - answeredAt.current) : 0;
   const view = quizStageView(
     slot.id,
     explanation ? explanation.observation : null,
     explanation ? explanation.correct : null,
     elapsed,
-    clockRef.current,
+    visualNow,
   );
+  const t2 = reducedMotion ? 0 : traumaRef.current * traumaRef.current;
+  const shakeX = t2 * (Math.sin(now * 0.072) * 12 + Math.sin(now * 0.121) * 5);
+  const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
 
   return (
     <div className="screen arena-backdrop quiz">
@@ -66,7 +111,14 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
           <span className="quiz-score">
             正解 <strong>{quiz.correct}</strong> / {quiz.answered}
           </span>
-          <button className="button" onClick={onQuit}>
+          <button
+            className="button"
+            onClick={() => {
+              unlockAudio();
+              play('uiClick');
+              onQuit();
+            }}
+          >
             終わる
           </button>
         </div>
@@ -75,7 +127,14 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
           <Stage
             view={view}
             scale={1}
-            now={clockRef.current}
+            now={reducedMotion ? 0 : visualNow}
+            realNow={reducedMotion ? 0 : now}
+            shakeX={shakeX}
+            shakeY={shakeY}
+            flashAlpha={reducedMotion ? 0 : flashRef.current.alpha}
+            flashColor={flashRef.current.color}
+            hitStopTarget={inHitStop ? hitStopTargetRef.current : null}
+            issenAlpha={reducedMotion ? 0 : issenAlphaRef.current}
             stageWidth={764}
             stageHeight={196}
             floorY={174}
@@ -98,7 +157,15 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
                   {optionLabel(id)}
                 </button>
               ))}
-              <button className={`button ${hint ? 'selected' : ''}`} aria-pressed={hint} onClick={() => setHint(!hint)}>
+              <button
+                className={`button ${hint ? 'selected' : ''}`}
+                aria-pressed={hint}
+                onClick={() => {
+                  unlockAudio();
+                  play('uiClick');
+                  setHint(!hint);
+                }}
+              >
                 ヒント
               </button>
             </div>
