@@ -3,6 +3,7 @@ import type { Tempo } from './core/scheduler';
 import type { Control } from './input/gate';
 
 export const schemaVersion = 1;
+export const currentLayoutVersion = 2;
 const prefix = `ccd.v${schemaVersion}.`;
 const logLimit = 50;
 
@@ -16,7 +17,8 @@ export type AttackControl = Extract<Control, 'light' | 'heavy' | 'throw' | 'offe
 export type ButtonPosition = 'tl' | 'tr' | 'bl' | 'br';
 export type ButtonLayout = Record<ButtonPosition, AttackControl>;
 
-export const defaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'offense', bl: 'throw', br: 'heavy' };
+const legacyDefaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'offense', bl: 'throw', br: 'heavy' };
+export const defaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' };
 
 export interface Settings {
   levelId: string;
@@ -26,6 +28,7 @@ export interface Settings {
   seenHowTo: boolean;
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
+  layoutVersion: number;
 }
 
 export const defaultSettings: Settings = {
@@ -36,6 +39,7 @@ export const defaultSettings: Settings = {
   seenHowTo: false,
   controlScheme: 'lever',
   buttonLayout: defaultButtonLayout,
+  layoutVersion: currentLayoutVersion,
 };
 
 export interface MatchLog extends MatchConfig {
@@ -72,10 +76,21 @@ function write(store: Store, key: string, value: unknown): void {
 
 const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-export const loadSettings = (store: Store): Settings => ({
-  ...defaultSettings,
-  ...read<Partial<Settings>>(store, 'settings', {}, isObject),
-});
+function isSameLayout(a: ButtonLayout, b: ButtonLayout): boolean {
+  return a.tl === b.tl && a.tr === b.tr && a.bl === b.bl && a.br === b.br;
+}
+
+export function loadSettings(store: Store): Settings {
+  const saved = read<Partial<Settings>>(store, 'settings', {}, isObject);
+  const merged: Settings = { ...defaultSettings, ...saved };
+  if ((saved.layoutVersion ?? 1) < currentLayoutVersion) {
+    if (!saved.buttonLayout || isSameLayout(saved.buttonLayout, legacyDefaultButtonLayout)) {
+      merged.buttonLayout = { ...defaultButtonLayout };
+    }
+    merged.layoutVersion = currentLayoutVersion;
+  }
+  return merged;
+}
 
 export const saveSettings = (store: Store, settings: Settings): void => write(store, 'settings', settings);
 

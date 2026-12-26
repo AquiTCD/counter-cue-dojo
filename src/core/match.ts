@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { adaptedHabit, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
+import { adaptedHabit, advise, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
 import {
   answerTask,
   canKeisei,
@@ -19,7 +19,10 @@ import {
 } from './neutral';
 import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
 import { Spacing } from './spacing';
-import type { Grade, Level, OptionId, Pack, Slot } from './types';
+import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
+
+export const maxOffenseGauge = 3;
+export const offenseEmptyLockMs = 520;
 
 export const timing = {
   roundStart: 1500,
@@ -29,6 +32,8 @@ export const timing = {
   afterTask: 700,
   decide: 1800,
   delayedFrom: 900,
+  shimmyConfirm: 950,
+  introShimmyConfirm: 1200,
   result: 1100,
   resume: 300,
   roundBreak: 4000,
@@ -41,8 +46,8 @@ export const timing = {
   introGrace: 15_000,
 };
 
-const forwardSpeed = 42; // distance units / sec
-const backSpeed = 34; // distance units / sec
+const forwardSpeed = 55; // distance units / sec
+const backSpeed = 45; // distance units / sec
 
 /**
  * Which slot a won neutral exchange opens the offense window on. Tied to this pack's
@@ -51,7 +56,23 @@ const backSpeed = 34; // distance units / sec
  */
 const routeSlot: Record<TaskKind, string> = { jump: 'A', rush: 'B', whiff: 'A' };
 
-export type Phase = 'roundStart' | 'neutral' | 'cutIn' | 'decide' | 'result' | 'resume' | 'roundBreak' | 'matchResult';
+export type Phase =
+  | 'roundStart'
+  | 'neutral'
+  | 'cutIn'
+  | 'decide'
+  | 'shimmyConfirm'
+  | 'result'
+  | 'resume'
+  | 'roundBreak'
+  | 'matchResult';
+
+export interface ShimmyPrompt {
+  observation: 'techWhiff' | 'parryWhiff' | 'reversalWhiff';
+  requiredControl: 'heavy' | 'throw';
+  startedAt: number;
+  deadlineAt: number;
+}
 
 export interface MatchConfig {
   levelId: string;
@@ -78,10 +99,13 @@ export interface Decision {
   pressedAtMs: number | null;
   neutralHits: number;
   neutralMisses: number;
+  shimmyFailed?: 'wrongButton' | 'late';
+  shimmyConfirmed?: boolean;
 }
 
 export type MatchEvent =
-  | { type: 'roundStart' | 'cutIn' | 'roundBreak' | 'matchResult' | 'heavyWindup' | 'rushTell' }
+  | { type: 'roundStart' | 'cutIn' | 'roundBreak' | 'matchResult' | 'heavyWindup' | 'rushTell' | 'offenseEmpty' }
+  | { type: 'shimmyBait'; prompt: ShimmyPrompt }
   | { type: 'task'; result: 'hit' | 'miss' }
   | { type: 'keisei'; result: 'guard' | 'hit' | 'whiff'; strength: 'light' | 'heavy' }
   | { type: 'decided'; decision: Decision };
@@ -107,6 +131,11 @@ export class Match {
   neutralMisses = 0;
   /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
   offenseWindowUntil: number | null = null;
+  /** 3-bar chase gauge: self-initiated pokes spend 1 bar; neutral task counters are free and restore +1. */
+  offenseGauge = maxOffenseGauge;
+  lastOffenseEmptyAt = -Infinity;
+  /** Active shimmy punish-confirm prompt when a bait catches throw/parry/reversal whiff. */
+  shimmyPrompt: ShimmyPrompt | null = null;
   /** How many keisei pokes landed (display only; never affects read rate). */
   keiseiHits = 0;
   lastKeisei: { result: 'guard' | 'hit' | 'whiff'; at: number; strength: 'light' | 'heavy' } | null = null;
@@ -135,6 +164,16 @@ export class Match {
   private taskShownAt = -Infinity;
   private decideFrom = 0;
   private offenseSlotId: string | null = null;
+  private offenseWindowCost: 0 | 1 = 0;
+  private pendingShimmy: {
+    slot: Slot;
+    habitId: string;
+    cell: Cell;
+    pressedAtMs: number;
+    sinceLastMs: number | null;
+    poolLen: number;
+    appearance: number;
+  } | null = null;
   private lastKeiseiAt = -Infinity;
   private roundNeutralStartedAt = -Infinity;
   private shown: string[] = [];
@@ -167,6 +206,40 @@ export class Match {
   /** The opponent's current spacing, 0 (close) to 100 (far). Combines opponent walk and player walk. */
   get distance(): number {
     return Math.max(0, Math.min(100, this.spacing.distanceAt(this.neutralElapsedMs) + this.playerDistanceOffset));
+  }
+
+  /** Player-driven walk offset (0 when the player hasn't walked this round). */
+  get playerOffset(): number {
+    return this.playerDistanceOffset;
+  }
+
+  /** Gauge cost of the currently open offense window (`0` for free task counters, `1` for self-initiated pokes). */
+  get offenseCost(): 0 | 1 {
+    return this.offenseWindowCost;
+  }
+
+  slotHistory(slotId: string): readonly Observed[] {
+    return this.history[slotId] ?? [];
+  }
+
+  slotAdvice(slotId: string): OptionId[] {
+    return advise(this.pack, this.level, this.slotHistory(slotId));
+  }
+
+  slotStatus(slotId: string): 'unknown' | 'seen' | 'read' {
+    if (this.decisions.some((d) => d.slotId === slotId && d.verdict === 'read')) return 'read';
+    return this.slotHistory(slotId).length > 0 ? 'seen' : 'unknown';
+  }
+
+  get score(): number {
+    return (
+      this.neutralHits * 100 +
+      this.keiseiHits * 50 +
+      this.decisions.reduce(
+        (sum, d) => sum + (d.verdict === 'read' ? 400 : d.verdict === 'safe' ? 150 : d.verdict === 'probe' ? 80 : 0),
+        0,
+      )
+    );
   }
 
   /** Whether the player is currently holding down (including down+back / down+forward). */
@@ -246,10 +319,14 @@ export class Match {
           this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
           this.playerDistanceOffset = 0;
           this.neutralElapsedMs = 0;
+          this.offenseGauge = maxOffenseGauge;
+          this.offenseWindowCost = 0;
           this.whiffLockUntil = -Infinity;
           this.whiffLockDurationMs = 0;
           this.pendingHeavyPoke = null;
           this.lastPlayerAction = null;
+          this.shimmyPrompt = null;
+          this.pendingShimmy = null;
           this.enterNeutral(now);
         }
         break;
@@ -261,6 +338,9 @@ export class Match {
         break;
       case 'decide':
         if (elapsed >= timing.decide) this.decide(null, now);
+        break;
+      case 'shimmyConfirm':
+        if (this.shimmyPrompt && now >= this.shimmyPrompt.deadlineAt) this.resolveShimmy(null, now);
         break;
       case 'result':
         if (elapsed >= timing.result) this.enter('resume', now);
@@ -315,6 +395,10 @@ export class Match {
       const late = now - this.phaseStartedAt >= timing.delayedFrom;
       if (option === 'meaty' && late && this.level.optionIds.includes('delayed')) option = 'delayed';
       this.decide(option, now);
+    } else if (this.phase === 'shimmyConfirm') {
+      if (control === 'light' || control === 'heavy' || control === 'throw') {
+        this.resolveShimmy(control, now);
+      }
     }
   }
 
@@ -328,8 +412,10 @@ export class Match {
    */
   interrupt(now: number, byHand = false): void {
     this.gate.reset();
-    if (this.phase === 'cutIn' || this.phase === 'decide') {
+    if (this.phase === 'cutIn' || this.phase === 'decide' || this.phase === 'shimmyConfirm') {
       if (byHand) this.voided = true;
+      this.shimmyPrompt = null;
+      this.pendingShimmy = null;
       this.shown.pop();
       this.slot = null;
       this.enter('resume', now);
@@ -337,6 +423,7 @@ export class Match {
       this.task = null;
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
+      this.offenseWindowCost = 0;
       this.whiffLockUntil = -Infinity;
       this.whiffLockDurationMs = 0;
       this.pendingHeavyPoke = null;
@@ -363,6 +450,9 @@ export class Match {
     this.neutralTickAt = now;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
+    this.offenseWindowCost = 0;
+    this.shimmyPrompt = null;
+    this.pendingShimmy = null;
     this.whiffLockUntil = -Infinity;
     this.whiffLockDurationMs = 0;
     this.pendingHeavyPoke = null;
@@ -403,6 +493,7 @@ export class Match {
     if (this.offenseWindowUntil !== null && now > this.offenseWindowUntil) {
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
+      this.offenseWindowCost = 0;
     }
     if (now >= this.roundEndsAt) {
       this.endRound(now);
@@ -481,7 +572,10 @@ export class Match {
     this.lastTask = reason ? { result, at: now, kind, reason } : { result, at: now, kind };
     this.scheduleUpcoming(now);
     // Pushes the next wind-up out past the window too, so it opens after finishTask sets it.
-    if (result === 'hit' && !this.inGrace(now)) this.openOffenseWindow(now, routeSlot[kind]);
+    if (result === 'hit' && !this.inGrace(now)) {
+      this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
+      this.openOffenseWindow(now, routeSlot[kind], 0);
+    }
     this.events.push({ type: 'task', result });
   }
 
@@ -505,7 +599,7 @@ export class Match {
     if (result === 'hit') this.keiseiHits += 1;
     this.lastKeisei = { result, at: now, strength: 'light' };
     this.lastPlayerAction = { kind: 'poke', at: now };
-    this.openOffenseWindow(now, slot.id);
+    this.openOffenseWindow(now, slot.id, 1);
     this.events.push({ type: 'keisei', result, strength: 'light' });
   }
 
@@ -534,7 +628,7 @@ export class Match {
     this.lastPlayerAction = { kind: 'heavyHit', at: now };
     this.whiffLockUntil = now + heavyPokeHitRecoveryMs;
     this.whiffLockDurationMs = heavyPokeHitRecoveryMs;
-    this.openOffenseWindow(now, slot.id);
+    this.openOffenseWindow(now, slot.id, 1);
     this.events.push({ type: 'keisei', result, strength: 'heavy' });
   }
 
@@ -543,9 +637,10 @@ export class Match {
    * task's wind-up until after the window closes too, not just the task itself: otherwise the
    * tell would play, and an early press would be scored, while the offense button is still lit.
    */
-  private openOffenseWindow(now: number, slotId: string): void {
+  private openOffenseWindow(now: number, slotId: string, cost: 0 | 1): void {
     this.offenseWindowUntil = now + timing.offenseWindow;
     this.offenseSlotId = slotId;
+    this.offenseWindowCost = cost;
     if (this.upcomingTaskInfo) {
       const minAt = this.offenseWindowUntil + this.upcomingTaskInfo.windupMs;
       if (this.upcomingTaskInfo.at < minAt) {
@@ -556,9 +651,21 @@ export class Match {
 
   private tryOffense(now: number): void {
     if (this.offenseWindowUntil === null || now > this.offenseWindowUntil) return;
+    if (this.offenseWindowCost === 1 && this.offenseGauge <= 0) {
+      this.offenseWindowUntil = null;
+      this.offenseSlotId = null;
+      this.offenseWindowCost = 0;
+      this.whiffLockUntil = now + offenseEmptyLockMs;
+      this.whiffLockDurationMs = offenseEmptyLockMs;
+      this.lastOffenseEmptyAt = now;
+      this.events.push({ type: 'offenseEmpty' });
+      return;
+    }
+    this.offenseGauge = Math.max(0, this.offenseGauge - this.offenseWindowCost);
     const slotId = this.offenseSlotId!;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
+    this.offenseWindowCost = 0;
     this.cutIn(now, slotId);
   }
 
@@ -581,6 +688,37 @@ export class Match {
     const pool = candidates(this.pack, this.level, history);
     const cell = option ? cellOf(this.pack, habitId, option) : null;
     const lastSeen = this.lastSeenAt[slot.id];
+    const pressedAtMs = option ? now - this.phaseStartedAt : null;
+    const sinceLastMs = lastSeen === undefined ? null : now - lastSeen;
+    const appearance = this.shown.filter((id) => id === slot.id).length;
+
+    if (
+      option === 'shimmy' &&
+      cell &&
+      (cell.observation === 'techWhiff' || cell.observation === 'parryWhiff' || cell.observation === 'reversalWhiff')
+    ) {
+      const requiredControl: 'heavy' | 'throw' = cell.observation === 'parryWhiff' ? 'throw' : 'heavy';
+      const dur = this.level.id === 'intro' ? timing.introShimmyConfirm : timing.shimmyConfirm;
+      this.shimmyPrompt = {
+        observation: cell.observation,
+        requiredControl,
+        startedAt: now,
+        deadlineAt: now + dur,
+      };
+      this.pendingShimmy = {
+        slot,
+        habitId,
+        cell,
+        pressedAtMs: pressedAtMs ?? 0,
+        sinceLastMs,
+        poolLen: pool.length,
+        appearance,
+      };
+      this.enter('shimmyConfirm', now);
+      this.events.push({ type: 'shimmyBait', prompt: this.shimmyPrompt });
+      return;
+    }
+
     const decision: Decision = {
       round: this.round,
       slotId: slot.id,
@@ -591,16 +729,60 @@ export class Match {
       verdict: option ? judge(this.pack, this.level, history, habitId, option) : 'timeout',
       informed: history.length > 0,
       candidates: pool.length,
-      appearance: this.shown.filter((id) => id === slot.id).length,
-      sinceLastMs: lastSeen === undefined ? null : now - lastSeen,
-      pressedAtMs: option ? now - this.phaseStartedAt : null,
+      appearance,
+      sinceLastMs,
+      pressedAtMs,
       neutralHits: this.neutralHits,
       neutralMisses: this.neutralMisses,
     };
+    this.finalizeDecision(slot, habitId, history, option, cell, decision, now);
+  }
+
+  private resolveShimmy(control: Control | null, now: number): void {
+    const prompt = this.shimmyPrompt!;
+    const pending = this.pendingShimmy!;
+    this.shimmyPrompt = null;
+    this.pendingShimmy = null;
+
+    const history = (this.history[pending.slot.id] ??= []);
+    const confirmed = control === prompt.requiredControl;
+    const baseVerdict = judge(this.pack, this.level, history, pending.habitId, 'shimmy');
+    const decision: Decision = {
+      round: this.round,
+      slotId: pending.slot.id,
+      habitId: pending.habitId,
+      option: 'shimmy',
+      grade: confirmed ? pending.cell.grade : 'none',
+      observation: pending.cell.observation,
+      verdict: confirmed ? baseVerdict : 'miss',
+      informed: history.length > 0,
+      candidates: pending.poolLen,
+      appearance: pending.appearance,
+      sinceLastMs: pending.sinceLastMs,
+      pressedAtMs: pending.pressedAtMs,
+      neutralHits: this.neutralHits,
+      neutralMisses: this.neutralMisses,
+      ...(confirmed ? { shimmyConfirmed: true } : { shimmyFailed: control === null ? 'late' : 'wrongButton' }),
+    };
+    this.finalizeDecision(pending.slot, pending.habitId, history, 'shimmy', pending.cell, decision, now);
+  }
+
+  private finalizeDecision(
+    slot: Slot,
+    habitId: string,
+    history: Observed[],
+    option: OptionId | null,
+    cell: Cell | null,
+    decision: Decision,
+    now: number,
+  ): void {
     if (option && cell) {
       const next = remember(this.pack, this.level, history, { option, observation: cell.observation });
       this.history[slot.id] = next;
       this.habits[slot.id] = adaptedHabit(this.pack, habitId, next, option, this.rng);
+    }
+    if (decision.verdict === 'read') {
+      this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
     }
     this.lastSeenAt[slot.id] = now;
     this.decisions.push(decision);
@@ -614,9 +796,9 @@ export class Match {
     this.upcomingTaskInfo = null;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
-    this.whiffLockUntil = -Infinity;
-    this.whiffLockDurationMs = 0;
-    this.pendingHeavyPoke = null;
+    this.offenseWindowCost = 0;
+    this.shimmyPrompt = null;
+    this.pendingShimmy = null;
     const last = this.round >= this.config.rounds;
     this.enter(last ? 'matchResult' : 'roundBreak', now);
     this.events.push({ type: last ? 'matchResult' : 'roundBreak' });

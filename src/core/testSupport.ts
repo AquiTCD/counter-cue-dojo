@@ -27,6 +27,11 @@ export function autoplayStep(match: Match, now: number): void {
     match.press('offense', now);
     match.release('offense');
   }
+  if (match.phase === 'shimmyConfirm' && match.shimmyPrompt) {
+    const req = match.shimmyPrompt.requiredControl;
+    match.press(req, now);
+    match.release(req);
+  }
 }
 
 /**

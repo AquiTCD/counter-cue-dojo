@@ -69,6 +69,7 @@ function runBot(
   let pendingOffenseWindowUntil: number | null = null;
   let pendingDecideAt: number | null = null;
   let pendingDecideOption: OptionId | null = null;
+  let pendingShimmyAt: number | null = null;
   const history: Record<string, { option: OptionId; score: number }[]> = {};
 
   const bestOptionFor = (slotId: string): OptionId => {
@@ -168,6 +169,17 @@ function runBot(
         match.press(control, now);
         match.release(control);
       }
+    } else if (match.phase === 'shimmyConfirm' && match.shimmyPrompt) {
+      if (pendingShimmyAt === null) {
+        pendingShimmyAt = match.shimmyPrompt.startedAt + reactionDelay(botRng, profile);
+      }
+      if (now >= pendingShimmyAt) {
+        const req = match.shimmyPrompt.requiredControl;
+        const pick = botRng() < profile.wrongButtonRate ? (req === 'heavy' ? 'throw' : 'heavy') : req;
+        match.press(pick, now);
+        match.release(pick);
+        pendingShimmyAt = null;
+      }
     } else {
       if (pendingDecideAt !== null) {
         const decision = match.decisions.at(-1);
@@ -178,6 +190,7 @@ function runBot(
       }
       pendingDecideAt = null;
       pendingDecideOption = null;
+      pendingShimmyAt = null;
     }
   }
 

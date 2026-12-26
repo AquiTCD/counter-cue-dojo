@@ -33,3 +33,21 @@ test('a storage that throws does not break the game', () => {
   expect(loadSettings(broken)).toEqual(defaultSettings);
   expect(() => saveSettings(broken, defaultSettings)).not.toThrow();
 });
+
+test('migrates legacy v1 default layout to v2 while preserving custom layouts', () => {
+  const legacy = memory({
+    'ccd.v1.settings': JSON.stringify({
+      levelId: 'middle',
+      buttonLayout: { tl: 'light', tr: 'offense', bl: 'throw', br: 'heavy' },
+    }),
+  });
+  const upgraded = loadSettings(legacy);
+  expect(upgraded.buttonLayout).toEqual({ tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' });
+  expect(upgraded.layoutVersion).toBe(2);
+
+  const customLayout = { tl: 'heavy', tr: 'light', bl: 'offense', br: 'throw' } as const;
+  const custom = memory({
+    'ccd.v1.settings': JSON.stringify({ buttonLayout: customLayout }),
+  });
+  expect(loadSettings(custom).buttonLayout).toEqual(customLayout);
+});

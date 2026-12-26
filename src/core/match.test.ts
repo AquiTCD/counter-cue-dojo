@@ -12,7 +12,7 @@ import {
   makeTask,
   taskLimits,
 } from './neutral';
-import { autoplayUntil, clearTask } from './testSupport';
+import { autoplayStep, autoplayUntil, clearTask } from './testSupport';
 
 const config: MatchConfig = { levelId: 'intro', rounds: 2, tempo: 'slow', seed: 42 };
 
@@ -649,5 +649,126 @@ describe('distance-driven task selection (Unit C)', () => {
       expect(kindCounts[kind] / kindTotal).toBeGreaterThanOrEqual(0.15);
     }
     expect((slotCounts.B ?? 0) / slotTotal).toBeGreaterThanOrEqual(0.2);
+  });
+});
+
+describe('chase gauge, active shimmy confirm, and playerOffset', () => {
+  test('playerOffset stays 0 when idle and shifts only on forward/back input', () => {
+    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 11 }, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    expect(match.playerOffset).toBe(0);
+    now += 400;
+    match.tick(now);
+    expect(match.playerOffset).toBe(0);
+    match.press('forward', now);
+    now += 200;
+    match.tick(now);
+    expect(match.playerOffset).toBeLessThan(0);
+    match.release('forward');
+  });
+
+  test('3-bar chase gauge charges 0 for task counters (+1 refill), spends 1 for pokes, and locks on empty chase', () => {
+    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    expect(match.offenseGauge).toBe(3);
+
+    // Spend down to 0 via paid offense windows.
+    match.offenseGauge = 1;
+    // Simulate a paid keisei window by forcing distance close and poking.
+    match.press('forward', now);
+    while (match.distance > 25 && now < 5000) match.tick((now += 10));
+    match.release('forward');
+    if (match.task) return;
+    match.press('light', now);
+    match.release('light');
+    expect(match.offenseCost).toBe(1);
+    match.press('offense', now);
+    match.release('offense');
+    expect(match.offenseGauge).toBe(0);
+    expect(match.phase).toBe('cutIn');
+
+    // Return to neutral, force paid offense window at 0 gauge -> offenseEmpty lock, no cutIn.
+    while (match.phase !== 'neutral') {
+      now += 10;
+      match.tick(now);
+    }
+    now += 1200;
+    match.tick(now);
+    match.press('forward', now);
+    while (match.distance > 25 && now < 25000) match.tick((now += 10));
+    match.release('forward');
+    if (match.task) return;
+    match.press('light', now);
+    match.release('light');
+    expect(match.offenseCost).toBe(1);
+    match.drainEvents();
+    match.press('offense', now);
+    match.release('offense');
+    expect(match.phase).toBe('neutral');
+    expect(match.whiffLockedAt(now + 10)).toBe(true);
+    expect(match.drainEvents().some((e) => e.type === 'offenseEmpty')).toBe(true);
+
+    // Task counter restores +1 and opens free (cost 0) window.
+    now += 700;
+    match.tick(now);
+    match.task = { kind: 'rush', shownAt: now, backed: false };
+    match.press('light', now);
+    match.release('light');
+    expect(match.offenseGauge).toBe(1);
+    expect(match.offenseCost).toBe(0);
+    match.press('offense', now);
+    match.release('offense');
+    expect(match.offenseGauge).toBe(1);
+    expect(match.phase).toBe('cutIn');
+  });
+
+  test('shimmy enters shimmyConfirm on techWhiff, requires heavy, and records observation even on failure', () => {
+    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 17 }, 0);
+    let now = 0;
+    while (match.phase !== 'decide') {
+      now += 10;
+      autoplayStep(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    const slotId = match.slot!.id;
+    match.habits[slotId] = 'delayTech';
+    match.press('back', now);
+    match.release('back');
+    expect(match.phase).toBe('shimmyConfirm');
+    expect(match.shimmyPrompt?.requiredControl).toBe('heavy');
+
+    // Wrong confirm button yields miss + shimmyFailed while still logging the canonical observation.
+    match.press('throw', now + 50);
+    match.release('throw');
+    expect(match.phase).toBe('result');
+    const dec = match.lastDecision()!;
+    expect(dec.verdict).toBe('miss');
+    expect(dec.shimmyFailed).toBe('wrongButton');
+    expect(dec.observation).toBe('techWhiff');
+    expect(match.slotHistory(slotId).some((o) => o.observation === 'techWhiff')).toBe(true);
+  });
+
+  test('shimmy confirms cleanly with heavy on techWhiff and throw on parryWhiff', () => {
+    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 19 }, 0);
+    let now = 0;
+    while (match.phase !== 'decide') {
+      now += 10;
+      autoplayStep(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    const slotId = match.slot!.id;
+    match.habits[slotId] = 'parry';
+    match.press('back', now);
+    match.release('back');
+    expect(match.phase).toBe('shimmyConfirm');
+    expect(match.shimmyPrompt?.requiredControl).toBe('throw');
+    match.press('throw', now + 60);
+    match.release('throw');
+    expect(match.phase).toBe('result');
+    const dec = match.lastDecision()!;
+    expect(dec.shimmyConfirmed).toBe(true);
+    expect(dec.observation).toBe('parryWhiff');
   });
 });
