@@ -28,8 +28,8 @@ function FighterBody({
 }) {
   const flip = facingLeft ? -1 : 1;
   const lockRatio = view.whiffLockRatio ?? 0;
-  const auraColor = view.auraColor ?? (facingLeft ? 0xff334b : 0x2de2ff);
-  const rimColor = view.rimColor ?? (facingLeft ? 0xff475e : 0x2de2ff);
+  const auraColor = view.auraColor ?? (facingLeft ? 0xd92b1e : 0x5ea8e6);
+  const rimColor = view.rimColor ?? (facingLeft ? 0xe83b2c : 0xd8ecff);
   const hitFlash = view.hitFlash ?? 0;
   const punishable = view.punishable ?? false;
 
@@ -156,49 +156,49 @@ function FighterBody({
   );
 }
 
-/** Dramatic modern fighting-game arena lighting layered over `dojo.webp`. */
+/** Warm twilight Samurai dojo atmosphere layered over `dojo.webp`. */
 function ArenaAtmosphere({ now, width, height, floorY }: { now: number; width: number; height: number; floorY: number }) {
-  const sway = Math.sin(now / 3200) * 18;
-  const cx = width * 0.5;
+  const sway = Math.sin(now / 3600) * 16;
   return (
     <pixiContainer>
       <pixiGraphics
         draw={(g) => {
           g.clear();
-          g.rect(0, 0, width, height).fill({ color: 0x101a2b, alpha: 0.28 });
-          // Overhead spotlight cone
-          g.moveTo(cx - 130 + sway * 0.4, 0)
-            .lineTo(cx + 130 + sway * 0.4, 0)
-            .lineTo(cx + 320 + sway * 0.6, height)
-            .lineTo(cx - 320 + sway * 0.6, height)
+          // Warm dark-sepia vignette wash (no cold sci-fi blue)
+          g.rect(0, 0, width, height).fill({ color: 0x17110b, alpha: 0.24 });
+          // Warm diagonal amber shoji sunbeams
+          g.moveTo(40 + sway, 0)
+            .lineTo(250 + sway, 0)
+            .lineTo(480 + sway, height)
+            .lineTo(210 + sway, height)
             .closePath()
-            .fill({ color: 0xdff6ff, alpha: 0.085 });
-          // Left cyan rim beam
-          g.moveTo(-20 + sway, 0)
-            .lineTo(140 + sway, 0)
-            .lineTo(290 + sway, height)
-            .lineTo(50 + sway, height)
+            .fill({ color: 0xffe7b3, alpha: 0.11 });
+          g.moveTo(310 + sway * 0.5, 0)
+            .lineTo(460 + sway * 0.5, 0)
+            .lineTo(660 + sway * 0.5, height)
+            .lineTo(470 + sway * 0.5, height)
             .closePath()
-            .fill({ color: 0x2de2ff, alpha: 0.075 });
-          // Right crimson rim beam
-          g.moveTo(width - 140 - sway, 0)
-            .lineTo(width + 20 - sway, 0)
-            .lineTo(width - 50 - sway, height)
-            .lineTo(width - 290 - sway, height)
+            .fill({ color: 0xfff1cc, alpha: 0.065 });
+          // Subtle right vermilion twilight rim glow
+          g.moveTo(width - 130 - sway * 0.5, 0)
+            .lineTo(width + 20 - sway * 0.5, 0)
+            .lineTo(width - 40 - sway * 0.5, height)
+            .lineTo(width - 260 - sway * 0.5, height)
             .closePath()
-            .fill({ color: 0xff334b, alpha: 0.07 });
-          // Glossy arena floor band & center line glow
-          g.rect(0, floorY - 5, width, Math.max(24, height - floorY + 8)).fill({ color: 0x0a0f18, alpha: 0.34 });
-          g.rect(36, floorY - 3, width - 72, 2).fill({ color: 0x2de2ff, alpha: 0.34 });
-          g.rect(width * 0.22, floorY - 2, width * 0.56, 1).fill({ color: 0xffffff, alpha: 0.36 });
+            .fill({ color: 0xd92b1e, alpha: 0.055 });
+          // Warm dark-wood arena floor depth band & burnished gold ground edge
+          g.rect(0, floorY - 5, width, Math.max(24, height - floorY + 8)).fill({ color: 0x120d08, alpha: 0.36 });
+          g.rect(36, floorY - 3, width - 72, 2).fill({ color: 0xe8b84b, alpha: 0.32 });
+          g.rect(width * 0.22, floorY - 2, width * 0.56, 1).fill({ color: 0xfff2cf, alpha: 0.32 });
         }}
       />
 
+      {/* Gold-leaf & warm ember motes */}
       {moteSeeds.map((seed, i) => {
         const t = now / seed.speed + seed.phase;
         const y = height - (((now / seed.speed) * 95 + seed.phase * 38) % (height - 20));
         const x = (seed.x / 844) * width + Math.sin(t) * seed.drift;
-        const alpha = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.4));
+        const alpha = 0.16 + 0.15 * (0.5 + 0.5 * Math.sin(t * 1.4));
         return (
           <pixiGraphics
             key={i}
@@ -207,7 +207,7 @@ function ArenaAtmosphere({ now, width, height, floorY }: { now: number; width: n
             draw={(g) => {
               g.clear();
               g.circle(0, 0, seed.size).fill({
-                color: i % 3 === 0 ? 0xffbe2e : i % 3 === 1 ? 0x2de2ff : 0xffffff,
+                color: i % 3 === 0 ? 0xffd670 : i % 3 === 1 ? 0xfff3d6 : 0xff6842,
                 alpha,
               });
             }}
@@ -233,11 +233,11 @@ function SpeedlinesLayer({ intensity, now, width, height }: { intensity: number;
           const angle = speedlineAngles[i]! + (flicker ? 0.045 : 0);
           const inner = width * 0.24 + ((i * 53 + flicker * 31) % 75);
           const outer = width * 0.68;
-          const color = i % 4 === 0 ? 0xffbe2e : i % 4 === 1 ? 0x2de2ff : i % 4 === 2 ? 0xffffff : 0x0b0e14;
+          const color = i % 4 === 0 ? 0xf0be4c : i % 4 === 1 ? 0xd92b1e : i % 4 === 2 ? 0xfff4dc : 0x0e0a07;
           const w = i % 4 === 0 ? 4 : 2 + (i % 3);
           g.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner)
             .lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer)
-            .stroke({ color, width: w, alpha: intensity * (color === 0x0b0e14 ? 0.45 : 0.72) });
+            .stroke({ color, width: w, alpha: intensity * (color === 0x0e0a07 ? 0.55 : 0.72) });
         }
       }}
     />
@@ -555,8 +555,8 @@ function StageVfxLayer({ vfx, floorY, unitScale, width }: { vfx: StageVfx[]; flo
                 const rx = (12 + (14 + k * 4) * fx.progress) * unitScale;
                 const ry = (6 + (6 + k * 2) * fx.progress) * unitScale;
                 g.ellipse(px, py, rx, ry).fill({
-                  color: k === 3 ? 0x2de2ff : 0xdbe6f5,
-                  alpha: k === 3 ? alpha * 0.26 : alpha,
+                  color: k === 3 ? 0x2b2016 : 0xebe0c8,
+                  alpha: k === 3 ? alpha * 0.36 : alpha,
                 });
               }
             }}
@@ -612,7 +612,7 @@ function PixiScene({
         <pixiGraphics
           draw={(g) => {
             g.clear();
-            g.rect(0, 0, stageWidth, stageHeight).fill({ color: 0x070a12, alpha: view.darkness });
+            g.rect(0, 0, stageWidth, stageHeight).fill({ color: 0x0c0906, alpha: view.darkness });
           }}
         />
       )}

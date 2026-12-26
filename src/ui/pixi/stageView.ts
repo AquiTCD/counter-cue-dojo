@@ -101,13 +101,13 @@ const centerX = 360;
 const minHalfGap = 58;
 const maxHalfGapExtra = 155;
 
-const cyanColor = 0x2de2ff;
-const crimsonColor = 0xff334b;
-const goldColor = 0xffbe2e;
-const emeraldColor = 0x2ee68a;
-const guardBlue = 0x4ca8ff;
-const parryIce = 0x9cf2ff;
-const grabPurple = 0xc56bff;
+const cyanColor = 0x5ea8e6; // steel indigo blade glint
+const crimsonColor = 0xd92b1e; // vermilion crimson
+const goldColor = 0xf0be4c; // burnished gold leaf
+const emeraldColor = 0x3ec982; // warm jade rush aura
+const guardBlue = 0x4584c4; // samurai indigo guard
+const parryIce = 0xd8f0ff; // forged steel-white parry flash
+const grabPurple = 0xc94f8a; // deep plum-vermilion grapple
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
