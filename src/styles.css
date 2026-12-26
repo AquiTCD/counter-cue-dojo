@@ -358,14 +358,14 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .title-eyebrow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .title-badge {
@@ -381,6 +381,13 @@ button {
   box-shadow: 0 3px 12px rgb(0 0 0 / 50%);
 }
 
+.title-badge.alt {
+  background: var(--ai-deep);
+  border-color: var(--gold-bright);
+  color: #fff6de;
+  transform: rotate(3deg);
+}
+
 .title-ja-tag {
   font-size: 20px;
   font-weight: 400;
@@ -390,11 +397,17 @@ button {
 }
 
 .title {
-  font-size: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   font-weight: 400;
-  letter-spacing: 3px;
-  line-height: 1.02;
+  line-height: 0.94;
   white-space: nowrap;
+}
+
+.title-main,
+.title-sub {
   background: linear-gradient(180deg, #fffdf5 0%, #ffe6a3 48%, #d4942b 82%, #8f1a0f 100%);
   background-clip: text;
   -webkit-background-clip: text;
@@ -406,6 +419,16 @@ button {
     drop-shadow(-2px 0 0 #0c0906)
     drop-shadow(0 5px 0 #0c0906)
     drop-shadow(0 10px 24px rgb(0 0 0 / 85%));
+}
+
+.title-main {
+  font-size: 54px;
+  letter-spacing: 3px;
+}
+
+.title-sub {
+  font-size: 32px;
+  letter-spacing: 12px;
 }
 
 .title-divider {
@@ -1472,6 +1495,101 @@ button {
     drop-shadow(-2px 0 0 #0c0906)
     drop-shadow(0 5px 0 #0c0906)
     drop-shadow(0 0 22px rgb(232 184 75 / 70%));
+}
+
+.banner.with-scout {
+  top: 66px;
+}
+
+.banner.with-scout .banner-en {
+  font-size: 14px;
+  letter-spacing: 6px;
+}
+
+.banner.with-scout .banner-ja {
+  font-size: 46px;
+  letter-spacing: 8px;
+}
+
+.scout-card {
+  margin-top: 8px;
+  padding: 8px 16px 10px;
+  border-radius: 6px;
+  background: rgb(16 11 7 / 94%);
+  border: 2px solid var(--gold-bright);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 72%), 0 0 18px rgb(232 184 75 / 32%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.scout-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--gold-bright);
+}
+
+.scout-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.scout-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--washi-text);
+}
+
+.scout-seal {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+  animation: none;
+}
+
+.scout-slot {
+  font-weight: 800;
+  min-width: 108px;
+  text-align: left;
+}
+
+.scout-arrow {
+  color: var(--washi-muted);
+  font-size: 12px;
+}
+
+.scout-obs.tone-danger {
+  color: #ff9c8e;
+}
+
+.scout-obs.tone-guard {
+  color: #b8dcff;
+}
+
+.scout-obs.tone-whiff {
+  color: var(--gold-bright);
+}
+
+.scout-obs.tone-parry {
+  color: #d8f0ff;
+}
+
+.scout-hint {
+  margin-left: 4px;
+  padding: 1px 10px;
+  border-radius: 99px;
+  background: rgb(76 42 4 / 92%);
+  border: 1px solid var(--gold-bright);
+  color: #fff6d1;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 /* === Lacquer Arcade Controls === */
