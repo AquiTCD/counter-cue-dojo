@@ -157,13 +157,13 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             </ul>
           </section>
           <section className="howto-card">
-            <h3>勝ったら「攻」で読み合いへ</h3>
+            <h3>勝ったら「追」で読み合いへ（3本ゲージ）</h3>
             <ul>
               <li>
-                N に勝つ（自弱・自強が当たった時も）と <kbd className="keycap offense">攻</kbd> が発光
+                N勝利（自弱・自強含む）で <kbd className="keycap offense">追</kbd> 発光
               </li>
-              <li>光っている間に押すとコンボラッシュから読み合いへ突入</li>
-              <li>押し逃すと差し合いに戻る。攻めは自分から取る</li>
+              <li>自攻撃→追は1消費。N課題返しは無料＆+1、読み切りで+1回復</li>
+              <li>0本で自攻撃→追を押すと硬直ペナルティ</li>
             </ul>
           </section>
           <section className="howto-card">
@@ -175,8 +175,8 @@ export function HowTo({ onClose }: { onClose: () => void }) {
               <li>
                 <kbd className="keycap light">弱</kbd> 打撃　<kbd className="keycap throw">投</kbd> 投げ　<kbd className="keycap">◀</kbd> シミー
               </li>
+              <li>シミーで投げスカり→<kbd className="keycap heavy">強</kbd>、パリィ空振り→<kbd className="keycap throw">投</kbd>で確反</li>
               <li>相手の反応から癖を見抜き、次の同じ場面に活かす</li>
-              <li>シミーは刺さる根拠がある時だけ読み切りになる</li>
               <li>同じ手を続けると相手が対応してくる</li>
             </ul>
           </section>
@@ -239,7 +239,7 @@ const attackMeta: Record<AttackControl, { ja: string; en: string }> = {
   light: { ja: '弱', en: 'LP' },
   heavy: { ja: '強', en: 'HP' },
   throw: { ja: '投', en: 'TH' },
-  offense: { ja: '攻', en: 'GO' },
+  offense: { ja: '追', en: 'CHASE' },
 };
 const layoutPositions: ButtonPosition[] = ['tl', 'tr', 'bl', 'br'];
 
@@ -393,6 +393,14 @@ export function Result(props: {
       ? `自己最高 ${percent(previousBest)}`
       : `参考記録 (差し合い ${percent(neutralFloor)} 未満)`;
 
+  const missedSlot = summary.slots.find((s) => s.firstRead === null && s.decisions.length > 0);
+  const readSlot = summary.slots.find((s) => s.firstRead !== null);
+  const takeaway = missedSlot
+    ? `次の課題：「${sf6.slots.find((x) => x.id === missedSlot.slotId)?.label ?? missedSlot.slotId}」の ${missedSlot.habitIds.map((id) => labelOf(sf6.habits, id)).join('→')} には ${missedSlot.best.map((id) => labelOf(sf6.options, id)).join('・')}`
+    : readSlot
+      ? `今回の学び：「${sf6.slots.find((x) => x.id === readSlot.slotId)?.label ?? readSlot.slotId}」を ${readSlot.firstRead} 回目で読み切り！`
+      : '今回の学び：まずは各状況で打撃・投げを振って反応を集めよう';
+
   return (
     <div className="screen arena-backdrop result">
       <div className="arcade-panel result-panel">
@@ -449,6 +457,10 @@ export function Result(props: {
               </div>
             );
           })}
+        </div>
+
+        <div className="result-takeaway" role="note">
+          {takeaway}
         </div>
 
         <div className="result-foot">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { Match, timing, type MatchConfig, type MatchEvent } from '../core/match';
+import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import { keiseiReach, taskLimits, type TaskKind } from '../core/neutral';
+import type { OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
@@ -15,7 +16,7 @@ import {
 } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
-import { failureReasonLabels, gradeMarks, taskCorrectInputLabels, verdictLabels } from './text';
+import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels, verdictLabels } from './text';
 import { VirtualStick } from './VirtualStick';
 
 const keys: Record<string, Control> = {
@@ -43,6 +44,8 @@ const levelBadges: Record<string, string> = {
   expert: '達人',
 };
 const slotEnglish: Record<string, string> = { A: '起・不利', B: '守・有利', C: '当・有利' };
+const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利', C: '立ちヒット有利' };
+const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
 
 const portraitQuery = '(orientation: portrait)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -187,6 +190,15 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         play(heavy ? 'whiffSwing' : 'bad');
         addJuice({ trauma: heavy ? 0.28 : 0.18, stopMs: 0, stopTarget: 'me' });
       }
+    } else if (event.type === 'offenseEmpty') {
+      play('bad', { rate: 0.78 });
+      addJuice({ trauma: 0.36, stopMs: 0, stopTarget: 'me', flashColor: 0xd92b1e, flashAlpha: 0.22 });
+    } else if (event.type === 'shimmyBait') {
+      const obs = event.prompt.observation;
+      if (obs === 'parryWhiff') play('parry', { gain: 0.65, rate: 0.9 });
+      else if (obs === 'reversalWhiff') play('reversal', { gain: 0.78 });
+      else play('whiffSwing');
+      addJuice({ trauma: 0.25, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.14 });
     } else if (event.type === 'decided') {
       const { observation, verdict } = event.decision;
       if (observation) {
@@ -346,7 +358,8 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const elapsed = now - match.phaseStartedAt;
   const { phase, slot, task } = match;
   const decision = phase === 'result' || phase === 'resume' ? match.lastDecision() : undefined;
-  const interrupted = slot !== null && (phase === 'cutIn' || phase === 'decide' || decision !== undefined);
+  const interrupted =
+    slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
   const hasDelayed = match.level.optionIds.includes('delayed');
   const read = decision?.verdict === 'read';
   const roundLength = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
@@ -371,21 +384,24 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const view = { ...rawView, foe: { ...rawView.foe, x: smoothFoeX.current } };
 
   const offenseLit = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
-  const offenseFill =
-    offenseLit && match.offenseWindowUntil !== null
-      ? Math.max(0, Math.min(1, (match.offenseWindowUntil - now) / timing.offenseWindow))
-      : 0;
+  const offenseOutOfGauge = offenseLit && match.offenseCost === 1 && match.offenseGauge <= 0;
+  const offenseEmptyBanner = phase === 'neutral' && now - match.lastOffenseEmptyAt < 650;
   const taskFill =
     phase === 'neutral' && task !== null
       ? Math.max(0, Math.min(1, 1 - (now - task.shownAt) / taskLimits[task.kind]))
       : 0;
-  const momentumFill = offenseLit ? offenseFill : Math.min(1, (match.neutralHits % 5) * 0.2 + (streakRef.current > 0 ? 0.2 : 0.08));
+  const scoreFill = Math.min(100, Math.round((match.score / 2000) * 100));
+  const decodedCount = match.slots.filter((s) => match.slotStatus(s.id) === 'read').length;
 
   const keiseiFeedback =
     phase === 'neutral' && match.lastKeisei && now - match.lastKeisei.at < 540 ? match.lastKeisei : null;
   const feedbackDuration = match.level.id === 'intro' ? 1200 : 620;
   const feedback =
-    !keiseiFeedback && phase === 'neutral' && match.lastTask && now - match.lastTask.at < feedbackDuration
+    !keiseiFeedback &&
+    !offenseEmptyBanner &&
+    phase === 'neutral' &&
+    match.lastTask &&
+    now - match.lastTask.at < feedbackDuration
       ? match.lastTask
       : null;
 
@@ -403,8 +419,22 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
   const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
 
   const showHints = hintsOn && match.level.id === 'intro';
+  const slotHistory = slot ? match.slotHistory(slot.id) : [];
+  const slotAdvised = slot ? match.slotAdvice(slot.id) : [];
+  const showLearningStrip =
+    phase === 'decide' && slot !== null && (showHints || match.level.id === 'middle');
+  const shimmyPrompt = phase === 'shimmyConfirm' ? match.shimmyPrompt : null;
+
   const hintFor = (control: Control): boolean => {
-    if (!showHints || phase !== 'neutral') return false;
+    if (!showHints) return false;
+    if (shimmyPrompt) return control === shimmyPrompt.requiredControl;
+    if (phase === 'decide' && slot && slotHistory.length > 0) {
+      if (control === 'light') return slotAdvised.includes('meaty') || slotAdvised.includes('delayed');
+      if (control === 'throw') return slotAdvised.includes('throw');
+      if (control === 'back') return slotAdvised.includes('shimmy');
+      return false;
+    }
+    if (phase !== 'neutral') return false;
     if (task) {
       if (control === 'heavy') return task.kind === 'jump' || task.kind === 'whiff';
       if (control === 'down') return task.kind === 'jump';
@@ -412,10 +442,13 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       if (control === 'light') return task.kind === 'rush';
       return false;
     }
-    if (offenseLit) return control === 'offense';
+    if (offenseLit && !offenseOutOfGauge) return control === 'offense';
     return control === 'light' && match.canPokeNow(now) && match.distance <= keiseiReach;
   };
   const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];
+  const shimmyDims: Control[] = ['up', 'down', 'back', 'forward', 'light', 'offense'];
+  const rivalStampKey = shimmyPrompt?.observation ?? (phase === 'result' ? decision?.observation : null) ?? null;
+  const rivalStamp = rivalStampKey ? rivalActionLabels[rivalStampKey] ?? null : null;
 
   let banner: ReactNode = null;
   const roundKanji = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
@@ -438,7 +471,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
 
   return (
     <div className="game">
-      {/* === Samurai Fighting-Game Top Battle Bar === */}
+      {/* === Samurai Fighting-Game Top Battle Bar (Score + 3-Bar Chase Gauge + Clue Board) === */}
       <header className="battle-bar">
         <div className="bar-wing left">
           <div className="bar-meta">
@@ -453,16 +486,30 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
                 />
               ))}
             </span>
-            {offenseLit && <span className="bar-alert gold">攻勢！</span>}
+            <span className="score-num">{match.score} PTS</span>
+            {offenseLit && !offenseOutOfGauge && (
+              <span className="bar-alert gold">{match.offenseCost === 0 ? '無料追撃！' : '追撃！'}</span>
+            )}
           </div>
-          <div className={`gauge p1 ${offenseLit ? 'ignited' : ''}`}>
-            <div className="gauge-fill" style={{ width: `${Math.round(momentumFill * 100)}%` }} />
+          <div className={`gauge p1 score-gauge ${offenseLit && !offenseOutOfGauge ? 'ignited' : ''}`}>
+            <div className="gauge-fill" style={{ width: `${scoreFill}%` }} />
           </div>
-          {streakRef.current >= 2 && (
-            <div className="chain-counter" key={streakRef.current} aria-hidden="true">
-              <strong>{streakRef.current}</strong> <span>連撃</span>
+          <div className={`chase-row ${offenseEmptyBanner ? 'empty-flash' : ''}`} aria-label={`追撃ゲージ ${match.offenseGauge}/${maxOffenseGauge}`}>
+            <span className="chase-label">追撃</span>
+            <div className="chase-pips">
+              {Array.from({ length: maxOffenseGauge }, (_, i) => (
+                <i key={i} className={i < match.offenseGauge ? 'chase-pip filled' : 'chase-pip spent'} />
+              ))}
             </div>
-          )}
+            <span className="chase-count">
+              {match.offenseGauge}/{maxOffenseGauge}
+            </span>
+            {streakRef.current >= 2 && (
+              <div className="chain-counter inline" key={streakRef.current} aria-hidden="true">
+                <strong>{streakRef.current}</strong> <span>連撃</span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className={`arcade-clock ${secondsLeft <= 5 ? 'critical' : secondsLeft <= 10 ? 'warning' : ''}`}>
@@ -479,15 +526,26 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
               <small>RIVAL</small> 敵
             </span>
           </div>
-          <div className={`gauge p2 ${task ? 'danger' : ''}`}>
-            <div
-              className="gauge-fill"
-              style={{
-                width: `${task ? Math.round(taskFill * 100) : interrupted ? 100 : 100}%`,
-                background: interrupted && slot ? slot.color : undefined,
-              }}
-            />
-          </div>
+          {phase === 'neutral' && task ? (
+            <div className="gauge p2 danger">
+              <div className="gauge-fill" style={{ width: `${Math.round(taskFill * 100)}%` }} />
+            </div>
+          ) : (
+            <div className="clue-board" aria-label={`癖解明 ${decodedCount}/${match.slots.length}`}>
+              {match.slots.map((s) => {
+                const st = match.slotStatus(s.id);
+                return (
+                  <span key={s.id} className={`clue-chip ${st}`}>
+                    <b style={{ background: s.color }}>{s.kanji}</b>
+                    <em>{st === 'read' ? '読' : st === 'seen' ? '観' : '未'}</em>
+                  </span>
+                );
+              })}
+              <div className="clue-bar">
+                <div className="clue-bar-fill" style={{ width: `${Math.round((decodedCount / match.slots.length) * 100)}%` }} />
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -546,6 +604,12 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         </div>
       )}
 
+      {offenseEmptyBanner && (
+        <div className="task-feedback whiff">
+          <span className="fb-ja">ゲージ枯渇！</span>
+          <span className="fb-en">NO GAUGE</span>
+        </div>
+      )}
       {feedback && (
         <div className={`task-feedback ${feedback.result}`}>
           {feedback.result === 'hit' ? (
@@ -592,7 +656,7 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
         </div>
       )}
 
-      {interrupted && slot && !decision && (
+      {interrupted && slot && !decision && !shimmyPrompt && (
         <div className={`cutin ${phase === 'cutIn' ? 'combo' : ''}`} key={match.decisions.length}>
           <span className="seal" style={{ background: slot.color }}>
             {slot.kanji}
@@ -601,6 +665,53 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             {phase === 'cutIn' && <span className="cutin-en">攻勢一閃</span>}
             <span className="cutin-label">{slot.label}</span>
           </div>
+          {phase === 'decide' && (
+            <span className={`stance-tag stance-${slot.id.toLowerCase()}`}>{slotStanceLabels[slot.id] ?? slot.id}</span>
+          )}
+        </div>
+      )}
+
+      {showLearningStrip && slot && (
+        <div className="learning-strip" role="status">
+          {slotHistory.length === 0 ? (
+            <span>初見：打撃・投げで反応を見よう</span>
+          ) : (
+            <>
+              <span>
+                前回：{optionLabel(slotHistory.at(-1)!.option)} → {observationLabels[slotHistory.at(-1)!.observation]}
+              </span>
+              {showHints && slotAdvised.length > 0 && (
+                <strong className="learning-next">▶ 次は {slotAdvised.map(optionLabel).join('・')}</strong>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {shimmyPrompt && (
+        <div className="shimmy-confirm-bar" role="status">
+          <span className="shimmy-confirm-text">
+            {shimmyPrompt.observation === 'parryWhiff'
+              ? 'パリィ空振り！ → 投でパニカン！'
+              : shimmyPrompt.observation === 'reversalWhiff'
+                ? '無敵スカり！ → 強で確反！'
+                : '投げスカり！ → 強で確反！'}
+          </span>
+          <div className="limit-track">
+            <div
+              className="limit-fill"
+              style={{
+                width: `${Math.max(0, Math.min(1, (shimmyPrompt.deadlineAt - now) / Math.max(1, shimmyPrompt.deadlineAt - shimmyPrompt.startedAt))) * 100}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {rivalStamp && (
+        <div className={`rival-callout tone-${rivalStamp.tone}`} role="status">
+          <span className="rival-callout-ja">{rivalStamp.ja}</span>
+          <span className="rival-callout-en">{rivalStamp.en}</span>
         </div>
       )}
 
@@ -624,26 +735,32 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
       {decision && (
         <div className={`verdict ${decision.verdict}`} role="status">
           <strong>
-            {decision.verdict === 'read'
-              ? '読み切り！'
-              : decision.verdict === 'safe'
-                ? '堅実'
-                : decision.verdict === 'timeout'
-                  ? '時間切れ'
-                  : verdictLabels[decision.verdict]}
+            {decision.shimmyFailed
+              ? '確反逃し！'
+              : decision.verdict === 'read'
+                ? '読み切り！'
+                : decision.verdict === 'safe'
+                  ? '堅実'
+                  : decision.verdict === 'timeout'
+                    ? '時間切れ'
+                    : verdictLabels[decision.verdict]}
           </strong>
           <span className="verdict-en">
-            {decision.verdict === 'read'
-              ? 'DECISIVE READ'
-              : decision.verdict === 'safe'
-                ? 'SOLID'
-                : decision.verdict === 'timeout'
-                  ? 'TIME UP'
-                  : 'MISS'}
+            {decision.shimmyFailed
+              ? 'CONFIRM MISS'
+              : decision.verdict === 'read'
+                ? 'DECISIVE READ'
+                : decision.verdict === 'safe'
+                  ? 'SOLID'
+                  : decision.verdict === 'timeout'
+                    ? 'TIME UP'
+                    : 'MISS'}
           </span>
           {decision.observation && (
             <span className="verdict-detail">
-              {decision.grade && gradeMarks[decision.grade]} {observationLabels[decision.observation]}
+              {decision.shimmyFailed
+                ? `正しくは ${decision.observation === 'parryWhiff' ? '投' : '強'}`
+                : `${decision.grade ? gradeMarks[decision.grade] : ''} ${observationLabels[decision.observation]}`}
             </span>
           )}
         </div>
@@ -656,7 +773,13 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
             match={match}
             clock={clock}
             paused={paused}
-            dim={phase === 'decide' ? (['up', 'down', 'forward'] as const) : []}
+            dim={
+              shimmyPrompt
+                ? (['up', 'down', 'forward', 'back'] as const)
+                : phase === 'decide'
+                  ? (['up', 'down', 'forward'] as const)
+                  : []
+            }
           />
         ) : (
           <div className="dpad-cluster">
@@ -665,7 +788,13 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
               phase === 'decide' ? 'シミー' : '◀',
               '後ろ',
               'pad-back',
-              [phase === 'decide' && 'small-label', hintFor('back') && 'hint'].filter(Boolean).join(' '),
+              [
+                phase === 'decide' && 'small-label',
+                hintFor('back') && 'hint',
+                shimmyPrompt && shimmyDims.includes('back') && 'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
               phase === 'decide' ? 'SHIMMY' : undefined,
             )}
             {pad(
@@ -673,15 +802,26 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
               '▶',
               '前',
               'pad-forward',
-              phase === 'decide' && decideDims.includes('forward') ? 'dim' : '',
+              (phase === 'decide' && decideDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
+                ? 'dim'
+                : '',
             )}
-            {pad('up', '▲', '上', 'pad-up', phase === 'decide' && decideDims.includes('up') ? 'dim' : '')}
+            {pad(
+              'up',
+              '▲',
+              '上',
+              'pad-up',
+              (phase === 'decide' && decideDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : '',
+            )}
             {pad(
               'down',
               '▼',
               'しゃがみ',
               'pad-down',
-              [hintFor('down') && 'hint', phase === 'decide' && decideDims.includes('down') && 'dim']
+              [
+                hintFor('down') && 'hint',
+                ((phase === 'decide' && decideDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down'))) && 'dim',
+              ]
                 .filter(Boolean)
                 .join(' '),
             )}
@@ -692,36 +832,58 @@ export function GameScreen({ config, onFinish, onQuit, scale, controlScheme, but
           '強',
           '強攻撃',
           positionOf('heavy'),
-          [hintFor('heavy') && 'hint', phase === 'decide' && decideDims.includes('heavy') && 'dim']
+          [
+            (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
+            shimmyPrompt?.requiredControl === 'heavy' && 'glow',
+            phase === 'decide' && decideDims.includes('heavy') && 'dim',
+          ]
             .filter(Boolean)
             .join(' '),
-          'HP',
+          shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : 'HP',
         )}
         {pad(
           'throw',
           phase === 'decide' ? '投げ' : '投',
           '投げ',
           positionOf('throw'),
-          phase === 'decide' ? 'small-label' : '',
-          phase === 'decide' ? 'THROW' : 'TH',
+          [
+            phase === 'decide' && 'small-label',
+            (hintFor('throw') || shimmyPrompt?.requiredControl === 'throw') && 'hint',
+            shimmyPrompt?.requiredControl === 'throw' && 'glow',
+            shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          shimmyPrompt?.requiredControl === 'throw' ? '確反！' : phase === 'decide' ? 'THROW' : 'TH',
         )}
         {pad(
           'light',
           phase === 'decide' ? '打撃' : '弱',
           '弱攻撃',
           positionOf('light'),
-          [hintFor('light') && 'hint', phase === 'decide' && 'small-label'].filter(Boolean).join(' '),
+          [
+            hintFor('light') && 'hint',
+            phase === 'decide' && 'small-label',
+            shimmyPrompt && shimmyDims.includes('light') && 'dim',
+          ]
+            .filter(Boolean)
+            .join(' '),
           phase === 'decide' ? 'STRIKE' : 'LP',
         )}
         {pad(
           'offense',
-          '攻',
-          '攻め',
+          '追',
+          '追撃',
           positionOf('offense'),
-          [offenseLit && 'glow', phase === 'decide' && decideDims.includes('offense') && 'dim']
+          [
+            offenseLit && !offenseOutOfGauge && 'glow',
+            offenseOutOfGauge && 'empty-warn',
+            ((phase === 'decide' && decideDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense'))) &&
+              'dim',
+          ]
             .filter(Boolean)
             .join(' '),
-          offenseLit ? '今！' : 'GO',
+          offenseOutOfGauge ? '枯渇' : offenseLit ? (match.offenseCost === 0 ? '無料！' : '今！') : 'CHASE',
         )}
       </div>
 
