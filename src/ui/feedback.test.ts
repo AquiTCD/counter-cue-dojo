@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comboCutInSounds, observationFeedback, streakPitch } from './feedback';
+import { comboCutInSounds, observationFeedback, shimmyOutcomeFeedback, streakPitch } from './feedback';
 
 const allObservations = [
   'blocked',
@@ -57,5 +57,20 @@ describe('feedback', () => {
     expect(streakPitch(1)).toBe(1);
     expect(streakPitch(3)).toBeGreaterThan(streakPitch(2));
     expect(streakPitch(20)).toBe(streakPitch(7));
+  });
+
+  it('shimmyOutcomeFeedback never replays bait SFX after shimmyConfirm', () => {
+    const revHit = shimmyOutcomeFeedback('reversalWhiff', true, 'read');
+    expect(revHit.sounds.some((s) => s.sound === 'hit')).toBe(true);
+    expect(revHit.sounds.some((s) => s.sound === 'read')).toBe(true);
+    expect(revHit.sounds.some((s) => s.sound === 'reversal')).toBe(false);
+
+    const parryHit = shimmyOutcomeFeedback('parryWhiff', true, 'read');
+    expect(parryHit.sounds.some((s) => s.sound === 'shatter')).toBe(true);
+    expect(parryHit.sounds.some((s) => s.sound === 'parry')).toBe(false);
+
+    const techFail = shimmyOutcomeFeedback('techWhiff', false, 'miss');
+    expect(techFail.sounds.map((s) => s.sound)).toEqual(['bad']);
+    expect(techFail.sounds.some((s) => s.sound === 'whiffSwing')).toBe(false);
   });
 });

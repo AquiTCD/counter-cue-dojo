@@ -41,7 +41,7 @@ export const timing = {
   /** How long the offense button stays lit after winning a neutral exchange. */
   offenseWindow: 1400,
   /** Extra round length for the intro level, so first-timers aren't rushed. */
-  introBonusTime: 30_000,
+  introBonusTime: 0,
   /** The intro level's first stretch of each round is neutral tasks only, no offense. */
   introGrace: 15_000,
 };
@@ -280,6 +280,12 @@ export class Match {
   /** Opponent walk direction during neutral: -1 closing, 1 retreating, 0 still. */
   get foeMoveDir(): -1 | 0 | 1 {
     if (this.phase !== 'neutral') return 0;
+    const foeBusy =
+      this.task !== null ||
+      this.pendingHeavyPoke !== null ||
+      this.inWindup(this.neutralTickAt) ||
+      (this.offenseWindowUntil !== null && this.neutralTickAt <= this.offenseWindowUntil);
+    if (foeBusy) return 0;
     const nowDist = this.spacing.distanceAt(this.neutralElapsedMs);
     const prevDist = this.spacing.distanceAt(Math.max(0, this.neutralElapsedMs - 50));
     const delta = nowDist - prevDist;
@@ -479,7 +485,11 @@ export class Match {
     // rounding: the delta here is never skipped, unlike an earlier version that used -Infinity
     // as a "first tick, add nothing" sentinel and dropped up to one tick's worth each re-entry.
     const dt = now - this.neutralTickAt;
-    this.neutralElapsedMs += dt;
+    const foeBusy =
+      this.task !== null ||
+      this.inWindup(now) ||
+      (this.offenseWindowUntil !== null && now <= this.offenseWindowUntil);
+    if (!foeBusy) this.neutralElapsedMs += dt;
     this.neutralTickAt = now;
 
     if (dt > 0 && !this.isCrouching && now >= this.whiffLockUntil && this.pendingHeavyPoke === null) {

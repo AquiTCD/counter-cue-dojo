@@ -22,6 +22,11 @@ function start(overrides: Partial<MatchConfig> = {}) {
     until(() => match.phase === 'decide');
     match.press(control, now);
     match.release(control);
+    if (match.phase === 'shimmyConfirm' && match.shimmyPrompt) {
+      const req = match.shimmyPrompt.requiredControl;
+      match.press(req, now);
+      match.release(req);
+    }
     return match.lastDecision()!;
   };
   const everyHabit = (habit: string) => {

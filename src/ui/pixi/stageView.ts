@@ -626,6 +626,109 @@ export function projectObservation(
 }
 
 /**
+ * Pure projection for the `result` phase immediately following `shimmyConfirm`,
+ * where the bait animation (Shoryuken / throw-whiff / parry stance) ALREADY played.
+ * Never replays the bait from `p = 0`.
+ */
+export function projectShimmyOutcome(
+  observation: string,
+  confirmed: boolean,
+  verdict: Verdict | null,
+  pRaw: number,
+  now: number,
+): ObservationResult {
+  const p = clamp01(pRaw);
+  const vfx: StageVfx[] = [];
+  let me = breathingStand(232, now);
+  let foe = defaultFighter('stand', 420);
+  let speedlines = 0;
+  let darkness = 0;
+  let meHitFlash = 0;
+  let foeHitFlash = 0;
+  const foePunishable = false;
+
+  if (confirmed) {
+    if (observation === 'parryWhiff') {
+      const grabEnd = 0.32;
+      const tossEnd = 0.72;
+      if (p < grabEnd) {
+        const q = p / grabEnd;
+        me = {
+          ...defaultFighter('throw', 232 + easeOutCubic(q) * 114),
+          aura: 0.78 * (1 - q * 0.4),
+          auraColor: goldColor,
+        };
+        foe = { ...defaultFighter('reel', 420 - q * 16), rimColor: parryIce };
+        foeHitFlash = q < 0.55 ? 1 - q / 0.55 : 0;
+        speedlines = 0.9 * (1 - q * 0.25);
+        darkness = 0.52;
+        vfx.push({ kind: 'shield', x: 396, y: -98, radius: 74, color: parryIce, progress: q, style: 'shatter' });
+        vfx.push({ kind: 'screenSlash', y: -102, angle: -0.14, color: goldColor, progress: q });
+      } else if (p < tossEnd) {
+        const q = (p - grabEnd) / (tossEnd - grabEnd);
+        me = { ...defaultFighter('throw', 346), rotation: -0.08 * Math.sin(q * Math.PI) };
+        const arc = Math.sin(q * Math.PI);
+        foe = {
+          ...defaultFighter(q < 0.55 ? 'reel' : 'down', 404 + q * 92),
+          y: -arc * 88,
+          rotation: q * 0.65,
+          shadowScale: 1 - arc * 0.42,
+        };
+        speedlines = 0.6 * (1 - q * 0.5);
+        darkness = 0.34 * (1 - q * 0.6);
+        vfx.push({ kind: 'slash', x: 378, y: -110, radius: 96, dir: 1, color: grabPurple, progress: q, heavy: true });
+      } else {
+        const q = (p - tossEnd) / (1 - tossEnd);
+        me = defaultFighter(q < 0.45 ? 'throw' : 'stand', 346 - q * 18);
+        foe = defaultFighter('down', 496);
+        vfx.push({ kind: 'ring', x: 496, y: -8, radius: 78, color: goldColor, progress: q });
+        vfx.push({ kind: 'dust', x: 496, y: 0, dir: 1, progress: q });
+      }
+    } else {
+      // techWhiff / reversalWhiff confirmed -> direct heavy punish into grounded reeling foe.
+      const dash = easeOutCubic(p);
+      me = {
+        ...defaultFighter(p < 0.14 ? 'heavy-windup' : 'heavy', 232 + dash * 106),
+        aura: 0.8 * (1 - p),
+        auraColor: goldColor,
+      };
+      foe = {
+        ...defaultFighter('reel', 390 + dash * 78),
+        y: 0,
+        punishable: false,
+      };
+      foeHitFlash = p < 0.28 ? 1 - p / 0.28 : 0;
+      speedlines = 0.92 * (1 - p * 0.45);
+      darkness = 0.54 * (1 - p * 0.5);
+      vfx.push({ kind: 'screenSlash', y: -102, angle: -0.15, color: goldColor, progress: p });
+      vfx.push({ kind: 'slash', x: me.x + 28, y: -96, radius: 100, dir: 1, color: goldColor, progress: p, heavy: true });
+      vfx.push({ kind: 'impact', x: (me.x + foe.x) * 0.5, y: -98, color: goldColor, progress: p, big: true });
+      vfx.push({ kind: 'dust', x: foe.x - 8, y: 0, dir: 1, progress: p });
+    }
+  } else {
+    // Shimmy confirm failed/missed: player whiffs or freezes back; foe recovers smoothly on the ground.
+    me = p < 0.45 ? defaultFighter('whiff', 232) : breathingStand(232, now);
+    const recoverPose: StagePose =
+      observation === 'reversalWhiff' ? 'windup' : observation === 'parryWhiff' ? 'parry' : 'throw-whiff';
+    foe = {
+      ...defaultFighter(p < 0.35 ? recoverPose : 'stand', 420),
+      y: 0,
+      punishable: false,
+    };
+  }
+
+  if (verdict === 'read' && confirmed) {
+    speedlines = Math.max(speedlines, 0.9 * (1 - p * 0.75));
+    darkness = Math.max(darkness, 0.55 * (1 - p * 0.75));
+  }
+
+  if (meHitFlash > 0) me = { ...me, hitFlash: meHitFlash };
+  if (foeHitFlash > 0) foe = { ...foe, hitFlash: foeHitFlash };
+
+  return { me, foe, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable };
+}
+
+/**
  * Pure projection for `QuizScreen`, reusing the exact same sumi-e sprites and
  * 18-observation choreography as the live battle stage.
  */
@@ -680,10 +783,17 @@ export function stageView(match: Match, now: number): StageView {
 
   if (decision?.observation) {
     const p = clamp01((now - match.phaseStartedAt) / timing.result);
-    const effectiveObs =
-      decision.observation === 'parryWhiff' && decision.shimmyConfirmed ? 'parryThrown' : decision.observation;
     const effectiveVerdict = decision.shimmyFailed ? 'miss' : decision.verdict;
-    const res = projectObservation(effectiveObs, effectiveVerdict, phase === 'resume' ? 1 : p, now);
+    const res =
+      decision.shimmyConfirmed || decision.shimmyFailed
+        ? projectShimmyOutcome(
+            decision.observation,
+            Boolean(decision.shimmyConfirmed),
+            effectiveVerdict,
+            phase === 'resume' ? 1 : p,
+            now,
+          )
+        : projectObservation(decision.observation, effectiveVerdict, phase === 'resume' ? 1 : p, now);
     me = res.me;
     foe = res.foe;
     vfx = res.vfx;

@@ -417,7 +417,7 @@ describe('player movement, crouch and whiff recovery', () => {
 });
 
 describe('intro level adjustments', () => {
-  test("the intro level's round runs introBonusTime longer than another level's", () => {
+  test("all levels including intro run 90-second rounds (introBonusTime is 0)", () => {
     const intro = new Match(sf6, config, 0);
     let now1 = 0;
     while (intro.phase === 'roundStart') intro.tick((now1 += 10));
@@ -426,7 +426,64 @@ describe('intro level adjustments', () => {
     let now2 = 0;
     while (middle.phase === 'roundStart') middle.tick((now2 += 10));
 
-    expect(intro.roundEndsAt - now1 - (middle.roundEndsAt - now2)).toBe(timing.introBonusTime);
+    expect(timing.introBonusTime).toBe(0);
+    expect(intro.roundEndsAt - now1).toBe(timing.round);
+    expect(middle.roundEndsAt - now2).toBe(timing.round);
+  });
+
+  test('opponent spacing and walk dir freeze while a task, wind-up, or offense window is active', () => {
+    const match = new Match(sf6, { ...config, levelId: 'middle', seed: 11 }, 0);
+    let now = 0;
+    while (match.phase !== 'neutral') match.tick((now += 10));
+
+    // Freeze during an active non-jump task (rush & whiff).
+    while (match.task === null) match.tick((now += 10));
+    for (const kind of ['rush', 'whiff'] as const) {
+      match.task = { kind, shownAt: now, backed: false };
+      const distBefore = match.distance;
+      for (let i = 0; i < 8; i++) {
+        now += 40;
+        match.tick(now);
+        expect(match.foeMoveDir).toBe(0);
+      }
+      expect(match.distance).toBe(distBefore);
+    }
+
+    // Freeze during an open offense window after winning a neutral exchange.
+    match.task = { kind: 'rush', shownAt: now, backed: false };
+    match.press('light', now);
+    match.release('light');
+    expect(match.offenseWindowUntil).not.toBeNull();
+    const distAtOffense = match.distance;
+    for (let i = 0; i < 10; i++) {
+      now += 60;
+      match.tick(now);
+      expect(match.foeMoveDir).toBe(0);
+    }
+    expect(match.distance).toBe(distAtOffense);
+
+    // Freeze during whiff wind-up.
+    match.offenseWindowUntil = null;
+    while (
+      !(match.task === null && match.upcomingTask?.kind === 'whiff' && now >= match.upcomingTask.at - match.upcomingTask.windupMs)
+    ) {
+      now += 10;
+      match.tick(now);
+      if (match.phase === 'neutral' && match.task) {
+        match.task.kind = 'rush';
+        match.press('light', now);
+        match.release('light');
+        match.offenseWindowUntil = null;
+      }
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    const distAtWindup = match.distance;
+    now += 40;
+    match.tick(now);
+    if (match.task === null && match.upcomingTask?.kind === 'whiff') {
+      expect(match.foeMoveDir).toBe(0);
+      expect(match.distance).toBe(distAtWindup);
+    }
   });
 
   test('the opening grace keeps the offense window from opening on the intro level', () => {

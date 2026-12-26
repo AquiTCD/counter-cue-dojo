@@ -250,3 +250,34 @@ export function observationFeedback(observation: string, verdict: Verdict | null
 
   return result;
 }
+
+/**
+ * Audio/juice feedback for the `result` phase immediately after `shimmyConfirm`.
+ * Never replays bait SFX (`reversal`, `whiffSwing`, `parry`) since they already fired during `shimmyConfirm`.
+ */
+export function shimmyOutcomeFeedback(
+  observation: string,
+  confirmed: boolean,
+  _verdict: Verdict | null,
+): ObservationFeedback {
+  if (!confirmed) {
+    return {
+      sounds: [{ sound: 'bad' }],
+      juice: { trauma: 0.28, stopMs: 0, stopTarget: 'me' },
+    };
+  }
+  if (observation === 'parryWhiff') {
+    return {
+      sounds: [
+        { sound: 'shatter' },
+        { sound: 'read', delaySec: 0.06 },
+        { sound: 'throwSlam', delaySec: 0.34 },
+      ],
+      juice: { trauma: 0.92, stopMs: 110, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.4, issen: true },
+    };
+  }
+  return {
+    sounds: [{ sound: 'hit' }, { sound: 'read', delaySec: 0.05 }],
+    juice: { trauma: 0.95, stopMs: 115, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.42, issen: true },
+  };
+}

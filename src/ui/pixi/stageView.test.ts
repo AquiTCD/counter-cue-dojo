@@ -3,7 +3,7 @@ import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
 import { autoplayStep, clearTask } from '../../core/testSupport';
 import { sf6 } from '../../packs/sf6';
-import { quizStageView, stageView, toBasePose } from './stageView';
+import { projectShimmyOutcome, quizStageView, stageView, toBasePose } from './stageView';
 
 const config: MatchConfig = { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 3 };
 
@@ -302,6 +302,27 @@ describe('stageView', () => {
     const view = stageView(match, now + 100);
     expect(view.foe.punishable).toBe(true);
     expect(view.foe.pose).toBe('throw-whiff');
+  });
+
+  it('projectShimmyOutcome never replays reversal airborne arc or throw-whiff lunge', () => {
+    const revHit = projectShimmyOutcome('reversalWhiff', true, 'read', 0.25, 100);
+    expect(revHit.foe.y).toBe(0);
+    expect(revHit.foe.pose).toBe('reel');
+    expect(revHit.me.pose).toBe('heavy');
+    expect(revHit.vfx.some((fx) => fx.kind === 'flamePillar')).toBe(false);
+
+    const techHit = projectShimmyOutcome('techWhiff', true, 'read', 0.25, 100);
+    expect(techHit.foe.pose).toBe('reel');
+    expect(techHit.me.pose).toBe('heavy');
+
+    const parryHit = projectShimmyOutcome('parryWhiff', true, 'read', 0.2, 100);
+    expect(parryHit.me.pose).toBe('throw');
+    expect(parryHit.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'shatter')).toBe(true);
+
+    const revFail = projectShimmyOutcome('reversalWhiff', false, 'miss', 0.25, 100);
+    expect(revFail.foe.y).toBe(0);
+    expect(revFail.foe.pose).not.toBe('reversal');
+    expect(revFail.vfx.some((fx) => fx.kind === 'flamePillar')).toBe(false);
   });
 
   it('maps expanded poses cleanly down to base SVG fallback poses', () => {
