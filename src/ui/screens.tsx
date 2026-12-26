@@ -64,9 +64,9 @@ export function Title(props: {
       <div className="title-core">
         <div className="title-eyebrow">
           <span className="title-badge">看・究</span>
-          <span className="title-ja-tag">COUNTER-CUE</span>
+          <span className="title-ja-tag">カンキュー道場</span>
         </div>
-        <h1 className="title">カンキュー道場</h1>
+        <h1 className="title">COUNTER-CUE DOJO</h1>
         <div className="title-divider" aria-hidden="true">
           <span className="left" />
           <i />
@@ -135,7 +135,9 @@ export function HowTo({ onClose }: { onClose: () => void }) {
         </div>
         <div className="howto-body">
           <section className="howto-card">
-            <h3>普段の差し合い (NEUTRAL)</h3>
+            <h3>
+              普段の差し合い <span className="howto-en">NEUTRAL</span>
+            </h3>
             <ul>
               <li>
                 <kbd className="keycap">◀</kbd> <kbd className="keycap">▶</kbd> で間合い調整（<kbd className="keycap">▼</kbd> 押し中はしゃがみ）
