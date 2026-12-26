@@ -74,10 +74,10 @@ export interface TaskGapConfig {
   readonly long: readonly [number, number];
 }
 
-/** Replaces the old fixed taskGap: wider, tempo-dependent, and occasionally stretches out. */
+/** Replaces the old fixed taskGap: realistic neutral breathing room (3s-10s), tempo-dependent, wide variance. */
 export const taskGapByTempo: Record<Tempo, TaskGapConfig> = {
-  fast: { base: [450, 950], long: [1500, 2500], longChance: 0.1 },
-  slow: { base: [600, 1200], long: [2000, 3500], longChance: 0.15 },
+  fast: { base: [2600, 5200], long: [5500, 8500], longChance: 0.2 },
+  slow: { base: [3200, 6800], long: [7000, 10000], longChance: 0.25 },
 };
 
 export function nextTaskGap(rng: Rng, tempo: Tempo): number {

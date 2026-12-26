@@ -1,13 +1,29 @@
 import { InputGate, type Control } from '../input/gate';
 import { adaptedHabit, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
-import { answerTask, canKeisei, drawWindupMs, pickTaskKind, taskLimits, type NeutralTask, type TaskKind } from './neutral';
+import {
+  answerTask,
+  canKeisei,
+  drawWindupMs,
+  heavyPokeCooldown,
+  heavyPokeHitRecoveryMs,
+  heavyPokeReach,
+  heavyPokeStartupMs,
+  heavyPokeWhiffLockMs,
+  keiseiCooldownAfterTask,
+  keiseiReach,
+  keiseiWhiffLockMs,
+  pickTaskKind,
+  taskLimits,
+  type NeutralTask,
+  type TaskKind,
+} from './neutral';
 import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
 import { Spacing } from './spacing';
 import type { Grade, Level, OptionId, Pack, Slot } from './types';
 
 export const timing = {
   roundStart: 1500,
-  round: 60_000,
+  round: 90_000,
   cutIn: 250,
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
   afterTask: 700,
@@ -18,12 +34,15 @@ export const timing = {
   roundBreak: 4000,
   taskGap: [500, 1100] as const,
   /** How long the offense button stays lit after winning a neutral exchange. */
-  offenseWindow: 800,
+  offenseWindow: 1400,
   /** Extra round length for the intro level, so first-timers aren't rushed. */
-  introBonusTime: 15_000,
+  introBonusTime: 30_000,
   /** The intro level's first stretch of each round is neutral tasks only, no offense. */
   introGrace: 15_000,
 };
+
+const forwardSpeed = 42; // distance units / sec
+const backSpeed = 34; // distance units / sec
 
 /**
  * Which slot a won neutral exchange opens the offense window on. Tied to this pack's
@@ -62,9 +81,9 @@ export interface Decision {
 }
 
 export type MatchEvent =
-  | { type: 'roundStart' | 'cutIn' | 'roundBreak' | 'matchResult' }
+  | { type: 'roundStart' | 'cutIn' | 'roundBreak' | 'matchResult' | 'heavyWindup' | 'rushTell' }
   | { type: 'task'; result: 'hit' | 'miss' }
-  | { type: 'keisei'; result: 'guard' | 'hit' }
+  | { type: 'keisei'; result: 'guard' | 'hit' | 'whiff'; strength: 'light' | 'heavy' }
   | { type: 'decided'; decision: Decision };
 
 const optionFor: Partial<Record<Control, OptionId>> = { light: 'meaty', throw: 'throw', back: 'shimmy' };
@@ -90,15 +109,27 @@ export class Match {
   offenseWindowUntil: number | null = null;
   /** How many keisei pokes landed (display only; never affects read rate). */
   keiseiHits = 0;
-  lastKeisei: { result: 'guard' | 'hit'; at: number } | null = null;
+  lastKeisei: { result: 'guard' | 'hit' | 'whiff'; at: number; strength: 'light' | 'heavy' } | null = null;
   /** A voided match keeps playing but never counts as a record. */
   voided = false;
   private events: MatchEvent[] = [{ type: 'roundStart' }];
   private rng: Rng;
   private spacing: Spacing;
+  /** Distance offset driven by player walk input during neutral; resets each round. */
+  private playerDistanceOffset = 0;
   /** ms accumulated only while phase is 'neutral'; frozen (not reset) outside it. Feeds `distance`. */
   private neutralElapsedMs = 0;
   private neutralTickAt = -Infinity;
+  /** Recovery lock after a poke whiff or hit follow-through. */
+  private whiffLockUntil = -Infinity;
+  private whiffLockDurationMs = 0;
+  private pendingHeavyPoke: { startedAt: number; landsAt: number } | null = null;
+  private lastHeavyPokeAt = -Infinity;
+  private lastPlayerAction: {
+    kind: 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
+    at: number;
+    taskKind?: TaskKind;
+  } | null = null;
   /** The next task's kind and timing, drawn before the task exists, so its wind-up can be a real tell. */
   private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number } | null = null;
   private taskShownAt = -Infinity;
@@ -133,9 +164,64 @@ export class Match {
     return this.decisions[this.decisions.length - 1];
   }
 
-  /** The opponent's current spacing, 0 (close) to 100 (far). Only moves while phase is 'neutral'. */
+  /** The opponent's current spacing, 0 (close) to 100 (far). Combines opponent walk and player walk. */
   get distance(): number {
-    return this.spacing.distanceAt(this.neutralElapsedMs);
+    return Math.max(0, Math.min(100, this.spacing.distanceAt(this.neutralElapsedMs) + this.playerDistanceOffset));
+  }
+
+  /** Whether the player is currently holding down (including down+back / down+forward). */
+  get isCrouching(): boolean {
+    return this.gate.held('down');
+  }
+
+  /** Player walk direction during neutral: -1 forward (closing), 1 back (retreating), 0 still. */
+  get moveDir(): -1 | 0 | 1 {
+    if (this.phase !== 'neutral' || this.isCrouching) return 0;
+    const forward = this.gate.held('forward');
+    const back = this.gate.held('back');
+    if (forward && !back) return -1;
+    if (back && !forward) return 1;
+    return 0;
+  }
+
+  /** Whether all neutral inputs are locked due to a whiffed light poke. */
+  whiffLockedAt(now: number): boolean {
+    return now < this.whiffLockUntil;
+  }
+
+  /** Timestamp when the current whiff recovery lock ends (`-Infinity` if none). */
+  get whiffLockEndsAt(): number {
+    return this.whiffLockUntil;
+  }
+
+  /** Total duration (ms) of the active recovery lock, for normalized animation progress. */
+  get whiffLockDuration(): number {
+    return this.whiffLockDurationMs;
+  }
+
+  /** Active heavy poke startup window, if committed to a heavy poke that hasn't checked reach yet. */
+  get heavyPokeStartup(): Readonly<{ startedAt: number; landsAt: number }> | null {
+    return this.pendingHeavyPoke ? { ...this.pendingHeavyPoke } : null;
+  }
+
+  /** Opponent walk direction during neutral: -1 closing, 1 retreating, 0 still. */
+  get foeMoveDir(): -1 | 0 | 1 {
+    if (this.phase !== 'neutral') return 0;
+    const nowDist = this.spacing.distanceAt(this.neutralElapsedMs);
+    const prevDist = this.spacing.distanceAt(Math.max(0, this.neutralElapsedMs - 50));
+    const delta = nowDist - prevDist;
+    if (delta < -0.15) return -1;
+    if (delta > 0.15) return 1;
+    return 0;
+  }
+
+  /** Most recent player neutral action, for responsive attack animation. */
+  get playerAction(): Readonly<{
+    kind: 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
+    at: number;
+    taskKind?: TaskKind;
+  }> | null {
+    return this.lastPlayerAction ? { ...this.lastPlayerAction } : null;
   }
 
   /** The next task's kind and timing, known before it's shown, so its wind-up can be read as a tell. */
@@ -158,7 +244,12 @@ export class Match {
           this.roundNeutralStartedAt = now;
           // Fresh distance curve each round; only this reset carries no memory of the last round.
           this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
+          this.playerDistanceOffset = 0;
           this.neutralElapsedMs = 0;
+          this.whiffLockUntil = -Infinity;
+          this.whiffLockDurationMs = 0;
+          this.pendingHeavyPoke = null;
+          this.lastPlayerAction = null;
           this.enterNeutral(now);
         }
         break;
@@ -194,9 +285,13 @@ export class Match {
 
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
+    // Check `offense` before the recovery lock so a hit/guarded heavy poke can cancel straight into offense.
     if (this.phase === 'neutral' && control === 'offense') {
       this.tryOffense(now);
-    } else if (this.phase === 'neutral' && this.task) {
+      return;
+    }
+    if (this.phase === 'neutral' && (now < this.whiffLockUntil || this.pendingHeavyPoke !== null)) return;
+    if (this.phase === 'neutral' && this.task) {
       const result = answerTask(this.task, control, this.gate.held('down'), this.gate.held('back'));
       if (result) this.finishTask(result, now, result === 'miss' ? 'wrongButton' : undefined);
     } else if (
@@ -212,6 +307,8 @@ export class Match {
       this.earlyPress(now);
     } else if (this.phase === 'neutral' && control === 'light' && this.canPokeNow(now)) {
       this.keisei(now);
+    } else if (this.phase === 'neutral' && control === 'heavy' && this.canHeavyPokeNow(now)) {
+      this.startHeavyPoke(now);
     } else if (this.phase === 'decide') {
       let option = optionFor[control];
       if (!option) return;
@@ -240,6 +337,9 @@ export class Match {
       this.task = null;
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
+      this.whiffLockUntil = -Infinity;
+      this.whiffLockDurationMs = 0;
+      this.pendingHeavyPoke = null;
       // Re-anchors the distance clock at this instant: GameScreen doesn't call tick() while
       // paused, so there is no real-world gap to skip, just a baseline to restart counting from.
       this.neutralTickAt = now;
@@ -263,6 +363,9 @@ export class Match {
     this.neutralTickAt = now;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
+    this.whiffLockUntil = -Infinity;
+    this.whiffLockDurationMs = 0;
+    this.pendingHeavyPoke = null;
     this.scheduleUpcoming(now);
   }
 
@@ -285,8 +388,17 @@ export class Match {
     // exactly the real time elapsed since neutral was (re-)entered, with no cadence-dependent
     // rounding: the delta here is never skipped, unlike an earlier version that used -Infinity
     // as a "first tick, add nothing" sentinel and dropped up to one tick's worth each re-entry.
-    this.neutralElapsedMs += now - this.neutralTickAt;
+    const dt = now - this.neutralTickAt;
+    this.neutralElapsedMs += dt;
     this.neutralTickAt = now;
+
+    if (dt > 0 && !this.isCrouching && now >= this.whiffLockUntil && this.pendingHeavyPoke === null) {
+      const dir = this.moveDir;
+      if (dir === -1) this.playerDistanceOffset -= (forwardSpeed * dt) / 1000;
+      else if (dir === 1) this.playerDistanceOffset += (backSpeed * dt) / 1000;
+      const base = this.spacing.distanceAt(this.neutralElapsedMs);
+      this.playerDistanceOffset = Math.max(-base, Math.min(100 - base, this.playerDistanceOffset));
+    }
 
     if (this.offenseWindowUntil !== null && now > this.offenseWindowUntil) {
       this.offenseWindowUntil = null;
@@ -294,12 +406,18 @@ export class Match {
     }
     if (now >= this.roundEndsAt) {
       this.endRound(now);
-    } else if (this.task) {
-      if (now - this.task.shownAt >= taskLimits[this.task.kind]) this.finishTask('miss', now, 'late');
-    } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at) {
-      this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
-      this.taskShownAt = now;
-      this.upcomingTaskInfo = null;
+    } else {
+      if (this.task) {
+        if (now - this.task.shownAt >= taskLimits[this.task.kind]) this.finishTask('miss', now, 'late');
+      } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at) {
+        this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
+        this.taskShownAt = now;
+        this.upcomingTaskInfo = null;
+        if (this.task.kind === 'rush') this.events.push({ type: 'rushTell' });
+      }
+      if (this.pendingHeavyPoke && now >= this.pendingHeavyPoke.landsAt) {
+        this.resolveHeavyPoke(now);
+      }
     }
   }
 
@@ -313,10 +431,28 @@ export class Match {
     return (
       this.phase === 'neutral' &&
       this.task === null &&
+      this.pendingHeavyPoke === null &&
+      now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
       !this.inGrace(now) &&
       !this.inWindup(now) &&
       canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
+    );
+  }
+
+  /** Whether a fresh heavy press right now can start a long-range heavy poke. */
+  canHeavyPokeNow(now: number): boolean {
+    return (
+      this.phase === 'neutral' &&
+      this.task === null &&
+      this.pendingHeavyPoke === null &&
+      now >= this.whiffLockUntil &&
+      (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
+      !this.inGrace(now) &&
+      !this.inWindup(now) &&
+      now - (this.lastTask?.at ?? -Infinity) >= keiseiCooldownAfterTask &&
+      now - this.lastHeavyPokeAt >= heavyPokeCooldown &&
+      now - this.lastKeiseiAt >= keiseiCooldownAfterTask
     );
   }
 
@@ -335,8 +471,12 @@ export class Match {
 
   private finishTask(result: 'hit' | 'miss', now: number, reason?: 'late' | 'wrongButton'): void {
     const kind = this.task!.kind;
-    if (result === 'hit') this.neutralHits += 1;
-    else this.neutralMisses += 1;
+    if (result === 'hit') {
+      this.neutralHits += 1;
+      this.lastPlayerAction = { kind: 'counter', at: now, taskKind: kind };
+    } else {
+      this.neutralMisses += 1;
+    }
     this.task = null;
     this.lastTask = reason ? { result, at: now, kind, reason } : { result, at: now, kind };
     this.scheduleUpcoming(now);
@@ -345,16 +485,57 @@ export class Match {
     this.events.push({ type: 'task', result });
   }
 
-  /** A poke thrown into empty neutral: lands on whichever of B/C hasn't been visited lately. */
+  /**
+   * A poke thrown into empty neutral: whiffs with a long recovery lock if thrown beyond
+   * `keiseiReach`, or opens an offense window on whichever of B/C hasn't been visited lately.
+   */
   private keisei(now: number): void {
     this.lastKeiseiAt = now;
+    if (this.distance > keiseiReach) {
+      this.whiffLockUntil = now + keiseiWhiffLockMs;
+      this.whiffLockDurationMs = keiseiWhiffLockMs;
+      this.lastKeisei = { result: 'whiff', at: now, strength: 'light' };
+      this.lastPlayerAction = { kind: 'pokeWhiff', at: now };
+      this.events.push({ type: 'keisei', result: 'whiff', strength: 'light' });
+      return;
+    }
     const choices = this.slots.filter((s) => s.id !== 'A');
     const slot = choices.length > 1 ? pickSlot(choices, this.shown, this.rng) : choices[0]!;
     const result = slot.id === 'C' ? 'hit' : 'guard';
     if (result === 'hit') this.keiseiHits += 1;
-    this.lastKeisei = { result, at: now };
+    this.lastKeisei = { result, at: now, strength: 'light' };
+    this.lastPlayerAction = { kind: 'poke', at: now };
     this.openOffenseWindow(now, slot.id);
-    this.events.push({ type: 'keisei', result });
+    this.events.push({ type: 'keisei', result, strength: 'light' });
+  }
+
+  private startHeavyPoke(now: number): void {
+    this.lastHeavyPokeAt = now;
+    this.pendingHeavyPoke = { startedAt: now, landsAt: now + heavyPokeStartupMs };
+    this.lastPlayerAction = { kind: 'heavyStartup', at: now };
+    this.events.push({ type: 'heavyWindup' });
+  }
+
+  private resolveHeavyPoke(now: number): void {
+    this.pendingHeavyPoke = null;
+    if (this.task !== null || this.distance > heavyPokeReach) {
+      this.whiffLockUntil = now + heavyPokeWhiffLockMs;
+      this.whiffLockDurationMs = heavyPokeWhiffLockMs;
+      this.lastKeisei = { result: 'whiff', at: now, strength: 'heavy' };
+      this.lastPlayerAction = { kind: 'heavyWhiff', at: now };
+      this.events.push({ type: 'keisei', result: 'whiff', strength: 'heavy' });
+      return;
+    }
+    const choices = this.slots.filter((s) => s.id !== 'A');
+    const slot = choices.length > 1 ? pickSlot(choices, this.shown, this.rng) : choices[0]!;
+    const result = slot.id === 'C' ? 'hit' : 'guard';
+    if (result === 'hit') this.keiseiHits += 1;
+    this.lastKeisei = { result, at: now, strength: 'heavy' };
+    this.lastPlayerAction = { kind: 'heavyHit', at: now };
+    this.whiffLockUntil = now + heavyPokeHitRecoveryMs;
+    this.whiffLockDurationMs = heavyPokeHitRecoveryMs;
+    this.openOffenseWindow(now, slot.id);
+    this.events.push({ type: 'keisei', result, strength: 'heavy' });
   }
 
   /**
@@ -385,6 +566,9 @@ export class Match {
     this.slot = this.slots.find((s) => s.id === slotId)!;
     this.shown.push(this.slot.id);
     this.task = null;
+    this.whiffLockUntil = -Infinity;
+    this.whiffLockDurationMs = 0;
+    this.pendingHeavyPoke = null;
     this.decideFrom = Math.max(now + timing.cutIn, this.taskShownAt + timing.afterTask);
     this.enter('cutIn', now);
     this.events.push({ type: 'cutIn' });
@@ -430,6 +614,9 @@ export class Match {
     this.upcomingTaskInfo = null;
     this.offenseWindowUntil = null;
     this.offenseSlotId = null;
+    this.whiffLockUntil = -Infinity;
+    this.whiffLockDurationMs = 0;
+    this.pendingHeavyPoke = null;
     const last = this.round >= this.config.rounds;
     this.enter(last ? 'matchResult' : 'roundBreak', now);
     this.events.push({ type: last ? 'matchResult' : 'roundBreak' });

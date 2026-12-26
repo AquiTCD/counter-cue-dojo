@@ -3,17 +3,18 @@ import { weightedPick, type Rng } from './scheduler';
 
 export type TaskKind = 'jump' | 'rush' | 'whiff';
 
-export const taskLimits: Record<TaskKind, number> = { jump: 1400, rush: 1200, whiff: 2000 };
+export const taskLimits: Record<TaskKind, number> = { jump: 950, rush: 850, whiff: 1050 };
 
 /**
  * How long each kind's "wind-up" (the tell) lasts, in ms, before the task itself goes live.
- * Kept well under the shortest possible gap between tasks (taskGapByTempo's fastest base.min
- * is 450ms) so a wind-up never has to start before the previous task even finished.
+ * - `jump`: jumps straight into airtime with no pre-jump wind-up; read from the parabolic arc.
+ * - `rush`: aura flash is live and answerable immediately with `light` (no early-miss window).
+ * - `whiff`: swing-and-whiff anticipation before the punish window opens; pressing early misses.
  */
 export const windupRanges: Record<TaskKind, readonly [number, number]> = {
-  jump: [160, 300],
-  rush: [120, 220],
-  whiff: [180, 340],
+  jump: [0, 0],
+  rush: [0, 0],
+  whiff: [260, 420],
 };
 
 export function drawWindupMs(kind: TaskKind, rng: Rng): number {
@@ -31,7 +32,18 @@ export type TaskResult = 'hit' | 'miss' | null;
 
 /** How long after a task ends, or after the last keisei, before another keisei can fire. */
 export const keiseiCooldownAfterTask = 150;
-export const keiseiCooldown = 600;
+export const keiseiCooldown = 1000;
+/** Max distance (0 = close, 100 = far) at which a light poke reaches the opponent. */
+export const keiseiReach = 38;
+/** Recovery lock (ms) when a light poke whiffs from beyond `keiseiReach`. */
+export const keiseiWhiffLockMs = 550;
+
+/** Heavy neutral poke: slow startup, reaches mid-to-far range, heavy whiff commitment. */
+export const heavyPokeReach = 74;
+export const heavyPokeStartupMs = 280;
+export const heavyPokeWhiffLockMs = 950;
+export const heavyPokeHitRecoveryMs = 160;
+export const heavyPokeCooldown = 1800;
 
 /**
  * Whether a fresh `light` press away from any shown task should count as a keisei poke.

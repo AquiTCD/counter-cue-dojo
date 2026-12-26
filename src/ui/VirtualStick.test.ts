@@ -3,29 +3,32 @@ import { deadZone, snap } from './VirtualStick';
 
 describe('snap', () => {
   it('reports no direction inside the dead zone', () => {
-    expect(snap(0, 0)).toBeNull();
-    expect(snap(deadZone - 1, 0)).toBeNull();
+    expect(snap(0, 0)).toEqual([]);
+    expect(snap(deadZone - 1, 0)).toEqual([]);
   });
 
   it('engages right at the dead zone edge', () => {
-    expect(snap(deadZone, 0)).toBe('forward');
+    expect(snap(deadZone, 0)).toEqual(['forward']);
   });
 
   it('snaps the 4 cardinal drags to their own direction', () => {
-    expect(snap(50, 0)).toBe('forward');
-    expect(snap(0, 50)).toBe('down');
-    expect(snap(-50, 0)).toBe('back');
-    expect(snap(0, -50)).toBe('up');
+    expect(snap(50, 0)).toEqual(['forward']);
+    expect(snap(0, 50)).toEqual(['down']);
+    expect(snap(-50, 0)).toEqual(['back']);
+    expect(snap(0, -50)).toEqual(['up']);
   });
 
-  it('breaks an exact tie between two adjacent directions toward the first-listed one', () => {
-    // 45 degrees is exactly equidistant between forward (0) and down (90); `directions` lists
-    // forward first, and the scan only replaces the best match on a strictly smaller delta.
-    expect(snap(50, 50)).toBe('forward');
+  it('snaps diagonal drags to both directions (including diagonal crouch)', () => {
+    expect(snap(50, 50)).toEqual(['down', 'forward']);
+    expect(snap(-50, 50)).toEqual(['down', 'back']);
+    expect(snap(-50, -50)).toEqual(['up', 'back']);
+    expect(snap(50, -50)).toEqual(['up', 'forward']);
   });
 
-  it('snaps a drag just past the midpoint to the nearer direction', () => {
-    expect(snap(50, 51)).toBe('down');
-    expect(snap(51, 50)).toBe('forward');
+  it('snaps drags near sector boundaries into the right sector', () => {
+    // 22.5° separates forward (0°) from down+forward (45°).
+    expect(snap(50, 15)).toEqual(['forward']);
+    expect(snap(50, 25)).toEqual(['down', 'forward']);
+    expect(snap(-50, 25)).toEqual(['down', 'back']);
   });
 });
