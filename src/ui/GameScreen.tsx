@@ -808,28 +808,18 @@ export function GameScreen({
         const myAction = decision.option ? optionLabel(decision.option) : '時間切れ';
         const foeAction = rival?.short ?? (decision.observation ? observationLabels[decision.observation] : '―');
         const effectiveGrade =
-          decision.shimmyFailed || decision.verdict === 'miss' || decision.verdict === 'timeout'
+          decision.shimmyFailed || decision.verdict === 'timeout'
             ? 'loss'
-            : (decision.grade ?? (decision.verdict === 'read' ? 'big' : decision.verdict === 'safe' ? 'gain' : 'none'));
-        const gradeTag = decision.shimmyFailed
+            : (decision.grade ?? (decision.verdict === 'read' ? 'big' : decision.verdict === 'safe' ? 'gain' : decision.verdict === 'miss' ? 'loss' : 'none'));
+        const subBadge = decision.shimmyFailed
           ? '確反ミス'
           : decision.verdict === 'timeout'
             ? '時間切れ'
             : decision.verdict === 'read'
               ? '読み切り！'
-              : decision.verdict === 'miss'
-                ? '悪手'
-                : decision.verdict === 'repeat'
-                  ? '単調'
-                  : decision.verdict === 'lucky'
-                    ? 'たまたま'
-                    : effectiveGrade === 'big'
-                      ? '大成功'
-                      : effectiveGrade === 'gain'
-                        ? '有利'
-                        : effectiveGrade === 'none'
-                          ? '様子見'
-                          : '不利';
+              : decision.verdict === 'miss' && effectiveGrade !== 'loss'
+                ? '最適逃し'
+                : null;
         const trueHabitLabel = sf6.habits.find((h) => h.id === decision.habitId)?.label ?? decision.habitId;
         const trueBestLabels = bestOptions(sf6, match.level, decision.habitId).map(optionLabel).join('・');
         const showCoach =
@@ -855,8 +845,8 @@ export function GameScreen({
             </div>
             <div className={`grade-stamp grade-${effectiveGrade}`}>
               <span className="grade-symbol">{gradeMarks[effectiveGrade]}</span>
-              <span className="grade-tag">{gradeTag}</span>
             </div>
+            {subBadge && <span className={`grade-sub-badge grade-${effectiveGrade}`}>{subBadge}</span>}
             {decision.shimmyFailed && (
               <span className="result-coach-line bad">
                 確反は【{decision.observation === 'parryWhiff' ? '投' : '強'}】

@@ -13,8 +13,9 @@ const gradeSoundMap: Record<Grade, Sound> = {
 };
 
 function resolveEffectiveGrade(verdict: Verdict | null, grade: Grade | null): Grade {
-  if (verdict === 'miss' || verdict === 'timeout') return 'loss';
+  if (verdict === 'timeout') return 'loss';
   if (grade) return grade;
+  if (verdict === 'miss') return 'loss';
   if (verdict === 'read') return 'big';
   if (verdict === 'safe') return 'gain';
   return 'none';
