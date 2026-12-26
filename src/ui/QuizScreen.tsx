@@ -33,78 +33,80 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
   const [me, foe]: [Pose, Pose] = explanation ? scenes[explanation.observation]! : ['stand', slotPoses[slot.id]!];
 
   return (
-    <div className="screen quiz">
-      <div className="quiz-head">
-        <span className="seal small" style={{ background: slot.color }}>
-          {slot.kanji}
-        </span>
-        <strong>{slot.label}</strong>
-        <span className="quiz-score">
-          正解 {quiz.correct} / {quiz.answered}
-        </span>
-        <button className="button" onClick={onQuit}>
-          終わる
-        </button>
-      </div>
-
-      <div className="quiz-stage">
-        <Fighter pose={me} color={INK} x={300} />
-        <Fighter pose={foe} color={FOE} x={420} facingLeft />
-      </div>
-
-      {!explanation ? (
-        <>
-          <p className="quiz-note" role="status">
-            {hint
-              ? quiz.seen.length === 0
-                ? 'この状況では、まだ何も見ていない'
-                : `見た反応: ${quiz.seen.map((s) => `${optionLabel(s.option)} → ${observationLabels[s.observation]}`).join(' / ')}`
-              : 'どれを選ぶ?'}
-          </p>
-          <div className="row">
-            {level.optionIds.map((id) => (
-              <button key={id} className="button large" onClick={() => answer(id)}>
-                {optionLabel(id)}
-              </button>
-            ))}
-            <button className="button" aria-pressed={hint} onClick={() => setHint(!hint)}>
-              ヒント
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="quiz-answer" role="status">
-          <p>
-            <strong className={explanation.correct ? 'right' : 'wrong'}>
-              {!explanation.informed ? 'まず様子を見る' : explanation.correct ? '正解' : '不正解'}
-            </strong>{' '}
-            {gradeMarks[explanation.grade]} {observationLabels[explanation.observation]}
-          </p>
-          {explanation.informed ? (
-            <>
-              <p>
-                おすすめ: {explanation.advised.map(optionLabel).join('・')}
-                {explanation.candidates.length > 1 && '(残る候補のどれが相手でも損をしない)'}
-              </p>
-              <p className="quiz-reason">
-                {explanation.candidates
-                  .map(
-                    (habit) =>
-                      `${habitLabel(habit)}なら ${explanation.advised
-                        .map((o) => `${optionLabel(o)}${gradeMarks[cellOf(sf6, habit, o).grade]}`)
-                        .join('・')}`,
-                  )
-                  .join(' / ')}
-              </p>
-            </>
-          ) : (
-            <p>この状況の反応をまだ見ていないので、どれを選んでもよい</p>
-          )}
-          <button className="button primary" onClick={next}>
-            次へ
+    <div className="screen dojo-backdrop quiz">
+      <div className="dojo-panel quiz-panel">
+        <div className="quiz-head">
+          <span className="seal small" style={{ background: slot.color }}>
+            {slot.kanji}
+          </span>
+          <strong>{slot.label}</strong>
+          <span className="quiz-score">
+            正解 <strong>{quiz.correct}</strong> / {quiz.answered}
+          </span>
+          <button className="button" onClick={onQuit}>
+            終わる
           </button>
         </div>
-      )}
+
+        <div className="quiz-stage">
+          <Fighter pose={me} color={INK} x={270} />
+          <Fighter pose={foe} color={FOE} x={410} facingLeft />
+        </div>
+
+        {!explanation ? (
+          <div className="quiz-controls">
+            <p className="quiz-note" role="status">
+              {hint
+                ? quiz.seen.length === 0
+                  ? 'この状況では、まだ何も見ていない'
+                  : `見た反応: ${quiz.seen.map((s) => `${optionLabel(s.option)} → ${observationLabels[s.observation]}`).join(' / ')}`
+                : 'どれを選ぶ?'}
+            </p>
+            <div className="row">
+              {level.optionIds.map((id) => (
+                <button key={id} className="button" onClick={() => answer(id)}>
+                  {optionLabel(id)}
+                </button>
+              ))}
+              <button className={`button ${hint ? 'selected' : ''}`} aria-pressed={hint} onClick={() => setHint(!hint)}>
+                ヒント
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="quiz-answer" role="status">
+            <p>
+              <strong className={explanation.correct ? 'right' : 'wrong'}>
+                {!explanation.informed ? 'まず様子を見る' : explanation.correct ? '正解' : '不正解'}
+              </strong>{' '}
+              {gradeMarks[explanation.grade]} {observationLabels[explanation.observation]}
+            </p>
+            {explanation.informed ? (
+              <>
+                <p>
+                  おすすめ: {explanation.advised.map(optionLabel).join('・')}
+                  {explanation.candidates.length > 1 && '(残る候補のどれが相手でも損をしない)'}
+                </p>
+                <p className="quiz-reason">
+                  {explanation.candidates
+                    .map(
+                      (habit) =>
+                        `${habitLabel(habit)}なら ${explanation.advised
+                          .map((o) => `${optionLabel(o)}${gradeMarks[cellOf(sf6, habit, o).grade]}`)
+                          .join('・')}`,
+                    )
+                    .join(' / ')}
+                </p>
+              </>
+            ) : (
+              <p>この状況の反応をまだ見ていないので、どれを選んでもよい</p>
+            )}
+            <button className="button primary" onClick={next}>
+              次へ
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

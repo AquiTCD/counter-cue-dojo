@@ -1,17 +1,22 @@
 :root {
-  --ink: #1d1a16;
-  --paper: #f8f2e3;
-  --paper-deep: #ece0c4;
-  --shu: #a92a19;
-  --shu-deep: #6e180f;
-  --ai: #1f4a7a;
-  --ai-deep: #15375e;
-  /* Display = sees, UI = reads: mincho stays on titles/banners/stamps only, everything a
-     player has to read quickly (buttons, labels, lists) uses a gothic face instead. */
+  --ink: #17130f;
+  --ink-soft: #2b231b;
+  --lacquer: #241b13;
+  --lacquer-deep: #140f0a;
+  --paper: #f6eedb;
+  --paper-deep: #e6d7b7;
+  --shu: #b82d1c;
+  --shu-bright: #e04632;
+  --shu-deep: #6e160c;
+  --gold: #d9a441;
+  --gold-bright: #f7d88b;
+  --gold-deep: #855e18;
+  --ai: #214e80;
+  --ai-bright: #3d75b5;
+  --ai-deep: #133154;
   --font-display: 'Hiragino Mincho ProN', 'Yu Mincho', serif;
   --font-ui: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', sans-serif;
-  /* A low-alpha fiber noise (SVG feTurbulence), so paper surfaces aren't flat color fills. */
-  --washi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.04 0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.11 0 0 0 0 0.10 0 0 0 0 0.08 0 0 0 0.28 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --washi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.04 0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.11 0 0 0 0 0.09 0 0 0 0 0.07 0 0 0 0.24 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   font-family: var(--font-ui);
   font-weight: 600;
   color: var(--ink);
@@ -25,7 +30,10 @@ h3,
 .banner,
 .cutin,
 .seal,
-.verdict strong {
+.mini-seal,
+.verdict strong,
+.title-stamp,
+.task-mark-glyph {
   font-family: var(--font-display);
 }
 
@@ -40,7 +48,7 @@ body,
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #cdbd9a;
+  background: #14100c;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -51,16 +59,10 @@ body,
 .frame {
   position: fixed;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: radial-gradient(circle at 50% 45%, #241d15 0%, #0d0a07 100%);
 }
 
-/* The dojo backdrop (public/bg/dojo.webp, NanoBanana-generated) replaces the old flat radial
-   gradient: a real interior — shoji screens, support beams, a floor receding into depth — instead
-   of an empty tinted plane the fighters stood on with nothing behind them. Generated deliberately
-   low-contrast and desaturated (luminance 104-232, mean 204) so HUD plates and character
-   silhouettes placed on top of it stay legible without the image needing a dedicated scrim.
-   `--washi`'s fiber-noise layer stays on top of it, unlike everything else that still gets flat
-   color: a backdrop photo this large still benefits from the same paper-grain texture the rest of
-   the UI carries, or it reads as a pasted-in image instead of the same material. */
+/* Fixed 844×390 battle stage over the low-contrast dojo backdrop. */
 .stage {
   position: absolute;
   left: 50%;
@@ -71,96 +73,115 @@ body,
   background:
     var(--washi),
     url('/bg/dojo.webp') center / cover no-repeat;
-  /* A thin top light rim (specular) plus a soft inset vignette at the edges, instead of a
-     perfectly flat plane. */
   box-shadow:
-    inset 0 2px 0 rgb(255 255 255 / 45%),
-    inset 0 -36px 54px -24px rgb(29 26 22 / 30%),
-    inset 36px 0 54px -36px rgb(29 26 22 / 20%),
-    inset -36px 0 54px -36px rgb(29 26 22 / 20%);
+    inset 0 2px 0 rgb(255 245 220 / 40%),
+    inset 0 -46px 64px -22px rgb(20 15 10 / 48%),
+    inset 44px 0 60px -34px rgb(20 15 10 / 34%),
+    inset -44px 0 60px -34px rgb(20 15 10 / 34%),
+    0 24px 60px rgb(0 0 0 / 55%);
 }
 
 button {
   font: inherit;
   color: inherit;
   touch-action: none;
+  cursor: pointer;
 }
 
-/* Secondary tier: a shallow recessed plate (inset top light, inset bottom shade), not a flat
-   fill, so it reads as a physical button rather than a wireframe rectangle. */
+/* === Unified Button Hierarchy === */
 .button {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: linear-gradient(165deg, #fffaf0 0%, var(--paper) 100%);
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1.5px solid #59462d;
+  border-radius: 6px;
+  background:
+    var(--washi),
+    linear-gradient(170deg, #fffaf0 0%, var(--paper) 60%, var(--paper-deep) 100%);
+  color: var(--ink);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 60%),
-    inset 0 -2px 4px rgb(29 26 22 / 8%),
-    0 1px 2px rgb(29 26 22 / 15%);
+    inset 0 1px 0 rgb(255 255 255 / 75%),
+    inset 0 -2px 3px rgb(23 19 15 / 12%),
+    0 2px 4px rgb(20 15 10 / 28%);
   white-space: nowrap;
-  transition: box-shadow 80ms ease-out, transform 80ms ease-out;
+  transition: transform 70ms ease-out, box-shadow 70ms ease-out, filter 70ms ease-out;
 }
 
 .button:active {
-  box-shadow: inset 0 2px 4px rgb(29 26 22 / 25%);
-  transform: translateY(1px);
+  transform: translateY(1.5px) scale(0.98);
+  box-shadow: inset 0 2px 5px rgb(20 15 10 / 30%);
 }
 
-/* Primary tier: a real fill with its own top highlight and a two-stage shadow (a tight contact
-   shadow plus a soft colored glow), instead of a single flat shu rectangle. */
 .button.primary {
-  background: linear-gradient(165deg, #c23a27 0%, var(--shu) 60%, var(--shu-deep) 100%);
-  border-color: var(--shu-deep);
-  color: #fff5e6;
+  border-color: var(--gold);
+  background: linear-gradient(170deg, #d8432e 0%, var(--shu) 56%, var(--shu-deep) 100%);
+  color: #fff6e8;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 45%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 35%),
-    0 2px 0 var(--shu-deep),
-    0 6px 14px rgb(169 42 25 / 35%);
+    inset 0 1px 0 rgb(255 232 195 / 45%),
+    inset 0 -2px 4px rgb(0 0 0 / 28%),
+    0 3px 0 #4d1009,
+    0 8px 18px rgb(184 45 28 / 42%);
 }
 
 .button.primary:active {
-  box-shadow: inset 0 2px 4px rgb(0 0 0 / 35%);
-  transform: translateY(2px);
-}
-
-/* Active/toggle tier: a pressed-in dark socket with an accent ring, visually distinct from the
-   "about to be pressed" look of .primary. */
-.button.selected {
-  background: linear-gradient(165deg, #34302a 0%, var(--ink) 100%);
-  color: var(--paper);
+  transform: translateY(2px) scale(0.98);
   box-shadow:
     inset 0 2px 5px rgb(0 0 0 / 45%),
-    0 0 0 2px var(--shu);
+    0 1px 0 #4d1009;
 }
 
-/* Hero CTA: the one screen-defining action gets the richest treatment (deeper shadow lift,
-   wider glow) so it is unmistakably the single highest-tier action on the screen. */
+.button.selected {
+  border-color: var(--gold-bright);
+  background: linear-gradient(170deg, #3a2b1d 0%, var(--lacquer) 65%, var(--lacquer-deep) 100%);
+  color: var(--gold-bright);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 55%),
+    0 0 0 1.5px rgb(217 164 65 / 55%),
+    0 2px 6px rgb(0 0 0 / 28%);
+}
+
+.button.subtle {
+  border-color: rgb(217 164 65 / 42%);
+  background: linear-gradient(180deg, rgb(36 27 19 / 76%) 0%, rgb(20 15 10 / 88%) 100%);
+  color: var(--paper);
+  font-size: 13.5px;
+  min-height: 36px;
+  padding: 0 16px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 235 190 / 16%),
+    0 4px 12px rgb(0 0 0 / 35%);
+}
+
+.button.subtle[aria-pressed='true'] {
+  border-color: rgb(217 164 65 / 72%);
+  color: var(--gold-bright);
+}
+
 .button.large {
-  min-height: 56px;
-  padding: 0 40px;
-  font-size: 22px;
+  min-height: 48px;
+  padding: 0 38px;
+  font-size: 19px;
+  letter-spacing: 2px;
 }
 
 .button.primary.large {
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 40%),
-    0 3px 0 var(--shu-deep),
-    0 10px 22px rgb(169 42 25 / 45%);
+    inset 0 1px 0 rgb(255 232 195 / 52%),
+    0 3px 0 #4d1009,
+    0 10px 26px rgb(184 45 28 / 52%);
 }
 
+/* === Base Screen & Dojo Backdrop === */
 .screen {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 16px 32px;
-  background:
-    var(--washi),
-    radial-gradient(ellipse at 50% -10%, rgb(255 255 255 / 20%), transparent 55%),
-    linear-gradient(var(--paper), var(--paper-deep));
+  gap: 12px;
+  padding: 14px 24px;
 }
 
 .screen h1,
@@ -171,129 +192,492 @@ button {
   margin: 0;
 }
 
-.title {
-  font-size: 54px;
-  letter-spacing: 8px;
-}
-
-.lead {
-  letter-spacing: 4px;
+.dojo-backdrop {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(38 28 18 / 30%) 0%, rgb(16 12 8 / 76%) 100%),
+    var(--washi),
+    url('/bg/dojo.webp') center / cover no-repeat;
 }
 
 .row {
   display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* === Tier 0 Framed Dojo Panel === */
+.dojo-panel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 22px 14px;
+  border-radius: 8px;
+  background:
+    var(--washi),
+    linear-gradient(175deg, rgb(249 242 225 / 95%) 0%, rgb(235 221 190 / 95%) 100%);
+  border: 2px solid #594326;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 248 232 / 70%),
+    inset 0 0 0 5px rgb(36 27 19 / 90%),
+    inset 0 0 0 6.5px rgb(217 164 65 / 55%),
+    0 18px 42px rgb(0 0 0 / 55%);
+}
+
+.dojo-panel::before,
+.dojo-panel::after {
+  content: '';
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--gold);
+  background: var(--shu);
+  transform: rotate(45deg);
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--lacquer-deep);
+}
+
+.dojo-panel::before {
+  top: 9px;
+  left: 9px;
+}
+
+.dojo-panel::after {
+  bottom: 9px;
+  right: 9px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgb(89 67 38 / 28%);
+}
+
+.panel-head h2 {
+  font-size: 21px;
+  letter-spacing: 3px;
+  color: var(--ink);
+}
+
+.panel-en {
+  font-size: 10px;
+  letter-spacing: 2.5px;
+  color: #7c6240;
+  font-weight: 700;
+}
+
+.panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 6px;
+}
+
+/* === Title Screen === */
+.title-screen {
+  justify-content: space-between;
+  padding: 28px 28px 18px;
+  background:
+    var(--washi),
+    url('/bg/dojo.webp') center / cover no-repeat;
+  overflow: hidden;
+}
+
+.title-beam {
+  position: absolute;
+  inset: -40px 18% -40px 12%;
+  background: linear-gradient(110deg, transparent 10%, rgb(255 239 195 / 22%) 46%, rgb(255 239 195 / 6%) 62%, transparent 80%);
+  transform: skewX(-18deg);
+  pointer-events: none;
+}
+
+.title-silhouette {
+  position: absolute;
+  bottom: -24px;
+  height: 290px;
+  width: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 0 18px rgb(0 0 0 / 35%));
+}
+
+.title-silhouette-me {
+  left: -12px;
+  opacity: 0.28;
+}
+
+.title-silhouette-foe {
+  right: -12px;
+  opacity: 0.24;
+}
+
+.title-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 44%, rgb(20 14 9 / 46%) 0%, rgb(15 11 7 / 82%) 100%),
+    linear-gradient(180deg, rgb(15 11 7 / 32%) 0%, transparent 45%, rgb(15 11 7 / 68%) 100%);
+  pointer-events: none;
+}
+
+.title-core {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.title-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.title-stamp {
+  display: inline-grid;
+  place-items: center;
+  padding: 2px 9px;
+  border: 1.5px solid #ffe8c8;
+  border-radius: 3px;
+  background: var(--shu);
+  color: #fff6e8;
+  font-size: 13px;
+  letter-spacing: 2px;
+  transform: rotate(-3deg);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 40%);
+}
+
+.title-sub {
+  font-size: 11px;
+  letter-spacing: 4px;
+  color: var(--gold-bright);
+  text-shadow: 0 1px 4px rgb(0 0 0 / 70%);
+}
+
+.title {
+  font-size: 60px;
+  font-weight: 900;
+  letter-spacing: 10px;
+  line-height: 1.05;
+  background: linear-gradient(175deg, #fffaf0 0%, #f7e4b2 55%, #d6a44b 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter:
+    drop-shadow(0 2px 0 #17130f)
+    drop-shadow(0 6px 22px rgb(0 0 0 / 75%));
+}
+
+.title-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 280px;
+}
+
+.title-divider span {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+.title-divider i {
+  width: 8px;
+  height: 8px;
+  background: var(--shu-bright);
+  border: 1px solid var(--gold-bright);
+  transform: rotate(45deg);
+}
+
+.lead {
+  font-size: 15px;
+  letter-spacing: 5px;
+  color: #f3e8cf;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 75%);
+}
+
+.title-cta {
+  margin-top: 8px;
+  min-width: 240px;
+  position: relative;
+  overflow: hidden;
+}
+
+.title-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 20%, rgb(255 245 215 / 38%) 50%, transparent 72%);
+  transform: translateX(-120%);
+  animation: shimmer 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.title-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
   gap: 12px;
 }
 
-.columns {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr;
-  gap: 32px;
-  font-size: 15px;
-  line-height: 1.9;
-}
-
-.columns ul {
-  padding-left: 18px;
-}
-
-.screen.howto {
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 24px 14px;
-}
-
-.screen.howto h2 {
-  font-size: 20px;
-  flex-shrink: 0;
+/* === HowTo Screen (2x2 Cards, Zero Overflow) === */
+.howto-panel {
+  padding: 12px 22px 12px;
 }
 
 .howto-body {
   flex: 1 1 auto;
   min-height: 0;
-  width: 100%;
-  overflow-y: auto;
-  touch-action: pan-y;
-  gap: 10px 24px;
-  font-size: 12.5px;
-  line-height: 1.45;
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  grid-template-rows: auto auto;
+  gap: 7px 10px;
+  align-content: center;
+  padding: 2px 2px;
 }
 
-.howto-body h3 {
-  font-size: 13.5px;
-  margin-bottom: 2px;
+.howto-card {
+  background: linear-gradient(170deg, rgb(255 251 242 / 92%) 0%, rgb(240 229 205 / 88%) 100%);
+  border: 1px solid rgb(89 67 38 / 28%);
+  border-radius: 6px;
+  padding: 6px 10px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 70%), 0 2px 4px rgb(20 15 10 / 8%);
 }
 
-.screen.howto > .button {
-  flex-shrink: 0;
+.howto-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: var(--shu-deep);
+  margin-bottom: 4px;
+  padding-bottom: 2px;
+  border-bottom: 1px dashed rgb(89 67 38 / 22%);
 }
 
-.screen.setup {
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 28px 16px;
+.howto-card ul {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--ink-soft);
 }
 
-.screen.setup h2 {
-  font-size: 22px;
+.howto-card li {
+  margin-bottom: 1px;
+}
+
+.keycap {
+  display: inline-block;
+  padding: 0 5px;
+  min-width: 18px;
+  text-align: center;
+  border-radius: 4px;
+  border: 1px solid #4a3a26;
+  background: linear-gradient(180deg, #fffdf8 0%, #e9dec6 100%);
+  box-shadow: 0 1px 0 #4a3a26;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.keycap.light {
+  border-color: var(--ai);
+  background: linear-gradient(180deg, #f8fbff 0%, #cfe0f2 100%);
+  color: var(--ai-deep);
+}
+
+.keycap.heavy {
+  border-color: var(--shu-deep);
+  background: linear-gradient(180deg, #fff3ee 0%, #f0b5a8 100%);
+  color: var(--shu-deep);
+}
+
+.keycap.throw {
+  border-color: var(--ai-deep);
+  background: linear-gradient(180deg, #dce9f5 0%, #8fb1d4 100%);
+  color: #0e243e;
+}
+
+.keycap.offense {
+  border-color: var(--gold-deep);
+  background: linear-gradient(180deg, #fff8de 0%, #ebd07f 100%);
+  color: #4f3708;
+}
+
+.mini-seal {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff6e8;
+  line-height: 1;
+}
+
+.mini-seal.danger {
+  background: var(--shu);
+}
+
+.mini-seal.slot-a {
+  background: #a92a19;
+}
+
+.mini-seal.slot-b {
+  background: #1f4a7a;
+}
+
+.mini-seal.slot-c {
+  background: #8f6318;
+}
+
+/* === Setup Screen === */
+.setup-panel {
+  padding: 12px 24px 12px;
 }
 
 .setup-body {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28px;
-  width: 100%;
+  gap: 24px;
+  padding: 4px 0;
 }
 
 .setup-choices {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   flex: 1 1 auto;
-  max-width: 580px;
+  max-width: 560px;
 }
 
 .choice {
   display: grid;
-  grid-template-columns: 56px repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: 58px 1fr;
+  gap: 10px;
   align-items: center;
 }
 
-.screen.setup .choice .button {
-  min-height: 38px;
-  padding: 0 8px;
+.choice-label {
   font-size: 13px;
+  font-weight: 700;
+  color: var(--lacquer);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.choice-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgb(29 22 15 / 10%);
+  box-shadow: inset 0 2px 4px rgb(20 15 10 / 16%);
+}
+
+.screen.setup .choice .button {
+  min-height: 36px;
+  padding: 0 6px;
+  font-size: 12.5px;
 }
 
 .layout-editor {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex: 0 0 auto;
 }
 
-.layout-editor .legend {
-  font-size: 12px;
+.layout-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lacquer);
+}
+
+.layout-cabinet {
+  padding: 12px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #32261c 0%, #1a130e 100%);
+  border: 2px solid #6b5231;
+  box-shadow:
+    inset 0 2px 6px rgb(0 0 0 / 55%),
+    0 6px 14px rgb(20 15 10 / 28%);
 }
 
 .layout-grid {
   display: grid;
-  grid-template-columns: repeat(2, 40px);
-  grid-template-rows: repeat(2, 40px);
-  gap: 6px;
+  grid-template-columns: repeat(2, 52px);
+  grid-template-rows: repeat(2, 52px);
+  gap: 10px;
 }
 
 .layout-slot {
-  width: 40px;
-  height: 40px;
+  width: 52px;
+  height: 52px;
   padding: 0;
-  font-size: 15px;
+  border-radius: 50%;
+  font-size: 19px;
+  font-weight: 800;
+  border: 2.5px solid #3a2e22;
+  box-shadow:
+    inset 0 3px 4px rgb(255 255 255 / 55%),
+    inset 0 -4px 6px rgb(0 0 0 / 32%),
+    0 3px 6px rgb(0 0 0 / 45%);
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out;
 }
 
+.layout-slot.selected {
+  transform: scale(1.08);
+  box-shadow:
+    inset 0 2px 4px rgb(255 255 255 / 60%),
+    0 0 0 3px var(--gold-bright),
+    0 0 14px rgb(247 216 139 / 75%);
+}
+
+.layout-cap-light {
+  border-color: var(--ai);
+  background: radial-gradient(circle at 34% 24%, #ffffff 0%, #dce8f5 60%, #a8c4e0 100%);
+  color: var(--ai-deep);
+}
+
+.layout-cap-heavy {
+  border-color: var(--shu-deep);
+  background: radial-gradient(circle at 34% 24%, #ffeae3 0%, #e69d8f 55%, var(--shu) 115%);
+  color: #4f0e07;
+}
+
+.layout-cap-throw {
+  border-color: var(--ai-deep);
+  background: radial-gradient(circle at 34% 24%, #e8f3fc 0%, #8fb1d4 55%, var(--ai) 120%);
+  color: #0e243e;
+}
+
+.layout-cap-offense {
+  border-color: var(--gold-deep);
+  background: radial-gradient(circle at 34% 24%, #fffbe6 0%, #f2d57c 55%, #c7932b 120%);
+  color: #422c05;
+}
+
+/* === Battle HUD === */
 .game {
   position: relative;
   width: 100%;
@@ -302,176 +686,135 @@ button {
 
 .hud {
   position: absolute;
-  top: 10px;
-  font-size: 17px;
+  z-index: 3;
 }
 
-/* A real carved nameplate (wood-grain base, a shu inlay, four brass corner rivets), not bare text
-   on nothing: the round counter is read every few seconds, so it earns the same hero-tier framing
-   as the clock instead of being the one HUD element left as flat Tier-2 text. */
 .hud-left {
-  left: 24px;
-  top: 14px;
-  padding: 4px 16px 5px;
-  border-radius: 3px;
+  left: 16px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px;
+  border-radius: 5px;
   font-family: var(--font-display);
-  font-size: 15px;
-  letter-spacing: 1.5px;
+  font-size: 13.5px;
+  letter-spacing: 1px;
   color: var(--paper);
   background:
-    radial-gradient(circle 2.5px at 6px 6px, #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at calc(100% - 6px) 6px, #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at 6px calc(100% - 6px), #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at calc(100% - 6px) calc(100% - 6px), #c9972e 65%, transparent 100%),
     var(--washi),
-    linear-gradient(165deg, #3c3226 0%, #241d15 55%, #1a1510 100%);
-  border: 2px solid #5a4830;
+    linear-gradient(170deg, rgb(44 34 25 / 92%) 0%, rgb(22 16 12 / 96%) 100%);
+  border: 1.5px solid rgb(217 164 65 / 62%);
   box-shadow:
-    inset 0 0 0 1px #140f0a,
-    inset 0 0 0 3px rgb(169 42 25 / 28%),
-    inset 0 2px 0 rgb(255 255 255 / 12%),
-    inset 0 -3px 6px rgb(0 0 0 / 50%),
-    0 1px 0 rgb(255 255 255 / 15%),
-    0 3px 7px rgb(29 26 22 / 35%);
-  text-shadow: 0 1px 0 rgb(0 0 0 / 55%);
+    inset 0 1px 0 rgb(255 238 195 / 22%),
+    0 4px 10px rgb(0 0 0 / 35%);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
 }
 
-/* A real "running clock" plate instead of bare digits: a carved nameplate — wood-grain base, a
-   recessed shu inlay ring, and four brass corner rivets — framed like a hung scroll (two small
-   tassels dropping from its lower corners), with its own escalation language — frame, inlay and
-   tassel color all shift, not just the digits — as time runs out. */
-/* A round medal, not a plate: a thick wood-grain outer ring, a dark recess groove, and an inlaid
-   shu ring around the dial face — matching the reference concept art's timer medallion instead of
-   the squared-off nameplate shape used everywhere else. Four brass studs sit on the ring itself
-   (at 12/3/6/9 o'clock) rather than in the corners a circle doesn't have. */
+.round-pips {
+  display: flex;
+  gap: 5px;
+}
+
+.round-pips .pip {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--gold);
+  background: rgb(255 255 255 / 12%);
+}
+
+.round-pips .pip.current {
+  background: var(--gold-bright);
+  box-shadow: 0 0 6px rgb(247 216 139 / 85%);
+}
+
+.round-pips .pip.done {
+  background: var(--shu-bright);
+  border-color: var(--shu-bright);
+}
+
+/* Compact 64×64 lacquer & gold timer medallion (frees ~45px vertical stage space). */
 .hud-time {
   left: 50%;
+  top: 6px;
   transform: translateX(-50%);
-  width: 94px;
-  height: 94px;
+  width: 64px;
+  height: 64px;
   padding: 0;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  border: 7px solid #4a3722;
-  text-align: center;
-  font-size: 32px;
-  font-weight: 700;
+  border: 4px solid #5a4224;
+  font-size: 25px;
+  font-weight: 800;
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   background:
-    radial-gradient(circle 2.5px at 47px 8px, #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at 86px 47px, #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at 47px 86px, #c9972e 65%, transparent 100%),
-    radial-gradient(circle 2.5px at 8px 47px, #c9972e 65%, transparent 100%),
     var(--washi),
-    radial-gradient(circle at 35% 28%, #322a20 0%, var(--ink) 72%);
+    radial-gradient(circle at 34% 26%, #3c2f23 0%, var(--lacquer-deep) 78%);
   color: var(--paper);
   box-shadow:
-    inset 0 0 0 4px #1a120a,
-    inset 0 0 0 7px var(--shu-deep),
-    inset 0 0 0 8px #140f0a,
-    inset 0 3px 5px rgb(0 0 0 / 50%),
-    inset 0 -2px 4px rgb(255 255 255 / 10%),
-    0 1px 0 rgb(255 255 255 / 18%),
-    0 4px 10px rgb(29 26 22 / 45%);
-  text-shadow:
-    0 1px 0 rgb(0 0 0 / 60%),
-    0 0 12px rgb(246 239 221 / 25%);
-}
-
-.hud-time::before,
-.hud-time::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  width: 4px;
-  height: 11px;
-  background: linear-gradient(180deg, var(--shu-deep) 0%, #4a1009 100%);
-  border-radius: 0 0 2px 2px;
-}
-
-.hud-time::before {
-  left: 26px;
-}
-
-.hud-time::after {
-  right: 26px;
+    inset 0 0 0 2px #140f0a,
+    inset 0 0 0 4px var(--shu-deep),
+    inset 0 2px 4px rgb(0 0 0 / 50%),
+    0 4px 12px rgb(0 0 0 / 42%);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
 }
 
 .hud-time.warning {
-  border-color: #c9972e;
-  color: #ffd27a;
+  border-color: var(--gold);
+  color: var(--gold-bright);
   box-shadow:
-    inset 0 0 0 4px #1a120a,
-    inset 0 0 0 7px rgb(201 151 46 / 55%),
-    inset 0 0 0 8px #140f0a,
-    inset 0 3px 5px rgb(0 0 0 / 50%),
-    inset 0 -2px 4px rgb(255 255 255 / 10%),
-    0 1px 0 rgb(255 255 255 / 18%),
-    0 0 14px rgb(201 151 46 / 35%);
-}
-
-.hud-time.warning::before,
-.hud-time.warning::after {
-  background: linear-gradient(180deg, #c9972e 0%, #8a641a 100%);
+    inset 0 0 0 2px #140f0a,
+    inset 0 0 0 4px rgb(217 164 65 / 60%),
+    0 0 16px rgb(217 164 65 / 55%);
 }
 
 .hud-time.critical {
-  border-color: #ff8a65;
-  color: #ff8a65;
-  animation: time-pulse 650ms ease-in-out infinite;
+  border-color: var(--shu-bright);
+  color: #ffb299;
+  animation: time-pulse 600ms ease-in-out infinite;
 }
 
-.hud-time.critical::before,
-.hud-time.critical::after {
-  background: linear-gradient(180deg, #ff8a65 0%, #c44a2e 100%);
+.hud-pause,
+.hud-hints {
+  right: 16px;
+  border: 1.5px solid rgb(217 164 65 / 50%);
+  border-radius: 5px;
+  background: linear-gradient(170deg, rgb(44 34 25 / 84%) 0%, rgb(22 16 12 / 92%) 100%);
+  color: var(--paper);
+  box-shadow:
+    inset 0 1px 0 rgb(255 238 195 / 18%),
+    0 3px 8px rgb(0 0 0 / 28%);
+  white-space: nowrap;
 }
 
 .hud-pause {
-  right: 20px;
-  min-height: 40px;
-  border: 1px solid var(--ink);
-  border-radius: 8px;
-  background: rgb(246 239 221 / 75%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 50%);
-  font-size: 13px;
-  z-index: 1;
+  top: 12px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
 }
 
 .hud-hints {
-  right: 20px;
-  top: 56px;
-  min-height: 32px;
-  border: 1px solid var(--ink);
-  border-radius: 8px;
-  background: rgb(246 239 221 / 75%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 50%);
-  font-size: 12px;
-  z-index: 1;
+  top: 52px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.hud-hints[aria-pressed='true'] {
+  color: var(--gold-bright);
+  border-color: rgb(217 164 65 / 72%);
 }
 
 .pixi-stage {
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-
-/* top:262px is deliberately placed to sit just under the fighters' feet: Pixi's `fighterY` constant
-   (FighterSprite.tsx) is 270, the ground line the sprites' anchor={y:1} rests on, so this band's
-   9px thickness centers at 266.5 — just above that line, reading as the ground the feet touch
-   rather than a stripe floating at an arbitrary height. (The two live in separate coordinate
-   systems — this CSS rule and Pixi's canvas constant — so if fighterY ever moves, this needs a
-   matching manual update; there's no shared source of truth between them yet.) */
-.floor {
-  position: absolute;
-  left: 110px;
-  top: 262px;
-  width: 624px;
-  height: 9px;
-  background: var(--ink);
-  border-radius: 60% 8% 40% 12%;
-  opacity: 0.85;
+  z-index: 1;
 }
 
 .fighter {
@@ -479,191 +822,136 @@ button {
   top: 140px;
 }
 
-/* The task mark is the single most-seen element in a round (one appears every few seconds), so a
-   plain paper disc reads as the weakest link the moment anything nearby gets real framing: an
-   inner shu ring (the same inlay language as the clock/nameplate) plus the same metal bezel the
-   buttons now carry, so it reads as a struck token rather than a circle floating on the stage. */
-/* Matches the reference concept art's glowing "危" warning medallion: a dark dial face (not a
-   paper-colored one) with the kanji itself in shu, a shu inlay ring, and a soft radiating glow
-   that breathes slowly — reads as "something is about to happen," not a neutral info label, which
-   is what a task mark actually is every time one appears. */
+/* === Task Mark (Atmospheric Calligraphy Seal — NOT a clickable button) === */
 .task-mark {
   position: absolute;
-  left: 387px;
-  top: 58px;
-  width: 70px;
-  height: 70px;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
   display: grid;
   place-items: center;
-  border: 4px solid #241a0f;
-  border-radius: 50%;
-  font-size: 38px;
-  font-family: var(--font-display);
-  color: var(--shu);
-  background: radial-gradient(circle at 35% 25%, #332b22 0%, var(--ink) 75%);
-  box-shadow:
-    inset 0 0 0 3px var(--shu-deep),
-    inset 0 2px 3px rgb(255 255 255 / 10%),
-    inset 0 -3px 6px rgb(0 0 0 / 40%),
-    0 1px 0 rgb(255 255 255 / 15%),
-    0 0 14px 3px rgb(169 42 25 / 40%),
-    0 3px 8px rgb(29 26 22 / 30%);
-  animation: task-mark-glow 1400ms ease-in-out infinite;
+  width: 82px;
+  height: 82px;
+  animation: task-mark-enter 160ms cubic-bezier(0.2, 1.5, 0.3, 1);
 }
 
-@keyframes task-mark-glow {
-  50% {
-    box-shadow:
-      inset 0 0 0 3px var(--shu-deep),
-      inset 0 2px 3px rgb(255 255 255 / 10%),
-      inset 0 -3px 6px rgb(0 0 0 / 40%),
-      0 1px 0 rgb(255 255 255 / 15%),
-      0 0 22px 6px rgb(169 42 25 / 60%),
-      0 3px 8px rgb(29 26 22 / 30%);
+.task-mark::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(184 45 28 / 38%) 0%, rgb(184 45 28 / 12%) 52%, transparent 72%);
+  filter: blur(1px);
+}
+
+.task-mark::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 2.5px solid rgb(184 45 28 / 78%);
+  border-radius: 46% 52% 48% 54% / 52% 46% 54% 48%;
+  transform: rotate(-10deg);
+}
+
+.task-mark-glyph {
+  position: relative;
+  font-size: 50px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--shu-bright);
+  -webkit-text-stroke: 2px var(--ink);
+  filter:
+    drop-shadow(0 0 10px rgb(255 245 215 / 92%))
+    drop-shadow(0 3px 0 rgb(23 19 15 / 45%));
+}
+
+@keyframes task-mark-enter {
+  from {
+    transform: translateX(-50%) scale(1.6) rotate(-8deg);
+    opacity: 0;
   }
 }
 
-/* A judged N-task reads a verdict (hit/miss), not a bare glyph floating over the player: a brush-
-   weight character, a hanko-stamp landing instead of a plain scale pop, and a small ink spatter
-   behind it so hit/miss reads as "a mark was just struck," the same visual grammar as .seal and
-   the banner's ink-spatter rather than an unrelated one-off shape. */
+/* === Task & Keisei Feedback Callouts === */
 .task-feedback {
   position: absolute;
-  left: 270px;
-  top: 48px;
-  z-index: 2;
+  left: 256px;
+  top: 76px;
+  transform: translateX(-50%);
+  z-index: 4;
   pointer-events: none;
+  white-space: nowrap;
   line-height: 1;
-  font-size: 52px;
+  font-size: 40px;
   font-family: var(--font-display);
   font-weight: 900;
-  text-shadow:
-    0 0 8px rgb(248 242 227 / 95%),
-    0 2px 0 rgb(29 26 22 / 25%);
-}
-
-.task-feedback::before {
-  content: '';
-  position: absolute;
-  inset: -20px;
-  z-index: -1;
-  border-radius: 50%;
-  opacity: 0;
-  animation: feedback-spatter 320ms ease-out;
+  -webkit-text-stroke: 1.5px var(--ink);
+  filter: drop-shadow(0 2px 0 rgb(23 19 15 / 45%));
 }
 
 .task-feedback.hit {
-  color: var(--ai);
-  text-shadow:
-    0 0 12px rgb(31 74 122 / 55%),
-    0 2px 0 rgb(29 26 22 / 25%);
-  animation: feedback-stamp 240ms cubic-bezier(0.2, 1.6, 0.3, 1);
-}
-
-.task-feedback.hit::before {
-  background: radial-gradient(circle, rgb(31 74 122 / 45%) 0%, transparent 70%);
-}
-
-.task-feedback.miss {
-  color: var(--shu);
-  text-shadow:
-    0 0 10px rgb(169 42 25 / 45%),
-    0 2px 0 rgb(29 26 22 / 25%);
-}
-
-.task-feedback.miss::before {
-  background: radial-gradient(circle, rgb(169 42 25 / 35%) 0%, transparent 70%);
+  color: #5ca2ff;
+  font-size: 38px;
+  text-shadow: 0 0 16px rgb(61 117 181 / 75%);
+  animation: feedback-stamp 220ms cubic-bezier(0.2, 1.6, 0.3, 1);
 }
 
 .task-feedback.bonus {
-  color: var(--shu);
-  font-size: 62px;
+  color: var(--gold-bright);
+  font-size: 52px;
+  text-shadow: 0 0 18px rgb(217 164 65 / 85%);
   animation: stamp 220ms ease-out;
 }
 
-/* The parent `.task-feedback` is only as wide as the hit/miss glyph itself, so without an
-   explicit width this text used to wrap one character per line instead of staying on one. */
+.task-feedback.guard {
+  color: #9ec4ea;
+  font-size: 44px;
+  animation: feedback-stamp 180ms ease-out;
+}
+
+.task-feedback.whiff {
+  color: #ff6e5a;
+  font-size: 30px;
+  text-shadow: 0 0 14px rgb(184 45 28 / 70%);
+  animation: feedback-stamp 220ms ease-out;
+}
+
+.task-feedback.miss {
+  color: var(--shu-bright);
+  font-size: 46px;
+}
+
 .task-feedback-reason {
   position: absolute;
-  top: 54px;
+  top: 48px;
   left: 50%;
   transform: translateX(-50%);
-  width: max-content;
-  max-width: 50vw;
-  text-align: center;
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: rgb(23 19 15 / 88%);
+  border: 1px solid rgb(224 70 50 / 70%);
+  color: #ffe8d6;
+  -webkit-text-stroke: 0;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
-  font-size: 14px;
-  color: var(--shu);
 }
 
-.cutin {
-  position: absolute;
-  left: 0;
-  top: 50px;
-  width: 100%;
-  height: 84px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  overflow: hidden;
-  background: linear-gradient(180deg, #2a241c 0%, var(--ink) 50%, #15120e 100%);
-  color: var(--paper);
-  font-size: 34px;
-  letter-spacing: 4px;
-  border-top: 1px solid rgb(255 245 230 / 25%);
-  border-bottom: 1px solid rgb(255 245 230 / 25%);
-  box-shadow: 0 10px 24px rgb(0 0 0 / 35%);
-  animation: slide-in 160ms ease-out;
-}
-
-/* A single light sweep across the bar on entry: same 2.5px budget as the bar itself, no extra
-   wait, just more incident happening inside the time that was already there. */
-.cutin::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 0%, rgb(255 245 230 / 50%) 48%, transparent 60%);
-  mix-blend-mode: screen;
-  pointer-events: none;
-  animation: sweep 420ms ease-out;
-}
-
-.seal {
-  display: grid;
-  place-items: center;
-  width: 92px;
-  height: 92px;
-  border: 3px double #fff5e6;
-  border-radius: 8px;
-  color: #fff5e6;
-  font-size: 58px;
-  transform: rotate(-4deg);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
-  animation: stamp 220ms ease-out;
-}
-
-.seal.small {
-  width: 36px;
-  height: 36px;
-  font-size: 22px;
-}
-
-/* The offense-window preview: which situation (起/守/当) is about to light up, shown as a hanko
-   stamp rising into place rather than a bare tinted circle — reuses .seal's language so it reads
-   as "the same kind of mark as the result screen's", not a one-off shape. Lives in the DOM, not
-   the Pixi canvas, specifically so it can borrow .seal's CSS rather than redraw it in Graphics. */
+/* === Preview Seal (Offense Window) === */
 .preview-badge {
   position: absolute;
   left: 422px;
-  top: 124px;
-  z-index: 2;
+  top: 102px;
+  z-index: 3;
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
 .preview-seal {
-  animation: preview-rise 280ms ease-out;
+  animation: preview-rise 260ms ease-out;
 }
 
 @keyframes preview-rise {
@@ -672,18 +960,96 @@ button {
   }
 }
 
+/* === Cut-In & Combo Rush Banner === */
+.cutin {
+  position: absolute;
+  left: 0;
+  top: 72px;
+  width: 100%;
+  height: 48px;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent 0%, rgb(20 15 10 / 90%) 20%, rgb(20 15 10 / 94%) 80%, transparent 100%);
+  color: var(--paper);
+  font-size: 23px;
+  letter-spacing: 3px;
+  border-top: 1.5px solid rgb(217 164 65 / 72%);
+  border-bottom: 1.5px solid rgb(217 164 65 / 72%);
+  animation: slide-in 150ms ease-out;
+}
+
+.cutin.combo {
+  height: 52px;
+  background: linear-gradient(90deg, transparent 0%, rgb(110 22 12 / 88%) 18%, rgb(23 16 10 / 94%) 50%, rgb(110 22 12 / 88%) 82%, transparent 100%);
+}
+
+.cutin::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 0%, rgb(247 216 139 / 48%) 48%, transparent 60%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: sweep 480ms ease-out;
+}
+
+.cutin-label {
+  text-shadow: 0 2px 6px rgb(0 0 0 / 75%);
+}
+
+.seal {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid #fff5e6;
+  border-radius: 6px;
+  color: #fff5e6;
+  font-size: 28px;
+  font-weight: 800;
+  transform: rotate(-4deg);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 42%);
+  animation: stamp 220ms ease-out;
+}
+
+.seal.small {
+  width: 34px;
+  height: 34px;
+  font-size: 20px;
+}
+
+/* === Decide Limit Bar === */
 .limit {
   position: absolute;
-  left: 262px;
-  top: 288px;
+  left: 50%;
+  top: 340px;
+  transform: translateX(-50%);
   width: 320px;
-  height: 12px;
-  background: rgb(29 26 22 / 18%);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.limit-track {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: 99px;
+  background: rgb(20 15 10 / 82%);
+  border: 1.5px solid var(--gold);
+  overflow: visible;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 60%), 0 3px 10px rgb(0 0 0 / 35%);
 }
 
 .limit-fill {
   height: 100%;
-  background: var(--shu);
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--shu-deep) 0%, var(--shu-bright) 68%, var(--gold-bright) 100%);
+  box-shadow: 0 0 10px rgb(247 216 139 / 45%);
 }
 
 .limit-mark {
@@ -691,340 +1057,265 @@ button {
   top: -4px;
   width: 3px;
   height: 20px;
-  background: var(--ink);
+  border-radius: 2px;
+  background: var(--gold-bright);
+  box-shadow: 0 0 8px var(--gold-bright), 0 0 0 1.5px var(--ink);
 }
 
 .limit-label {
   position: absolute;
-  top: 16px;
-  font-size: 13px;
-}
-
-.limit-label.early {
-  right: 0;
-}
-
-.limit-label.late {
-  left: 0;
-}
-
-.verdict {
-  position: absolute;
-  left: 0;
-  top: 48px;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-size: 18px;
-}
-
-.verdict strong {
-  font-size: 34px;
-}
-
-.verdict.read strong {
-  color: var(--shu);
-  font-size: 58px;
-  text-shadow: 0 0 18px rgb(169 42 25 / 45%);
-  animation: stamp 220ms ease-out;
-}
-
-.verdict.safe strong {
-  color: var(--ai);
-  text-shadow: 0 0 14px rgb(31 74 122 / 35%);
-}
-
-.flash {
-  position: absolute;
-  inset: 0;
-  background: var(--shu);
-  opacity: 0;
-  pointer-events: none;
-  animation: flash 320ms ease-out;
-}
-
-.shake {
-  animation: shake 260ms linear;
-}
-
-/* Foil typography (a multi-stop gradient clipped to the glyphs, plus a hard black outline) instead
-   of flat ink-colored text: the one line every round opens and closes on earns the same metallic
-   weight a market fighting game spends on its "ROUND 1" card, not a plain colored heading. */
-.banner {
-  position: absolute;
-  left: 0;
-  top: 90px;
-  width: 100%;
-  text-align: center;
-  font-size: 56px;
+  top: 18px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: rgb(20 15 10 / 76%);
+  border: 1px solid rgb(217 164 65 / 35%);
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 10px;
-  background: linear-gradient(100deg, #6e180f 0%, #c23a27 28%, #ffdca0 48%, #c23a27 68%, #6e180f 100%);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: 1.5px #1d1a16;
-  /* Sits over the stage art, not a flat rectangle, so it needs its own legibility treatment
-     instead of a background plate: a soft light halo plus a hard offset shadow. */
-  filter:
-    drop-shadow(0 0 20px rgb(246 239 221 / 85%))
-    drop-shadow(0 0 8px rgb(246 239 221 / 85%))
-    drop-shadow(0 3px 0 rgb(29 26 22 / 35%));
-  animation: banner-stamp 360ms cubic-bezier(0.2, 1.6, 0.3, 1);
-}
-
-/* A brush-stroke ink spatter, off-center and irregular so it reads as a single hanko-like stamp
-   landing rather than a tidy decorative frame. Same one-shot budget as the sweep/stamp above:
-   no extra wait, just more happening in the time the banner already holds the screen. */
-.banner::before {
-  content: '';
-  position: absolute;
-  inset: -30px -10% -40px;
-  z-index: -1;
-  background:
-    radial-gradient(ellipse 60% 40% at 30% 55%, rgb(169 42 25 / 55%) 0%, transparent 70%),
-    radial-gradient(ellipse 40% 55% at 72% 45%, rgb(169 42 25 / 40%) 0%, transparent 65%);
-  opacity: 0;
-  animation: ink-spatter 480ms ease-out;
-}
-
-/* An arcade cabinet button, not a flat paper disc: a dark bezel ring (the cabinet's metal collar)
-   around the cap, a domed highlight offset toward the light source, and an outer contact shadow
-   separate from the cap's own inset shading, so the button reads as a physical part set into a
-   panel instead of a circle floating on the background. */
-/* 58px: the directional pad's cap. WCAG 2.2 / HIG / Material all floor touch targets at 44-48px;
-   58px clears that with margin for a thumb that's mid-swipe, not idle. 20px glyph on a 58px cap is
-   a ~34% diameter ratio — large enough to read at a glance without crowding the rim — and the
-   attack buttons below keep that same ratio at their own (bigger) size, so every pad's glyph scales
-   with its cap instead of being picked per-button. */
-.pad {
-  position: absolute;
-  width: 58px;
-  height: 58px;
-  padding: 0;
-  border: 3px solid #3a332b;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 22%, #fffaf0 0%, var(--paper) 45%, var(--paper-deep) 88%);
-  box-shadow:
-    inset 0 3px 4px rgb(255 255 255 / 65%),
-    inset 0 -6px 8px rgb(29 26 22 / 18%),
-    0 1px 0 rgb(255 255 255 / 30%),
-    0 0 0 3px rgb(29 26 22 / 12%),
-    0 3px 6px rgb(29 26 22 / 32%);
-  font-size: 20px;
+  color: #fff5e2;
   white-space: nowrap;
 }
 
-/* During the decide phase, 'back' swaps its glyph for the 3-character label "シミー" — wider than
-   the 2-character labels (打撃/投げ) every other decide-phase label uses, and too wide for the
-   58px cap at the base font-size: it was wrapping mid-word into "シミ" / "ー" on two cramped
-   lines, the single worst case of unlabeled intent the user could have hit. Scoped to this one
-   decide-phase label (via GameScreen.tsx's `small-label` class) instead of shrinking the ◀ glyph
-   this same button shows the rest of the time. */
+.limit-label.early {
+  right: 2px;
+}
+
+.limit-label.late {
+  left: 2px;
+}
+
+/* === Verdict Callout === */
+.verdict {
+  position: absolute;
+  left: 0;
+  top: 76px;
+  width: 100%;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.verdict strong {
+  font-size: 36px;
+  letter-spacing: 3px;
+  color: var(--paper);
+  -webkit-text-stroke: 1.5px var(--ink);
+  filter: drop-shadow(0 3px 0 rgb(20 15 10 / 55%));
+}
+
+.verdict.read strong {
+  font-size: 54px;
+  background: linear-gradient(175deg, #fffbe6 0%, var(--gold-bright) 42%, var(--shu-bright) 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.8px var(--ink);
+  filter: drop-shadow(0 0 18px rgb(247 216 139 / 75%)) drop-shadow(0 4px 0 rgb(20 15 10 / 55%));
+  animation: stamp 240ms cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+
+.verdict.safe strong {
+  color: #79b8ff;
+  text-shadow: 0 0 16px rgb(61 117 181 / 55%);
+}
+
+.verdict-detail {
+  padding: 2px 12px;
+  border-radius: 99px;
+  background: rgb(20 15 10 / 82%);
+  border: 1px solid rgb(217 164 65 / 55%);
+  color: var(--paper);
+  font-size: 13px;
+}
+
+/* === Round Start / Break Banner === */
+.banner {
+  position: absolute;
+  left: 0;
+  top: 126px;
+  width: 100%;
+  z-index: 4;
+  pointer-events: none;
+  text-align: center;
+  font-size: 58px;
+  font-weight: 900;
+  letter-spacing: 12px;
+  background: linear-gradient(105deg, #6e160c 0%, #c93320 26%, #ffe3a8 50%, #c93320 74%, #6e160c 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.8px var(--ink);
+  filter:
+    drop-shadow(0 0 20px rgb(255 244 218 / 88%))
+    drop-shadow(0 4px 0 rgb(20 15 10 / 45%));
+  animation: banner-stamp 360ms cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+
+/* === In-Match Controls (Ergonomic Translucent Lacquer) === */
+.controls {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.controls > button,
+.dpad-cluster > button,
+.stick-base {
+  pointer-events: auto;
+}
+
+.pad {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 2.5px solid rgb(217 164 65 / 58%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 24%, rgb(255 250 238 / 82%) 0%, rgb(232 218 188 / 74%) 65%, rgb(186 166 130 / 76%) 100%);
+  backdrop-filter: blur(2px);
+  color: var(--ink);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 60%),
+    inset 0 -4px 6px rgb(20 15 10 / 24%),
+    0 3px 8px rgb(0 0 0 / 32%);
+  font-size: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform 60ms ease-out, box-shadow 60ms ease-out;
+}
+
 .pad.small-label {
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .pad:active {
-  background: radial-gradient(circle at 35% 25%, #34302a 0%, var(--ink) 100%);
-  color: var(--paper);
-  box-shadow:
-    inset 0 3px 7px rgb(0 0 0 / 55%),
-    0 0 0 3px rgb(29 26 22 / 12%);
-  transform: translateY(1px);
+  background: radial-gradient(circle at 35% 25%, #3d3124 0%, var(--lacquer-deep) 100%);
+  color: var(--gold-bright);
+  box-shadow: inset 0 3px 7px rgb(0 0 0 / 60%);
+  transform: translateY(1.5px) scale(0.96);
 }
 
 .controls.locked .pad {
-  opacity: 0.4;
+  opacity: 0.36;
 }
 
-/* The 4 attack buttons get their own color identity instead of sharing one plain paper-colored
-   circle with only a kanji to tell them apart: light reads quick/airy (a thin ai-blue ring, the
-   lightest fill of the four), heavy reads weighty (a thick shu-red ring and the darkest fill),
-   throw reads as a grapple (a deep ai-blue fill distinct from light's thin ring), and offense
-   reads as the payoff (gold, on top of the existing glow animation for when it's actually lit). */
+/* Compact bottom-left D-pad cluster (clear of fighter silhouettes). */
+.pad-back {
+  left: 20px;
+  top: 278px;
+}
+
+.pad-forward {
+  left: 128px;
+  top: 278px;
+}
+
+.pad-up {
+  left: 74px;
+  top: 224px;
+}
+
+.pad-down {
+  left: 74px;
+  top: 326px;
+}
+
+/* Ergonomic bottom-right 2×2 arcade arc (68×68 caps). */
+.pad-tl,
+.pad-tr,
+.pad-bl,
+.pad-br {
+  width: 68px;
+  height: 68px;
+  font-size: 24px;
+}
+
+.pad-tl {
+  left: 676px;
+  top: 226px;
+}
+
+.pad-tr {
+  left: 758px;
+  top: 214px;
+}
+
+.pad-bl {
+  left: 676px;
+  top: 306px;
+}
+
+.pad-br {
+  left: 758px;
+  top: 294px;
+}
+
 .pad-control-light {
-  border-width: 2px;
-  border-color: var(--ai);
-  background: radial-gradient(circle at 35% 25%, #fdfbf5 0%, #eef3f8 55%, #d9e4ee 100%);
-  box-shadow:
-    inset 0 2px 3px rgb(255 255 255 / 60%),
-    inset 0 -3px 5px rgb(31 74 122 / 18%),
-    0 1px 0 rgb(255 255 255 / 25%),
-    0 0 0 3px rgb(29 26 22 / 12%),
-    0 2px 5px rgb(29 26 22 / 25%);
+  border-color: rgb(61 117 181 / 90%);
+  background: radial-gradient(circle at 34% 24%, rgb(255 255 255 / 90%) 0%, rgb(216 232 248 / 82%) 62%, rgb(155 190 224 / 86%) 100%);
+  color: var(--ai-deep);
 }
 
 .pad-control-heavy {
   border-width: 3px;
   border-color: var(--shu-deep);
-  background: radial-gradient(circle at 35% 25%, #fff3ee 0%, #e9b9a8 60%, var(--shu) 130%);
-  box-shadow:
-    inset 0 2px 3px rgb(255 255 255 / 50%),
-    inset 0 -4px 6px rgb(110 24 15 / 40%),
-    0 1px 0 rgb(255 255 255 / 25%),
-    0 0 0 3px rgb(29 26 22 / 12%),
-    0 3px 6px rgb(29 26 22 / 30%);
+  background: radial-gradient(circle at 34% 24%, rgb(255 236 228 / 90%) 0%, rgb(232 152 136 / 84%) 58%, rgb(184 45 28 / 88%) 125%);
+  color: #4a0e07;
 }
 
 .pad-control-throw {
-  border-width: 2px;
   border-color: var(--ai-deep);
-  background: radial-gradient(circle at 35% 25%, #eef5fb 0%, #a9c3db 60%, var(--ai) 130%);
-  box-shadow:
-    inset 0 2px 3px rgb(255 255 255 / 50%),
-    inset 0 -4px 6px rgb(21 55 94 / 40%),
-    0 1px 0 rgb(255 255 255 / 25%),
-    0 0 0 3px rgb(29 26 22 / 12%),
-    0 3px 6px rgb(29 26 22 / 30%);
+  background: radial-gradient(circle at 34% 24%, rgb(232 243 252 / 90%) 0%, rgb(140 176 212 / 84%) 58%, rgb(33 78 128 / 88%) 125%);
+  color: #0e243e;
 }
 
 .pad-control-offense {
-  border-width: 2px;
-  border-color: #8a6a1e;
-  background: radial-gradient(circle at 35% 25%, #fffaea 0%, #f0dc9a 55%, #d9b35a 130%);
-  box-shadow:
-    inset 0 2px 3px rgb(255 255 255 / 65%),
-    inset 0 -4px 6px rgb(138 106 30 / 35%),
-    0 1px 0 rgb(255 255 255 / 30%),
-    0 0 0 3px rgb(29 26 22 / 12%),
-    0 3px 6px rgb(29 26 22 / 28%);
+  border-color: var(--gold-deep);
+  background: radial-gradient(circle at 34% 24%, rgb(255 250 226 / 90%) 0%, rgb(242 211 122 / 84%) 58%, rgb(189 138 36 / 88%) 125%);
+  color: #402a04;
 }
 
-/* No font-family override here on purpose: rich-ui-craft's own typography rule says mincho is
-   worldbuilding display type (titles/banners/stamps), never small-to-mid button labels — these
-   kanji are read in under a second mid-match, so they stay on the body's gothic face, inherited
-   from `:root` (var(--font-ui)), the same as every other legible-not-decorative label on screen. */
-
-/* Same-specificity tie-break: without this, .pad-control-*'s background (declared after
-   .pad:active in the cascade) would win over the pressed-state color flip. */
 .pad-control-light:active,
 .pad-control-heavy:active,
 .pad-control-throw:active,
 .pad-control-offense:active {
-  background: radial-gradient(circle at 35% 25%, #34302a 0%, var(--ink) 100%);
-  color: var(--paper);
-}
-
-/* The 4 directional buttons float as 4 separate discs with nothing tying them together — the
-   reference concept art (NanoBanana) instead mounts them on one round wooden plate, which is
-   what makes them read as a real d-pad instead of 4 incidental circles that happen to be near
-   each other. Sized to the 4 buttons' own bounding circle (centers at x=53/177/115/115,
-   y=281/281/219/343) plus enough margin to read as a plate, not a tight collar. */
-.dpad-base {
-  position: absolute;
-  left: 11px;
-  top: 177px;
-  width: 208px;
-  height: 208px;
-  border-radius: 50%;
-  background:
-    var(--washi),
-    radial-gradient(circle at 32% 28%, #6b5436 0%, #4a3722 55%, #2a1d10 100%);
-  border: 4px solid #241a0f;
-  box-shadow:
-    inset 0 4px 8px rgb(0 0 0 / 45%),
-    inset 0 -2px 5px rgb(255 255 255 / 8%),
-    0 1px 0 rgb(255 255 255 / 15%),
-    0 4px 10px rgb(29 26 22 / 35%);
-  pointer-events: none;
-}
-
-.pad-back {
-  left: 24px;
-  top: 252px;
-}
-
-.pad-forward {
-  left: 148px;
-  top: 252px;
-}
-
-.pad-up {
-  left: 86px;
-  top: 190px;
-}
-
-.pad-down {
-  left: 86px;
-  top: 314px;
-}
-
-/* Attack buttons are the single highest-frequency target in a match — every neutral win and every
-   offense pick routes through one of these four — so per Fitts's law they get a bigger cap than
-   the directional pad (76px vs 58px), not the same size picked out of habit. Glyph stays at the
-   same ~34% diameter ratio as .pad, just scaled to the bigger cap. */
-.pad-tl,
-.pad-tr,
-.pad-bl,
-.pad-br {
-  width: 76px;
-  height: 76px;
-  font-size: 26px;
-}
-
-/* An even 2x2 grid, arcade-stick style (Sanwa/Seimitsu convention: uniform button size, uniform
-   spacing, no staggered fan) rather than a bespoke mobile-only shape. Which attack lands in which
-   corner is a Settings choice (storage.ts's ButtonLayout) picked up live via GameScreen's
-   positionOf(); the default keeps light/heavy on one diagonal (both fire during ordinary neutral
-   play) and throw/offense on the other, so the pair a panicked thumb is most likely to confuse
-   with its neighbor starts out the furthest apart the grid allows. */
-.pad-tl {
-  left: 660px;
-  top: 182px;
-}
-
-.pad-tr {
-  left: 750px;
-  top: 182px;
-}
-
-.pad-bl {
-  left: 660px;
-  top: 280px;
-}
-
-.pad-br {
-  left: 750px;
-  top: 280px;
+  background: radial-gradient(circle at 35% 25%, #3d3124 0%, var(--lacquer-deep) 100%);
+  color: var(--gold-bright);
 }
 
 .pad.glow {
-  animation: glow 420ms ease-in-out infinite alternate;
-  /* Grows the live target along with the visual cue: the moment it matters most is also the
-     moment it's hardest to miss (a soft Fitts-law assist, not just a cosmetic flourish). */
-  z-index: 1;
+  animation: glow 360ms ease-in-out infinite alternate;
+  z-index: 2;
 }
 
 .pad.hint {
-  border-color: var(--ai);
-  box-shadow: 0 0 0 3px rgb(31 74 122 / 35%);
+  border-color: var(--gold-bright);
+  box-shadow:
+    0 0 0 3px rgb(247 216 139 / 85%),
+    0 0 18px rgb(247 216 139 / 65%);
 }
 
 .pad.dim {
-  opacity: 0.35;
+  opacity: 0.3;
 }
 
-/* Tier 0 surface: the one true modal plane, so it gets the full treatment — a washi ground,
-   a concentric double-line frame (ink / paper gap / shu, all via stacked inset shadows, no
-   extra markup needed), and two corner marks reusing .seal's diamond language. */
-/* Replaces the 4-button d-pad with one draggable stick in the same footprint. Visually analog,
-   but the drag vector is quantized to the same 4 discrete directions underneath (VirtualStick.tsx)
-   — this game's directions are mutually exclusive poses, not a true 8-way move set. */
+/* === Virtual Stick (Bottom-Left Translucent Lacquer Ring) === */
 .stick-base {
   position: absolute;
-  left: 45px;
-  top: 211px;
-  width: 140px;
-  height: 140px;
+  left: 28px;
+  top: 234px;
+  width: 138px;
+  height: 138px;
   border-radius: 50%;
-  border: 2px solid var(--ink);
-  background: radial-gradient(circle at 50% 50%, var(--paper-deep) 0%, var(--paper) 55%, #fffaf0 100%);
+  border: 2.5px solid rgb(217 164 65 / 58%);
+  background: radial-gradient(circle at 50% 50%, rgb(22 16 12 / 62%) 0%, rgb(38 28 19 / 46%) 68%, rgb(246 238 219 / 22%) 100%);
   box-shadow:
-    inset 0 3px 8px rgb(29 26 22 / 25%),
-    inset 0 -2px 4px rgb(255 255 255 / 40%);
+    inset 0 4px 12px rgb(0 0 0 / 50%),
+    0 4px 12px rgb(0 0 0 / 28%);
   touch-action: none;
 }
 
@@ -1032,146 +1323,219 @@ button {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 56px;
-  height: 56px;
-  margin: -28px 0 0 -28px;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 25%, #fffaf0 0%, var(--paper) 55%, var(--paper-deep) 100%);
-  border: 2px solid var(--ink);
+  background: radial-gradient(circle at 34% 24%, #fffaf0 0%, #e6d5b2 55%, #b89f72 100%);
+  border: 2px solid var(--gold-deep);
   box-shadow:
-    inset 0 2px 3px rgb(255 255 255 / 55%),
-    0 3px 6px rgb(29 26 22 / 30%);
+    inset 0 2px 4px rgb(255 255 255 / 70%),
+    0 4px 10px rgb(0 0 0 / 45%);
   pointer-events: none;
 }
 
 .stick-mark {
   position: absolute;
-  color: var(--ink);
-  font-size: 18px;
-  opacity: 0.55;
+  color: rgb(255 245 218 / 72%);
+  font-size: 14px;
   pointer-events: none;
+  text-shadow: 0 1px 3px #000;
 }
 
 .stick-mark.dim {
-  opacity: 0.15;
+  opacity: 0.16;
 }
 
 .stick-mark-forward {
-  right: 10px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
 }
 
 .stick-mark-back {
-  left: 10px;
+  left: 8px;
   top: 50%;
   transform: translateY(-50%);
 }
 
 .stick-mark-up {
-  top: 8px;
+  top: 6px;
   left: 50%;
   transform: translateX(-50%);
 }
 
 .stick-mark-down {
-  bottom: 8px;
+  bottom: 6px;
   left: 50%;
   transform: translateX(-50%);
 }
 
+/* === Pause Overlay === */
 .overlay {
   position: absolute;
   inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: rgb(16 12 8 / 68%);
+  backdrop-filter: blur(3px);
+}
+
+.overlay-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 14px;
+  padding: 26px 42px;
+  border-radius: 8px;
   background:
     var(--washi),
-    linear-gradient(rgb(246 239 221 / 96%), rgb(246 239 221 / 96%));
+    linear-gradient(175deg, #fbf4e4 0%, #eadbbf 100%);
+  border: 2px solid var(--gold);
   box-shadow:
-    inset 0 0 0 2px var(--ink),
-    inset 0 0 0 6px rgb(246 239 221 / 96%),
-    inset 0 0 0 8px var(--shu);
-  z-index: 2;
+    inset 0 0 0 4px var(--lacquer),
+    0 18px 46px rgb(0 0 0 / 60%);
 }
 
-.overlay::before,
-.overlay::after {
-  content: '';
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--shu);
-  transform: rotate(45deg);
-  pointer-events: none;
+.overlay-title {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 4px;
 }
 
-.overlay::before {
-  top: 22px;
-  left: 22px;
+.overlay-warn {
+  margin: 0;
+  font-size: 13px;
+  color: var(--shu);
 }
 
-.overlay::after {
-  bottom: 22px;
-  right: 22px;
-}
-
-.result {
+/* === Result Screen === */
+.result-panel {
+  padding: 12px 22px 12px;
   gap: 8px;
 }
 
-.totals strong {
-  font-size: 30px;
-  font-variant-numeric: tabular-nums;
-  display: inline-block;
-  animation: stamp 320ms 280ms both cubic-bezier(0.2, 1.6, 0.3, 1);
-}
-
-/* One Tier 1 card per slot (起/守/当), replacing the flat <table> row. Each stat is its own
-   label/value line stacked vertically (the "縦筆算" format) instead of packed into one row.
-   Cards land staggered (nth-child delay) rather than all at once, so the result reads as a
-   sequence of reveals instead of a static table appearing fully formed. */
-.slot-cards {
+.result-hero {
   display: flex;
-  gap: 12px;
-  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 8px 18px;
+  border-radius: 6px;
+  background: linear-gradient(170deg, #2d2218 0%, var(--lacquer-deep) 100%);
+  border: 1.5px solid var(--gold);
+  color: var(--paper);
+  box-shadow:
+    inset 0 1px 0 rgb(255 232 180 / 22%),
+    0 6px 16px rgb(0 0 0 / 28%);
+}
+
+.result-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.result-stat-label {
+  font-size: 13px;
+  color: #dfd0b4;
+  letter-spacing: 1px;
+}
+
+.result-stat strong {
+  font-size: 32px;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--paper);
+  display: inline-block;
+  animation: stamp 300ms 200ms both cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+
+.result-stat.primary strong {
+  font-size: 38px;
+  background: linear-gradient(180deg, #fff8dc 0%, var(--gold-bright) 52%, #c98f2a 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.result-stat-divider {
+  width: 1px;
+  height: 30px;
+  background: linear-gradient(180deg, transparent, rgb(217 164 65 / 65%), transparent);
+}
+
+.result-badge {
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid rgb(217 164 65 / 60%);
+  background: rgb(255 255 255 / 10%);
+  color: var(--gold-bright);
+}
+
+.result-badge.void {
+  border-color: var(--shu-bright);
+  color: #ffb299;
+}
+
+.result-badge.ref {
+  border-color: rgb(246 238 219 / 35%);
+  color: #d8cab2;
+}
+
+.slot-cards {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 10px;
+  min-height: 0;
 }
 
 .slot-card {
-  animation: card-in 320ms both cubic-bezier(0.2, 1, 0.3, 1);
-}
-
-.slot-card:nth-child(1) {
-  animation-delay: 80ms;
-}
-
-.slot-card:nth-child(2) {
-  animation-delay: 220ms;
-}
-
-.slot-card {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: linear-gradient(165deg, var(--paper) 0%, var(--paper-deep) 100%);
+  border-radius: 7px;
+  overflow: hidden;
+  background: linear-gradient(170deg, #fffaf0 0%, #ede0c4 100%);
+  border: 1px solid rgb(89 67 38 / 32%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 50%),
-    inset 0 -1px 0 rgb(29 26 22 / 10%),
-    0 2px 6px rgb(29 26 22 / 15%);
-  font-size: 13px;
+    inset 0 1px 0 rgb(255 255 255 / 72%),
+    0 3px 8px rgb(20 15 10 / 14%);
+  font-size: 12.5px;
+  animation: card-in 300ms both cubic-bezier(0.2, 1, 0.3, 1);
+}
+
+.slot-card:nth-child(2) {
+  animation-delay: 110ms;
+}
+
+.slot-card:nth-child(3) {
+  animation-delay: 220ms;
+}
+
+.slot-card-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--slot-color, var(--shu));
 }
 
 .slot-card-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: 15px;
+  margin-top: 2px;
 }
 
 .slot-card-stats {
@@ -1179,7 +1543,7 @@ button {
   flex-direction: column;
   gap: 3px;
   margin: 0;
-  border-top: 1px solid rgb(29 26 22 / 15%);
+  border-top: 1px dashed rgb(23 19 15 / 18%);
   padding-top: 5px;
 }
 
@@ -1190,7 +1554,8 @@ button {
 }
 
 .slot-card-stats dt {
-  color: rgb(29 26 22 / 65%);
+  color: rgb(23 19 15 / 62%);
+  white-space: nowrap;
 }
 
 .slot-card-stats dd {
@@ -1203,81 +1568,140 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  border-top: 1px solid rgb(29 26 22 / 15%);
+  margin-top: auto;
+  border-top: 1px dashed rgb(23 19 15 / 18%);
   padding-top: 5px;
 }
 
 .chip {
   display: inline-block;
-  margin: 1px;
-  padding: 1px 4px;
+  padding: 2px 5px;
   border-radius: 4px;
-  background: rgb(29 26 22 / 14%);
-  font-size: 12px;
+  background: rgb(23 19 15 / 14%);
+  font-size: 11.5px;
+  font-weight: 700;
 }
 
 .chip.read {
-  background: linear-gradient(165deg, #c23a27, var(--shu));
+  background: linear-gradient(165deg, var(--shu-bright), var(--shu));
   color: #fff5e6;
-  box-shadow: 0 0 6px rgb(169 42 25 / 50%);
+  box-shadow: 0 0 6px rgb(184 45 28 / 45%);
 }
 
 .chip.safe {
-  background: linear-gradient(165deg, #2c5a8a, var(--ai));
+  background: linear-gradient(165deg, var(--ai-bright), var(--ai));
   color: #fff5e6;
-  box-shadow: 0 0 6px rgb(31 74 122 / 50%);
+  box-shadow: 0 0 6px rgb(33 78 128 / 45%);
+}
+
+.result-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .legend {
-  font-size: 11px;
+  font-size: 11.5px;
+  color: #5d4a34;
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.quiz {
-  justify-content: space-between;
+.legend-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+
+.legend-dot:first-child {
+  margin-left: 0;
+}
+
+.legend-dot.read {
+  background: var(--shu);
+}
+
+.legend-dot.safe {
+  background: var(--ai);
+}
+
+.legend-dot.other {
+  background: rgb(23 19 15 / 24%);
+}
+
+.copy-status {
+  font-size: 12px;
+  color: var(--shu-deep);
+  white-space: nowrap;
+}
+
+/* === Quiz Screen === */
+.quiz-panel {
+  padding: 12px 22px 12px;
   text-align: center;
 }
 
 .quiz-head {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .quiz-score {
   margin-left: auto;
-  font-size: 16px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+}
+
+.quiz-score strong {
+  color: var(--shu);
+  font-size: 18px;
 }
 
 .quiz-stage {
   position: relative;
-  align-self: stretch;
   flex: 1;
-  min-height: 130px;
-  margin: 0 -32px;
+  min-height: 140px;
+  border-radius: 6px;
+  background:
+    var(--washi),
+    url('/bg/dojo.webp') center bottom / cover no-repeat;
+  border: 1px solid rgb(89 67 38 / 35%);
+  overflow: hidden;
 }
 
 .quiz-stage .fighter {
   top: auto;
-  bottom: 0;
+  bottom: 4px;
+}
+
+.quiz-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .quiz-note {
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .quiz-answer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  font-size: 15px;
+  gap: 3px;
+  font-size: 13.5px;
 }
 
 .quiz-answer strong {
-  font-size: 24px;
+  font-size: 20px;
 }
 
 .quiz-answer .right {
@@ -1289,9 +1713,11 @@ button {
 }
 
 .quiz-reason {
-  font-size: 13px;
+  font-size: 12px;
+  color: #54412c;
 }
 
+/* === Update Toast & Portrait Guard === */
 .update-toast {
   position: fixed;
   left: 50%;
@@ -1302,12 +1728,13 @@ button {
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: var(--paper);
+  border: 1.5px solid var(--gold);
+  border-radius: 8px;
+  background: var(--lacquer);
+  color: var(--paper);
   font-size: 14px;
   white-space: nowrap;
-  box-shadow: 0 4px 16px rgb(29 26 22 / 30%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
 }
 
 .rotate {
@@ -1321,20 +1748,32 @@ button {
     z-index: 10;
     display: grid;
     place-items: center;
-    background: #f6efdd;
+    background: var(--lacquer-deep);
+    color: var(--paper);
+    font-family: var(--font-display);
     font-size: 20px;
+    letter-spacing: 2px;
+  }
+}
+
+/* === Keyframes === */
+@keyframes shimmer {
+  0%,
+  55% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
   }
 }
 
 @keyframes slide-in {
   from {
-    transform: translateX(-100%);
+    transform: scaleX(0.4);
+    opacity: 0;
   }
 }
 
-/* Round/break banner entrance: a small anticipation overshoot (cubic-bezier above) before it
-   settles, so the round's own "ritual threshold" moment has a little weight instead of just
-   popping into place. */
 @keyframes banner-stamp {
   from {
     transform: scale(2) rotate(-3deg);
@@ -1356,20 +1795,6 @@ button {
   }
 }
 
-@keyframes ink-spatter {
-  from {
-    opacity: 0;
-    transform: scale(1.4);
-  }
-  30% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-  }
-}
-
 @keyframes sweep {
   from {
     transform: translateX(-120%);
@@ -1381,48 +1806,35 @@ button {
 
 @keyframes stamp {
   from {
-    transform: scale(2);
+    transform: scale(1.85);
     opacity: 0;
   }
 }
 
-/* A lighter stamp for the everyday neutral-task hit: the baseline reward, so it stays quick and
-   doesn't tire out over hundreds of reps the way the rarer `stamp` (bonus/read) pop would. */
 @keyframes feedback-stamp {
   from {
-    transform: scale(1.7) rotate(-6deg);
+    transform: translateX(-50%) scale(1.55) rotate(-6deg);
     opacity: 0;
   }
   60% {
-    transform: scale(0.94) rotate(2deg);
-  }
-}
-
-@keyframes feedback-spatter {
-  from {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-  35% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
+    transform: translateX(-50%) scale(0.95) rotate(2deg);
   }
 }
 
 @keyframes glow {
   from {
-    background: var(--paper);
-    box-shadow: 0 0 0 0 rgb(169 42 25 / 0%);
+    background: radial-gradient(circle at 34% 24%, #fffbe6 0%, #f2d57c 65%, #c7932b 100%);
+    color: #402a04;
+    border-color: var(--gold-bright);
+    box-shadow: 0 0 0 0 rgb(247 216 139 / 0%), 0 3px 8px rgb(0 0 0 / 30%);
     transform: scale(1);
   }
   to {
-    background: var(--shu);
-    color: #fff5e6;
-    box-shadow: 0 0 16px 6px rgb(169 42 25 / 70%);
-    transform: scale(1.12);
+    background: radial-gradient(circle at 34% 24%, #fff4b8 0%, #e65722 65%, #a92014 100%);
+    color: #fffbe6;
+    border-color: #fff2b2;
+    box-shadow: 0 0 22px 7px rgb(247 180 70 / 82%), 0 0 4px 2px rgb(255 245 200 / 90%);
+    transform: scale(1.13);
   }
 }
 
@@ -1432,49 +1844,23 @@ button {
   }
 }
 
-@keyframes flash {
-  from {
-    opacity: 0.45;
-  }
-}
-
-@keyframes shake {
-  20% {
-    translate: -8px 3px;
-  }
-  40% {
-    translate: 7px -4px;
-  }
-  60% {
-    translate: -5px 2px;
-  }
-  80% {
-    translate: 3px -1px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .shake,
   .cutin,
-  .flash,
   .verdict.read strong,
   .banner,
   .task-feedback.hit,
   .task-feedback.bonus,
-  .task-feedback::before,
+  .task-feedback.guard,
+  .task-feedback.whiff,
   .hud-time.critical,
   .cutin::before,
-  .banner::before,
-  .totals strong,
+  .title-cta::after,
+  .result-stat strong,
   .slot-card,
   .preview-seal,
   .task-mark,
-  .seal {
+  .seal,
+  .pad.glow {
     animation: none;
-  }
-
-  .banner::before,
-  .task-feedback::before {
-    opacity: 0;
   }
 }

@@ -19,7 +19,7 @@ function useCountUp(target: number | null, durationMs = 700): number | null {
     const start = performance.now();
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / durationMs);
-      setValue(target * (1 - (1 - t) ** 3)); // ease-out cubic
+      setValue(target * (1 - (1 - t) ** 3));
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -36,20 +36,49 @@ export function Title(props: {
   onToggleSound: () => void;
 }) {
   return (
-    <div className="screen">
-      <h1 className="title">カンキュー道場</h1>
-      <p className="lead">見る・判別する・次に活かす</p>
-      <button className="button primary large" onClick={props.onStart}>
-        稽古を始める
-      </button>
-      <div className="row">
-        <button className="button" onClick={props.onQuiz}>
+    <div className="screen title-screen">
+      <div className="title-beam" aria-hidden="true" />
+      <img
+        className="title-silhouette title-silhouette-me"
+        src={`${import.meta.env.BASE_URL}sprites/ink/stand.png`}
+        alt=""
+        aria-hidden="true"
+      />
+      <img
+        className="title-silhouette title-silhouette-foe"
+        src={`${import.meta.env.BASE_URL}sprites/foe/stand.png`}
+        alt=""
+        aria-hidden="true"
+      />
+      <div className="title-scrim" aria-hidden="true" />
+
+      <div className="title-core">
+        <div className="title-eyebrow">
+          <span className="title-stamp" aria-hidden="true">
+            看・究
+          </span>
+          <span className="title-sub">COUNTER-CUE DOJO</span>
+        </div>
+        <h1 className="title">カンキュー道場</h1>
+        <div className="title-divider" aria-hidden="true">
+          <span />
+          <i />
+          <span />
+        </div>
+        <p className="lead">見る・判別する・次に活かす</p>
+        <button className="button primary large title-cta" onClick={props.onStart}>
+          稽古を始める
+        </button>
+      </div>
+
+      <div className="title-bar">
+        <button className="button subtle" onClick={props.onQuiz}>
           座学(クイズ)
         </button>
-        <button className="button" onClick={props.onHowTo}>
+        <button className="button subtle" onClick={props.onHowTo}>
           遊び方
         </button>
-        <button className="button" aria-pressed={props.sound} onClick={props.onToggleSound}>
+        <button className="button subtle" aria-pressed={props.sound} onClick={props.onToggleSound}>
           音: {props.sound ? 'あり' : 'なし'}
         </button>
       </div>
@@ -59,48 +88,72 @@ export function Title(props: {
 
 export function HowTo({ onClose }: { onClose: () => void }) {
   return (
-    <div className="screen howto">
-      <h2>遊び方</h2>
-      <div className="columns howto-body">
-        <section>
-          <h3>普段の差し合い(N)</h3>
-          <ul>
-            <li>◀ / ▶ で間合い調整（▼ 押し中はしゃがみ）</li>
-            <li>「飛」は ▼ を押しながら 強（↙ / ↘ でもOK）</li>
-            <li>「突」はオーラを見たら 弱</li>
-            <li>「振」は空振り後に ◀ で下がってから 強</li>
-            <li>何も出ていない時、弱は近距離の速い牽制、強は遅く硬直大だが遠距離まで届く</li>
-          </ul>
-        </section>
-        <section>
-          <h3>差し合いに勝ったら「攻」</h3>
-          <ul>
-            <li>N に勝つ(自弱が届いた時も含む)と「攻」ボタンが光る</li>
-            <li>光っている間に押すと読み合いへ。押し逃すと差し合いに戻る</li>
-            <li>攻めは自分から取りに行くもの</li>
-          </ul>
-        </section>
-        <section>
-          <h3>起・守・当 の読み合い</h3>
-          <ul>
-            <li>弱 = 打撃、投 = 投げ、◀ = シミー</li>
-            <li>相手の反応から癖を見抜き、次の同じ場面に活かす</li>
-            <li>シミーは、刺さる根拠がある時だけ読み切りになる</li>
-            <li>同じ手を続けると単調になる。投げ続けると相手が対応してくる</li>
-          </ul>
-        </section>
-        <section>
-          <h3>入門レベルの補助</h3>
-          <ul>
-            <li>最初の15秒は差し合いだけで、攻めボタンは光らない</li>
-            <li>いま押すべきボタンが光って案内される(画面右上「ヒント」で消せる)</li>
-            <li>N を外した時は遅かったのかボタン違いかが表示される</li>
-          </ul>
-        </section>
+    <div className="screen dojo-backdrop howto">
+      <div className="dojo-panel howto-panel">
+        <div className="panel-head">
+          <h2>遊び方</h2>
+          <span className="panel-en">HOW TO PLAY</span>
+        </div>
+        <div className="howto-body">
+          <section className="howto-card">
+            <h3>普段の差し合い (N)</h3>
+            <ul>
+              <li>
+                <kbd className="keycap">◀</kbd> <kbd className="keycap">▶</kbd> で間合い調整（<kbd className="keycap">▼</kbd> 押し中はしゃがみ）
+              </li>
+              <li>
+                <span className="mini-seal danger">飛</span> は <kbd className="keycap">▼</kbd>＋<kbd className="keycap heavy">強</kbd>（↙ / ↘ もOK）
+              </li>
+              <li>
+                <span className="mini-seal danger">突</span> はオーラを見たら <kbd className="keycap light">弱</kbd>
+              </li>
+              <li>
+                <span className="mini-seal danger">振</span> は空振り後に <kbd className="keycap">◀</kbd> → <kbd className="keycap heavy">強</kbd>
+              </li>
+              <li>
+                平時は <kbd className="keycap light">弱</kbd> が近距離牽制、<kbd className="keycap heavy">強</kbd> は中〜遠距離
+              </li>
+            </ul>
+          </section>
+          <section className="howto-card">
+            <h3>勝ったら「攻」で読み合いへ</h3>
+            <ul>
+              <li>
+                N に勝つ（自弱・自強が当たった時も）と <kbd className="keycap offense">攻</kbd> が光る
+              </li>
+              <li>光っている間に押すとコンボから読み合いへ突入</li>
+              <li>押し逃すと差し合いに戻る。攻めは自分から取る</li>
+            </ul>
+          </section>
+          <section className="howto-card">
+            <h3>
+              <span className="mini-seal slot-a">起</span> <span className="mini-seal slot-b">守</span>{' '}
+              <span className="mini-seal slot-c">当</span> の読み合い
+            </h3>
+            <ul>
+              <li>
+                <kbd className="keycap light">弱</kbd> 打撃　<kbd className="keycap throw">投</kbd> 投げ　<kbd className="keycap">◀</kbd> シミー
+              </li>
+              <li>相手の反応から癖を見抜き、次の同じ場面に活かす</li>
+              <li>シミーは刺さる根拠がある時だけ読み切りになる</li>
+              <li>同じ手を続けると相手が対応してくる</li>
+            </ul>
+          </section>
+          <section className="howto-card">
+            <h3>入門レベルの補助</h3>
+            <ul>
+              <li>最初の15秒は差し合いだけ（攻めボタンは光らない）</li>
+              <li>いま押すべきボタンが光る（右上「ヒント」で切替）</li>
+              <li>N を外した時は原因と正解ボタンを表示</li>
+            </ul>
+          </section>
+        </div>
+        <div className="panel-foot">
+          <button className="button primary" onClick={onClose}>
+            わかった
+          </button>
+        </div>
       </div>
-      <button className="button primary" onClick={onClose}>
-        わかった
-      </button>
     </div>
   );
 }
@@ -113,17 +166,19 @@ function Choice<T extends string | number>(props: {
 }) {
   return (
     <div className="choice" role="group" aria-label={props.name}>
-      <span>{props.name}</span>
-      {props.options.map(([value, label]) => (
-        <button
-          key={value}
-          className={value === props.value ? 'button selected' : 'button'}
-          aria-pressed={value === props.value}
-          onClick={() => props.onChange(value)}
-        >
-          {label}
-        </button>
-      ))}
+      <span className="choice-label">{props.name}</span>
+      <div className="choice-track">
+        {props.options.map(([value, label]) => (
+          <button
+            key={value}
+            className={value === props.value ? 'button selected' : 'button'}
+            aria-pressed={value === props.value}
+            onClick={() => props.onChange(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -131,9 +186,7 @@ function Choice<T extends string | number>(props: {
 const attackLabels: Record<AttackControl, string> = { light: '弱', heavy: '強', throw: '投', offense: '攻' };
 const layoutPositions: ButtonPosition[] = ['tl', 'tr', 'bl', 'br'];
 
-/** A 2x2 preview of the real in-match grid. Tap one corner, then another, to swap what's
- *  assigned there — mirrors a 2-choice-at-a-time edit rather than cycling through all four,
- *  since the player usually knows exactly which two buttons they want to trade. */
+/** A 2x2 arcade-cap preview of the real in-match grid. Tap two slots to swap them. */
 function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange: (value: ButtonLayout) => void }) {
   const [selected, setSelected] = useState<ButtonPosition | null>(null);
   const tap = (pos: ButtonPosition) => {
@@ -148,21 +201,26 @@ function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange
   };
   return (
     <div className="layout-editor" role="group" aria-label="ボタン配置">
-      <span>攻撃ボタン配置</span>
-      <div className="layout-grid">
-        {layoutPositions.map((pos) => (
-          <button
-            key={pos}
-            type="button"
-            className={pos === selected ? 'button selected layout-slot' : 'button layout-slot'}
-            aria-pressed={pos === selected}
-            onClick={() => tap(pos)}
-          >
-            {attackLabels[value[pos]]}
-          </button>
-        ))}
+      <span className="layout-title">攻撃ボタン配置</span>
+      <div className="layout-cabinet">
+        <div className="layout-grid">
+          {layoutPositions.map((pos) => {
+            const ctrl = value[pos];
+            return (
+              <button
+                key={pos}
+                type="button"
+                className={`layout-slot layout-cap-${ctrl} ${pos === selected ? 'selected' : ''}`}
+                aria-pressed={pos === selected}
+                onClick={() => tap(pos)}
+              >
+                {attackLabels[ctrl]}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <p className="legend">{selected ? '入れ替え先をもう一つタップ' : '2つタップで入れ替え'}</p>
+      <p className="legend">{selected ? '入れ替え先をタップ' : '2つタップで入替'}</p>
     </div>
   );
 }
@@ -175,57 +233,62 @@ export function Setup(props: {
 }) {
   const { settings, onChange } = props;
   return (
-    <div className="screen setup">
-      <h2>稽古の設定</h2>
-      <div className="setup-body">
-        <div className="setup-choices">
-          <Choice
-            name="レベル"
-            value={settings.levelId}
-            options={sf6.levels.map((l) => [l.id, l.id === 'intro' ? l.label : `${l.label}(調整中)`])}
-            onChange={(levelId) => onChange({ ...settings, levelId })}
-          />
-          <Choice
-            name="本数"
-            value={settings.rounds}
-            options={[
-              [1, '1戦(お試し)'],
-              [2, '2戦'],
-              [3, '3戦'],
-            ]}
-            onChange={(rounds) => onChange({ ...settings, rounds })}
-          />
-          <Choice
-            name="展開"
-            value={settings.tempo}
-            options={[
-              ['slow', '遅い'],
-              ['fast', '速い'],
-            ]}
-            onChange={(tempo) => onChange({ ...settings, tempo })}
-          />
-          <Choice
-            name="移動"
-            value={settings.controlScheme}
-            options={[
-              ['lever', 'レバーレス'],
-              ['stick', 'スティック'],
-            ]}
-            onChange={(controlScheme) => onChange({ ...settings, controlScheme })}
+    <div className="screen dojo-backdrop setup">
+      <div className="dojo-panel setup-panel">
+        <div className="panel-head">
+          <h2>稽古の設定</h2>
+          <span className="panel-en">MATCH SETUP</span>
+        </div>
+        <div className="setup-body">
+          <div className="setup-choices">
+            <Choice
+              name="レベル"
+              value={settings.levelId}
+              options={sf6.levels.map((l) => [l.id, l.id === 'intro' ? l.label : `${l.label}(調整中)`])}
+              onChange={(levelId) => onChange({ ...settings, levelId })}
+            />
+            <Choice
+              name="本数"
+              value={settings.rounds}
+              options={[
+                [1, '1戦(お試し)'],
+                [2, '2戦'],
+                [3, '3戦'],
+              ]}
+              onChange={(rounds) => onChange({ ...settings, rounds })}
+            />
+            <Choice
+              name="展開"
+              value={settings.tempo}
+              options={[
+                ['slow', '遅い'],
+                ['fast', '速い'],
+              ]}
+              onChange={(tempo) => onChange({ ...settings, tempo })}
+            />
+            <Choice
+              name="移動"
+              value={settings.controlScheme}
+              options={[
+                ['lever', 'レバーレス'],
+                ['stick', 'スティック'],
+              ]}
+              onChange={(controlScheme) => onChange({ ...settings, controlScheme })}
+            />
+          </div>
+          <ButtonLayoutEditor
+            value={settings.buttonLayout}
+            onChange={(buttonLayout) => onChange({ ...settings, buttonLayout })}
           />
         </div>
-        <ButtonLayoutEditor
-          value={settings.buttonLayout}
-          onChange={(buttonLayout) => onChange({ ...settings, buttonLayout })}
-        />
-      </div>
-      <div className="row">
-        <button className="button" onClick={props.onBack}>
-          戻る
-        </button>
-        <button className="button primary large" onClick={props.onStart}>
-          始め
-        </button>
+        <div className="panel-foot row">
+          <button className="button" onClick={props.onBack}>
+            戻る
+          </button>
+          <button className="button primary large" onClick={props.onStart}>
+            始め
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -251,74 +314,86 @@ export function Result(props: {
     }
   };
 
+  const statusText = summary.voided
+    ? '無効試合'
+    : summary.official
+      ? `自己最高 ${percent(previousBest)}`
+      : `参考記録 (差し合い ${percent(neutralFloor)} 未満)`;
+
   return (
-    <div className="screen result">
-      <div className="row totals">
-        <span>
-          読み率 <strong>{percent(readRate)}</strong>
-        </span>
-        <span>
-          差し合い <strong>{percent(neutralRate)}</strong>
-        </span>
-        <span>
-          {summary.voided
-            ? '無効試合'
-            : summary.official
-              ? `これまでの最高 ${percent(previousBest)}`
-              : `参考記録(差し合い ${percent(neutralFloor)} 未満)`}
-        </span>
-      </div>
+    <div className="screen dojo-backdrop result">
+      <div className="dojo-panel result-panel">
+        <div className="result-hero">
+          <div className="result-stat primary">
+            <span className="result-stat-label">読み率</span>
+            <strong>{percent(readRate)}</strong>
+          </div>
+          <div className="result-stat-divider" aria-hidden="true" />
+          <div className="result-stat">
+            <span className="result-stat-label">差し合い</span>
+            <strong>{percent(neutralRate)}</strong>
+          </div>
+          <div className={`result-badge ${summary.voided ? 'void' : summary.official ? 'official' : 'ref'}`}>
+            {statusText}
+          </div>
+        </div>
 
-      <div className="slot-cards">
-        {summary.slots.map((s) => {
-          const slot = sf6.slots.find((x) => x.id === s.slotId)!;
-          return (
-            <div className="slot-card" key={s.slotId}>
-              <div className="slot-card-head">
-                <span className="seal small" style={{ background: slot.color }}>
-                  {slot.kanji}
-                </span>
-                <strong>{slot.label}</strong>
-              </div>
-              <dl className="slot-card-stats">
-                <div>
-                  <dt>相手の癖</dt>
-                  <dd>{s.habitIds.map((id) => labelOf(sf6.habits, id)).join(' → ')}</dd>
-                </div>
-                <div>
-                  <dt>最善</dt>
-                  <dd>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</dd>
-                </div>
-                <div>
-                  <dt>読み切り</dt>
-                  <dd>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</dd>
-                </div>
-              </dl>
-              <div className="slot-card-history">
-                {s.decisions.map((d, i) => (
-                  <span key={i} className={`chip ${d.verdict}`} title={verdictLabels[d.verdict]}>
-                    {d.option ? labelOf(sf6.options, d.option).slice(0, 1) : '無'}
-                    {d.grade ? gradeMarks[d.grade] : ''}
+        <div className="slot-cards">
+          {summary.slots.map((s) => {
+            const slot = sf6.slots.find((x) => x.id === s.slotId)!;
+            return (
+              <div className="slot-card" key={s.slotId} style={{ '--slot-color': slot.color } as React.CSSProperties}>
+                <div className="slot-card-accent" aria-hidden="true" />
+                <div className="slot-card-head">
+                  <span className="seal small" style={{ background: slot.color }}>
+                    {slot.kanji}
                   </span>
-                ))}
+                  <strong>{slot.label}</strong>
+                </div>
+                <dl className="slot-card-stats">
+                  <div>
+                    <dt>相手の癖</dt>
+                    <dd>{s.habitIds.map((id) => labelOf(sf6.habits, id)).join(' → ')}</dd>
+                  </div>
+                  <div>
+                    <dt>最善</dt>
+                    <dd>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</dd>
+                  </div>
+                  <div>
+                    <dt>読み切り</dt>
+                    <dd>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</dd>
+                  </div>
+                </dl>
+                <div className="slot-card-history">
+                  {s.decisions.map((d, i) => (
+                    <span key={i} className={`chip ${d.verdict}`} title={verdictLabels[d.verdict]}>
+                      {d.option ? labelOf(sf6.options, d.option).slice(0, 1) : '無'}
+                      {d.grade ? gradeMarks[d.grade] : ''}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
-      <p className="legend">経過の色: 朱 = 読み切り、藍 = 安全な選択、灰 = その他</p>
+            );
+          })}
+        </div>
 
-      <div className="row">
-        <button className="button" onClick={props.onTitle}>
-          タイトルへ
-        </button>
-        <button className="button" onClick={copy}>
-          記録をコピー
-        </button>
-        <button className="button primary" onClick={props.onAgain}>
-          もう一度
-        </button>
-        <span role="status">{copied}</span>
+        <div className="result-foot">
+          <p className="legend">
+            <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全 <span className="legend-dot other" /> その他
+          </p>
+          <div className="row">
+            <button className="button" onClick={props.onTitle}>
+              タイトルへ
+            </button>
+            <button className="button" onClick={copy}>
+              記録をコピー
+            </button>
+            <button className="button primary large" onClick={props.onAgain}>
+              もう一度
+            </button>
+            {copied && <span className="copy-status" role="status">{copied}</span>}
+          </div>
+        </div>
       </div>
     </div>
   );
