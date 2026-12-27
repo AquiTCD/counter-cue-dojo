@@ -66,16 +66,6 @@ export function pickSlot(slots: readonly Slot[], shown: readonly string[], rng: 
 
 export type Tempo = 'slow' | 'fast';
 
-export const tempoRanges: Record<Tempo, [number, number]> = {
-  slow: [3000, 15000],
-  fast: [2000, 7000],
-};
-
-export function nextInterval(tempo: Tempo, rng: Rng): number {
-  const [min, max] = tempoRanges[tempo];
-  return min + rng() * (max - min);
-}
-
 export interface TaskGapConfig {
   /** The usual gap between neutral tasks, in ms. */
   readonly base: readonly [number, number];

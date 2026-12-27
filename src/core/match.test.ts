@@ -10,7 +10,6 @@ import {
   keiseiCooldownAfterTask,
   keiseiReach,
   keiseiWhiffLockMs,
-  makeTask,
   taskLimits,
 } from './neutral';
 import { autoplayStep, autoplayUntil, clearTask } from './testSupport';
@@ -70,7 +69,7 @@ describe('match flow', () => {
       }
       expect(taskAt).toBeGreaterThan(-Infinity);
       now = autoplayUntil(match, now, () => match.phase === 'decide');
-      expect(now - taskAt).toBeGreaterThanOrEqual(timing.afterTask);
+      expect(now - taskAt).toBeGreaterThanOrEqual(700);
     }
   });
 
@@ -78,7 +77,7 @@ describe('match flow', () => {
     for (const levelId of ['intro', 'middle'] as const) {
       const match = new Match(sf6, { ...config, levelId }, 0);
       const now = autoplayUntil(match, 0, () => match.phase === 'decide');
-      match.press('light', now + timing.delayedFrom);
+      match.press('light', now + 900);
       expect(match.lastDecision()?.option).toBe('meaty');
     }
 
@@ -417,21 +416,26 @@ describe('player movement, crouch and whiff recovery', () => {
     expect(match.whiffLockedAt(now + heavyPokeWhiffLockMs)).toBe(false);
   });
 
-  test('heavy poke is stuffed/whiffed if an opponent task goes live during startup', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    match.press('heavy', now);
-    match.release('heavy');
-    expect(match.heavyPokeStartup).not.toBeNull();
-
-    match.task = { kind: 'rush', shownAt: now + 50, backed: false };
-    now += heavyPokeStartupMs;
-    match.tick(now);
-    expect(match.lastKeisei?.result).toBe('whiff');
-    expect(match.lastKeisei?.strength).toBe('heavy');
-    expect(match.offenseWindowUntil).toBeNull();
+  test('a task due during heavy poke startup stays off until the poke has landed', () => {
+    let held = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      let now = 0;
+      match.begin(now);
+      const { at, windupMs } = match.upcomingTask!;
+      if (windupMs > 0) continue; // the poke would be an early answer to the wind-up instead
+      while (now + 100 < at) match.tick((now += 10));
+      match.press('heavy', now);
+      match.release('heavy');
+      const { landsAt } = match.heavyPokeStartup!;
+      expect(landsAt).toBeGreaterThan(at);
+      while (now + 10 < landsAt) {
+        match.tick((now += 10));
+        expect(match.task).toBeNull();
+      }
+      held += 1;
+    }
+    expect(held).toBeGreaterThan(0);
   });
 
   test('jump and rush have windupMs 0, while whiff has a positive windupMs', () => {
@@ -471,7 +475,7 @@ describe('the opening briefing', () => {
 });
 
 describe('intro level adjustments', () => {
-  test("all levels including intro run 90-second rounds (introBonusTime is 0)", () => {
+  test('all levels including intro run 90-second rounds', () => {
     const intro = new Match(sf6, config, 0);
     let now1 = 0;
     intro.begin((now1 += 2000));
@@ -480,7 +484,6 @@ describe('intro level adjustments', () => {
     let now2 = 0;
     middle.begin((now2 += 2000));
 
-    expect(timing.introBonusTime).toBe(0);
     expect(intro.roundEndsAt - now1).toBe(timing.round);
     expect(middle.roundEndsAt - now2).toBe(timing.round);
     expect(intro.resultDuration()).toBe(timing.introResult);
@@ -610,7 +613,7 @@ describe('intro level adjustments', () => {
 });
 
 describe('neutral tasks', () => {
-  const task = (kind: 'jump' | 'rush' | 'whiff') => ({ ...makeTask(0, () => 0), kind });
+  const task = (kind: 'jump' | 'rush' | 'whiff') => ({ kind, shownAt: 0, backed: false });
 
   test('anti-air needs down held', () => {
     expect(answerTask(task('jump'), 'heavy', true)).toBe('hit');

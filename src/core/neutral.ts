@@ -89,10 +89,6 @@ export function pickTaskKind(rng: Rng, distance = 50, allowed?: readonly TaskKin
   return weightedPick(narrowed.length > 0 ? narrowed : taskKinds, (kind) => weights[kind], rng);
 }
 
-export function makeTask(now: number, rng: Rng, distance = 50): NeutralTask {
-  return { kind: pickTaskKind(rng, distance), shownAt: now, backed: false };
-}
-
 /** Feeds one fresh press to the task. Movement alone never fails a task. */
 export function answerTask(task: NeutralTask, control: Control, downHeld: boolean, backHeld = false): TaskResult {
   if (control === 'back') {

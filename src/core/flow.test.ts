@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
 import { Match, timing, type MatchConfig } from './match';
-import { tempoRanges } from './scheduler';
 import { autoplayStep } from './testSupport';
 import type { Grade, OptionId } from './types';
 
@@ -113,10 +112,7 @@ describe('round end and pause', () => {
 
 describe('agreed numbers', () => {
   test('timing matches the plan', () => {
-    expect([timing.round, timing.cutIn, timing.afterTask, timing.decide, timing.delayedFrom]).toEqual([
-      90_000, 760, 700, 1800, 900,
-    ]);
-    expect(tempoRanges).toEqual({ slow: [3000, 15000], fast: [2000, 7000] });
+    expect([timing.round, timing.cutIn, timing.decide]).toEqual([90_000, 760, 1800]);
   });
 
   test('matrix and likelihoods match the plan', () => {

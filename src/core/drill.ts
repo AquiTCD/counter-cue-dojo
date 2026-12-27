@@ -25,7 +25,6 @@ export const drillTiming = {
     advanced: 1800,
     expert: 1800,
   } as Record<string, number>,
-  delayedFrom: 900,
   /** The beat between leaving a pause and the next prompt, to get the hands back on the pad. */
   ready: 800,
   shimmyConfirm: 950,

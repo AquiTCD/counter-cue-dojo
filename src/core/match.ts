@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { adaptedHabit, advise, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
+import { adaptedHabit, advise, cellOf, judge, remember, type Observed, type Verdict } from './judge';
 import {
   answerTask,
   canKeisei,
@@ -29,14 +29,11 @@ export const offenseEmptyLockMs = 520;
 export const timing = {
   roundStart: 1500,
   round: 90_000,
+  /** Long enough for a reaction aimed at the neutral task to land before choices are accepted. */
   cutIn: 760,
   /** The knockdown combo runs longer, so the foe is seen floating before it lands. */
   sweepCutIn: 1200,
-  /** Lets a reaction aimed at the neutral task land before choices are accepted. */
-  afterTask: 700,
   decide: 1800,
-  /** Legacy timing constant kept for flow contract; `delayed` now uses the dedicated `heavy` button. */
-  delayedFrom: 900,
   shimmyConfirm: 950,
   introShimmyConfirm: 1200,
   result: 1400,
@@ -45,11 +42,8 @@ export const timing = {
   /** The least time after a pause before the foe's next motion can show, so resuming is no ambush. */
   resumeMargin: 600,
   roundBreak: 4000,
-  taskGap: [500, 1100] as const,
   /** How long the offense button stays lit after winning a neutral exchange. */
   offenseWindow: 1400,
-  /** Extra round length for the intro level, so first-timers aren't rushed. */
-  introBonusTime: 0,
 };
 
 const forwardSpeed = 55; // distance units / sec
@@ -107,14 +101,9 @@ export interface Decision {
   verdict: Verdict;
   /** Whether anything had been seen in this slot before the choice. */
   informed: boolean;
-  /** Candidates left before the choice. */
-  candidates: number;
   /** 1 for the first time this slot appears. */
   appearance: number;
   sinceLastMs: number | null;
-  pressedAtMs: number | null;
-  neutralHits: number;
-  neutralMisses: number;
   shimmyFailed?: 'wrongButton' | 'late';
   shimmyConfirmed?: boolean;
 }
@@ -187,7 +176,6 @@ export class Match {
   private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number; eased?: boolean } | null = null;
   /** When a chase window dropped by a pause would have closed: no new poke before then, as if it were still open. */
   private droppedWindowUntil = -Infinity;
-  private taskShownAt = -Infinity;
   private decideFrom = 0;
   private offenseSlotId: string | null = null;
   private offenseCutInKind: CutInKind | null = null;
@@ -199,9 +187,7 @@ export class Match {
     slot: Slot;
     habitId: string;
     cell: Cell;
-    pressedAtMs: number;
     sinceLastMs: number | null;
-    poolLen: number;
     appearance: number;
   } | null = null;
   private lastKeiseiAt = -Infinity;
@@ -282,8 +268,7 @@ export class Match {
 
   /** How long each round lasts, in ms. */
   get roundLengthMs(): number {
-    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
-    return (this.config.custom?.roundMs ?? timing.round) + bonus;
+    return this.config.custom?.roundMs ?? timing.round;
   }
 
   /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
@@ -615,7 +600,6 @@ export class Match {
       } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at && this.pendingHeavyPoke === null) {
         // Held until a heavy poke has landed, so the two bodies never cross mid-step.
         this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
-        this.taskShownAt = now;
         this.upcomingTaskInfo = null;
         if (this.task.kind === 'rush') this.events.push({ type: 'rushTell' });
       }
@@ -720,7 +704,7 @@ export class Match {
 
   private resolveHeavyPoke(now: number): void {
     this.pendingHeavyPoke = null;
-    if (this.task !== null || this.distance > heavyPokeReach) {
+    if (this.distance > heavyPokeReach) {
       this.whiffLockUntil = now + heavyPokeWhiffLockMs;
       this.whiffLockDurationMs = heavyPokeWhiffLockMs;
       this.lastKeisei = { result: 'whiff', at: now, strength: 'heavy' };
@@ -792,7 +776,7 @@ export class Match {
     this.whiffLockUntil = -Infinity;
     this.whiffLockDurationMs = 0;
     this.pendingHeavyPoke = null;
-    this.decideFrom = Math.max(now + cutInMs(kind), this.taskShownAt + timing.afterTask);
+    this.decideFrom = now + cutInMs(kind);
     this.enter('cutIn', now);
     this.events.push({ type: 'cutIn' });
   }
@@ -801,10 +785,8 @@ export class Match {
     const slot = this.slot!;
     const habitId = this.habits[slot.id]!;
     const history = (this.history[slot.id] ??= []);
-    const pool = candidates(this.pack, this.level, history);
     const cell = option ? cellOf(this.pack, habitId, option) : null;
     const lastSeen = this.lastSeenAt[slot.id];
-    const pressedAtMs = option ? now - this.phaseStartedAt : null;
     const sinceLastMs = lastSeen === undefined ? null : now - lastSeen;
     const appearance = this.shown.filter((id) => id === slot.id).length;
 
@@ -825,9 +807,7 @@ export class Match {
         slot,
         habitId,
         cell,
-        pressedAtMs: pressedAtMs ?? 0,
         sinceLastMs,
-        poolLen: pool.length,
         appearance,
       };
       this.enter('shimmyConfirm', now);
@@ -844,12 +824,8 @@ export class Match {
       observation: cell?.observation ?? null,
       verdict: option ? judge(this.pack, this.level, history, habitId, option) : 'timeout',
       informed: history.length > 0,
-      candidates: pool.length,
       appearance,
       sinceLastMs,
-      pressedAtMs,
-      neutralHits: this.neutralHits,
-      neutralMisses: this.neutralMisses,
     };
     this.finalizeDecision(slot, habitId, history, option, cell, decision, now);
   }
@@ -872,12 +848,8 @@ export class Match {
       observation: pending.cell.observation,
       verdict: confirmed ? baseVerdict : 'miss',
       informed: history.length > 0,
-      candidates: pending.poolLen,
       appearance: pending.appearance,
       sinceLastMs: pending.sinceLastMs,
-      pressedAtMs: pending.pressedAtMs,
-      neutralHits: this.neutralHits,
-      neutralMisses: this.neutralMisses,
       ...mark,
     };
     this.finalizeDecision(pending.slot, pending.habitId, history, 'shimmy', pending.cell, decision, now, confirmed);
