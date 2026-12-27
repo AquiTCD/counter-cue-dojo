@@ -761,13 +761,15 @@ export function projectShimmyOutcome(
     } else {
       // techWhiff / reversalWhiff confirmed -> direct heavy punish into grounded reeling foe.
       const dash = easeOutCubic(p);
+      // A blocked reversal left the foe close, so it is struck from there.
+      const struckFrom = observation === 'reversalWhiff' ? blockedReversalX : 390;
       me = {
         ...defaultFighter(p < 0.14 ? 'heavy-windup' : 'heavy', 232 + dash * 106),
         aura: 0.8 * (1 - p),
         auraColor: goldColor,
       };
       foe = {
-        ...defaultFighter('reel', 390 + dash * 78),
+        ...defaultFighter('reel', struckFrom + dash * (468 - struckFrom)),
         y: 0,
         punishable: false,
       };
@@ -785,7 +787,10 @@ export function projectShimmyOutcome(
     const recoverPose: StagePose =
       observation === 'reversalWhiff' ? 'windup' : observation === 'parryWhiff' ? 'parry' : 'throw-whiff';
     foe = {
-      ...defaultFighter(p < 0.35 ? recoverPose : 'stand', 420),
+      ...defaultFighter(
+        p < 0.35 ? recoverPose : 'stand',
+        observation === 'reversalWhiff' ? blockedReversalX + (420 - blockedReversalX) * easeOutCubic(clamp01(p / 0.35)) : 420,
+      ),
       y: 0,
       punishable: false,
     };
@@ -854,15 +859,18 @@ export function drillStageView(drill: DrillStageInput, now: number): StageView {
       vfx.push({ kind: 'shield', x: 392, y: -96, radius: 56, color: parryIce, progress: Math.min(0.6, p), style: 'parry' });
     } else if (drill.shimmyPrompt.observation === 'reversalWhiff') {
       const blocking = p < 0.55;
-      if (blocking) me = { ...defaultFighter('guard', 254), rimColor: guardBlue };
+      const stepBack = easeOutCubic(Math.min(1, p * 2.4));
+      me = blocking
+        ? { ...defaultFighter('guard', 300 - stepBack * 68), rimColor: guardBlue }
+        : { ...me, x: 232 };
       foe = {
-        ...defaultFighter(blocking ? 'reversal' : 'windup', 358),
+        ...defaultFighter(blocking ? 'reversal' : 'windup', 420 - stepBack * (420 - blockedReversalX)),
         y: -Math.sin(Math.min(1, p / 0.55) * Math.PI) * 72,
         punishable: true,
         rimColor: goldColor,
       };
-      vfx.push({ kind: 'flamePillar', x: 358, y: 0, height: 210, color: 0xff5a1a, progress: Math.min(0.8, p) });
-      vfx.push({ kind: 'shield', x: 290, y: -96, radius: 58, color: guardBlue, progress: Math.min(1, p / 0.55), style: 'guard' });
+      vfx.push({ kind: 'flamePillar', x: foe.x, y: 0, height: 210, color: 0xff5a1a, progress: Math.min(0.8, p) });
+      vfx.push({ kind: 'shield', x: me.x + 36, y: -96, radius: 58, color: guardBlue, progress: Math.min(1, p / 0.55), style: 'guard' });
     } else {
       foe = {
         ...defaultFighter('throw-whiff', 420 - Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5) * 34),
@@ -961,6 +969,22 @@ export type MatchStageInput = Pick<
   lastDecision: () => Pick<Decision, 'observation' | 'verdict' | 'shimmyConfirmed' | 'shimmyFailed'> | undefined;
 };
 
+/** Where the foe ends up after its reversal is blocked. */
+const blockedReversalX = 358;
+
+/** How far the blow has pushed the foe by `now`. A countered jump is knocked down on the spot instead. */
+function knockback(
+  action: NonNullable<MatchStageInput['playerAction']>,
+  keisei: MatchStageInput['lastKeisei'],
+  now: number,
+): number {
+  const ease = (ms: number) => easeOutCubic(clamp01((now - action.at) / ms));
+  if (action.kind === 'counter') return action.taskKind === 'jump' ? 0 : 48 * ease(360);
+  if ((action.kind !== 'poke' && action.kind !== 'heavyHit') || !keisei) return 0;
+  const [light, heavy] = keisei.result === 'hit' ? [22, 44] : [12, 24];
+  return (keisei.strength === 'heavy' ? heavy : light) * ease(320);
+}
+
 /**
  * Pure projection from `Match` state at time `now` to what the battle stage should show.
  */
@@ -988,8 +1012,11 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     carried = lunge * clamp01((action.at + timing.offenseWindow - match.phaseStartedAt) / stepBackMs);
   }
   const baseMeX = standX + carried;
-  // A rush or a big miss that was countered is still knocked back when the follow-up starts.
-  const knockedBack = carried !== 0 && action?.kind === 'counter' && action.taskKind !== 'jump' ? 48 : 0;
+  // Whatever the blow pushed away is still back there when the follow-up starts.
+  const knockedBack =
+    phase === 'cutIn' && action && match.phaseStartedAt - action.at < timing.offenseWindow
+      ? knockback(action, match.lastKeisei, match.phaseStartedAt)
+      : 0;
 
   let me = breathingStand(baseMeX, now);
   let foe = breathingStand(baseFoeX, now, 1.8);
@@ -1041,7 +1068,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       if (blocking) me = { ...me, pose: 'guard', rimColor: guardBlue };
       const arc = Math.sin(Math.min(1, p / 0.55) * Math.PI);
       foe = {
-        ...defaultFighter(blocking ? 'reversal' : 'windup', 420 - stepBack * 62),
+        ...defaultFighter(blocking ? 'reversal' : 'windup', 420 - stepBack * (420 - blockedReversalX)),
         y: -arc * 72,
         shadowScale: 1 - arc * 0.3,
         punishable: true,
@@ -1115,7 +1142,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
           aura: 0.42 + 0.2 * q,
           auraColor: guardBlue,
         };
-        foe = { ...defaultFighter('guard', baseFoeX + (424 - baseFoeX) * ease * 0.65), rimColor: guardBlue };
+        const fromX = baseFoeX + knockedBack;
+        foe = { ...defaultFighter('guard', fromX + (424 - fromX) * ease * 0.65), rimColor: guardBlue };
         speedlines = 0.36;
         darkness = 0.32;
         if (q > 0.4) {
@@ -1645,13 +1673,13 @@ export function stageView(match: MatchStageInput, now: number): StageView {
               : 'heavy';
         me = { ...defaultFighter(share < 1 ? 'stand' : held, baseMeX + lunge * share), aura: 0.42, auraColor: goldColor };
       }
+      // A blow that pushed the foe away keeps it there instead of sliding home between poses.
+      const pushedX = baseFoeX + knockback(action, match.lastKeisei, now);
       if (action.kind === 'counter') {
         const jumped = action.taskKind === 'jump';
-        // A rush or a big miss stays knocked back instead of sliding home between poses.
-        const knocked = jumped ? 0 : 48 * easeOutCubic(clamp01((now - action.at) / 360));
-        foe = defaultFighter(jumped ? 'down' : 'reel', jumped ? foe.x : baseFoeX + knocked);
+        foe = defaultFighter(jumped ? 'down' : 'reel', jumped ? foe.x : pushedX);
       } else {
-        foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
+        foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', pushedX);
       }
     }
   }

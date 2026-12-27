@@ -488,3 +488,11 @@ describe('stageView', () => {
     expect(hit.foe.y).toBeLessThan(0);
   });
 });
+
+it('keeps the foe where a blocked reversal put it, whether or not the punish lands', () => {
+  const held = 358;
+  for (const confirmed of [true, false]) {
+    expect(projectShimmyOutcome('reversalWhiff', confirmed, confirmed ? 'read' : 'miss', 0, 100).foe.x).toBeCloseTo(held, 0);
+  }
+  expect(projectShimmyOutcome('reversalWhiff', false, 'miss', 1, 100).foe.x).toBeCloseTo(420, 0);
+});

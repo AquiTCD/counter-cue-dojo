@@ -121,3 +121,19 @@ test('moving on to a chase leaves both fighters where the blow left them', () =>
   }
   expect(t.step).toBe('done');
 });
+
+test('a poked foe stays pushed back, and the follow-up starts from there', () => {
+  for (const [step, control] of [['poke', 'light'], ['heavy', 'heavy'], ['rush', 'light']] as const) {
+    const t = new Tutorial(sf6);
+    t.step = step;
+    t.press(control, 0);
+    t.release(control);
+    const pushed = view(t, 319).foe.x;
+    for (const now of [330, 400, 900]) expect(Math.abs(view(t, now).foe.x - pushed)).toBeLessThan(3);
+    t.next(900);
+    t.press('offense', 900);
+    const start = view(t, 900).foe;
+    expect(Math.abs(start.x - pushed)).toBeLessThan(3);
+    expect(start.pose).toBe(step === 'poke' ? 'guard' : 'reel');
+  }
+});
