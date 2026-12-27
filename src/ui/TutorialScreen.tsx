@@ -38,8 +38,9 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
     const moved = tutorial.step !== step;
     const reaction = tutorial.reaction;
     if (moved && step === 'task') play('antiair');
-    else if (!reviewing && tutorial.reviewing && (step === 'chase' || step === 'rushChase' || step === 'whiffChase'))
-      playScheduled(comboCutInSounds(step === 'chase' ? 'antiairDash' : 'sweepCombo'));
+    else if (!reviewing && tutorial.reviewing && control === 'offense')
+      playScheduled(comboCutInSounds(step === 'chase' ? 'antiairDash' : step === 'pokeChase' ? 'guardString' : 'sweepCombo'));
+    else if (!reviewing && tutorial.reviewing && step === 'poke') play('soft');
     else if (moved && step === 'shimmy') play('whiffSwing');
     else if (!reviewing && tutorial.reviewing && !reaction) play('hit');
     else if (!reviewing && tutorial.reviewing && reaction) {
@@ -100,7 +101,9 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
 
   const now = clock.current;
   const { step, reviewing, miss, reaction } = tutorial;
-  const acting = step !== 'intro' && step !== 'bridge' && step !== 'done' ? step : null;
+  const acting = step !== 'intro' && step !== 'bridge' && step !== 'bridge2' && step !== 'done' ? step : null;
+  // A step that starts a new exchange right after a knockdown: dip to black so the reset reads as a cut.
+  const freshExchange = step === 'rush' || step === 'whiff' || step === 'heavy';
   const part = tutorialParts.findIndex((steps) => (steps as readonly string[]).includes(step));
   const read = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
   const marks = reviewing ? {} : padMarks(step);
@@ -109,6 +112,8 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
   return (
     <div className="game tutorial">
       <Stage view={view} scale={scale} now={reducedMotion ? 0 : now} realNow={reducedMotion ? 0 : now} />
+
+      {freshExchange && !reviewing && <div className="tutorial-wipe" key={step} aria-hidden="true" />}
 
       {acting && (
         <div className="tutorial-guide" role="status">
@@ -204,7 +209,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
             <p className="tutorial-lead">
               約3分・時間制限なし。実際のボタンで
               <br />
-              前半で起き上がりの読み合い、後半でダウンを取る立ち回りを体験します。
+              起き上がりの読み合いと、そこに持ち込む立ち回りを体験します。
             </p>
             <div className="row tutorial-actions">
               <button className="button" onClick={click(onSkip)}>
@@ -247,6 +252,29 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
         </div>
       )}
 
+      {step === 'bridge2' && (
+        <div className="overlay">
+          <div className="overlay-card">
+            <span className="panel-en">PART 3</span>
+            <h2 className="overlay-title">自分から仕掛ける</h2>
+            <p className="tutorial-lead">
+              相手が動かない時は、こちらから当てに行く。
+              <br />
+              ヒットすればダウン、ガードされても有利が取れる。
+            </p>
+            <button
+              className="button primary large"
+              onClick={click(() => {
+                tutorial.next(clock.current);
+                redraw();
+              })}
+            >
+              次へ
+            </button>
+          </div>
+        </div>
+      )}
+
       {step === 'done' && (
         <div className="overlay">
           <div className="overlay-card">
@@ -255,7 +283,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
             <p className="tutorial-lead">
               相手は結果を受けて手を変える。反応を根拠に、次を読もう。
               <br />
-              立ち回りで返せたら【追】で攻めに持ち込もう。
+              返すか当てるかできたら、【追】で攻めに持ち込もう。
             </p>
             <button className="button primary large" onClick={click(onFinish)}>
               {doneLabel}

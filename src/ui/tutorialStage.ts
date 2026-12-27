@@ -11,6 +11,27 @@ const taskHeldAt = 0.5;
 /** Reduced motion shows one settled frame per step: every time-based pose has played out by then. */
 const settledMs = 2000;
 
+/** Past the blow's own animation, inside the chase window. */
+const cutInLagMs = 500;
+
+const pokeDistance = { poke: 20, heavy: 40 } as const;
+
+const chased = { chase: 'jump', rushChase: 'rush', whiffChase: 'whiff', pokeChase: 'poke', heavyChase: 'heavy' } as const;
+const isChase = (step: string): step is keyof typeof chased => step in chased;
+
+const stillOpen = (now: number, enteredAt: number) => Math.max(now + 200, enteredAt + timing.offenseWindow);
+
+/** What the match would remember of a blow that landed at `at`. */
+function blown(from: (typeof chased)[keyof typeof chased], at: number): Partial<MatchStageInput> {
+  if (from === 'poke' || from === 'heavy') {
+    return {
+      playerAction: { kind: from === 'poke' ? 'poke' : 'heavyHit', at },
+      lastKeisei: { result: from === 'poke' ? 'guard' : 'hit', at, strength: from === 'poke' ? 'light' : 'heavy' },
+    };
+  }
+  return { playerAction: { kind: 'counter', at, taskKind: from }, lastTask: { result: 'hit', at, kind: from } };
+}
+
 export function tutorialView(tutorial: Tutorial, now: number, reducedMotion: boolean): StageView {
   const at = reducedMotion ? tutorial.enteredAt + settledMs : now;
   return stageView(tutorialStageInput(tutorial, at), at);
@@ -53,13 +74,8 @@ export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageI
     if (!reviewing) {
       return { ...apart, task: { kind: step, shownAt: now - taskLimits[step] * taskHeldAt, backed: false } };
     }
-    return {
-      ...apart,
-      playerAction: { kind: 'counter', at: enteredAt, taskKind: step },
-      lastTask: { result: 'hit', at: enteredAt, kind: step },
-      // Never close enough to its end for the player to walk back.
-      offenseWindowUntil: Math.max(now + 200, enteredAt + timing.offenseWindow),
-    };
+    // Never close enough to the window's end for the player to walk back.
+    return { ...apart, ...blown(step, enteredAt), offenseWindowUntil: stillOpen(now, enteredAt) };
   }
   if (step === 'task') {
     return {
@@ -68,21 +84,38 @@ export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageI
       isCrouching: tutorial.gate.held('down'),
     };
   }
-  if (step === 'chase' || step === 'rushChase' || step === 'whiffChase') {
-    const kind = step === 'chase' ? 'jump' : step === 'rushChase' ? 'rush' : 'whiff';
-    // Chasing plays the follow-up, which ends with the foe on the floor.
-    if (reviewing) return { ...input, phase: 'cutIn', slot, cutInKind: kind === 'jump' ? 'antiairDash' : 'sweepCombo' };
+  if (step === 'poke' || step === 'heavy') {
+    // The heavy is thrown from farther out, where the light would not reach.
+    const apart = { ...input, distance: pokeDistance[step] };
+    if (!reviewing) return apart;
+    return { ...apart, ...blown(step, enteredAt), offenseSlot: slot.id, offenseWindowUntil: stillOpen(now, enteredAt) };
+  }
+  if (isChase(step)) {
+    const from = chased[step];
+    // The blow being followed up has long landed, so nothing replays on the way into this step.
+    const landed = enteredAt - settledMs;
+    const struck = { ...input, distance: from === 'jump' ? input.distance : from === 'poke' || from === 'heavy' ? pokeDistance[from] : 45 };
+    // In the follow-up the blow is recent, so the cut-in sets off from where it left the player.
+    const blow = blown(from, reviewing ? enteredAt - cutInLagMs : from === 'jump' ? enteredAt : landed);
+    // Chasing plays the follow-up: a blocked poke is pressed on, anything that hit goes down.
+    if (reviewing) {
+      return {
+        ...struck,
+        ...blow,
+        phase: 'cutIn',
+        slot: from === 'poke' ? slots[1]! : slot,
+        cutInKind: from === 'jump' ? 'antiairDash' : from === 'poke' ? 'guardString' : 'sweepCombo',
+      };
+    }
     return {
-      ...input,
-      distance: kind === 'jump' ? input.distance : 45,
-      playerAction: { kind: 'counter', at: enteredAt, taskKind: kind },
-      lastTask: { result: 'hit', at: enteredAt, kind },
-      offenseSlot: slot.id,
+      ...struck,
+      ...blow,
+      offenseSlot: from === 'poke' ? slots[1]!.id : slot.id,
       // Stays open: there is no window to miss here.
-      offenseWindowUntil: Math.max(now + 200, enteredAt + timing.offenseWindow),
+      offenseWindowUntil: stillOpen(now, enteredAt),
     };
   }
-  if (step === 'intro' || step === 'bridge' || step === 'done') return input;
+  if (step === 'intro' || step === 'bridge' || step === 'bridge2' || step === 'done') return input;
 
   const fight = { ...input, slot, cutInKind: 'antiairDash' as const };
   if (reviewing) {

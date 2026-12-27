@@ -4432,6 +4432,21 @@ button.quiz-row:active:enabled > .quiz-option {
   color: var(--washi-muted);
 }
 
+.tutorial-wipe {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: #080604;
+  animation: tutorial-wipe 380ms ease-out forwards;
+}
+
+@keyframes tutorial-wipe {
+  to {
+    opacity: 0;
+  }
+}
+
 .tutorial-progress b {
   color: var(--washi-text);
 }

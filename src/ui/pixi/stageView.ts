@@ -988,6 +988,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     carried = lunge * clamp01((action.at + timing.offenseWindow - match.phaseStartedAt) / stepBackMs);
   }
   const baseMeX = standX + carried;
+  // A rush or a big miss that was countered is still knocked back when the follow-up starts.
+  const knockedBack = carried !== 0 && action?.kind === 'counter' && action.taskKind !== 'jump' ? 48 : 0;
 
   let me = breathingStand(baseMeX, now);
   let foe = breathingStand(baseFoeX, now, 1.8);
@@ -1173,7 +1175,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         auraColor: cyanColor,
         afterimages,
       };
-      foe = defaultFighter(q > 0.45 ? 'reel' : 'stand', baseFoeX + (312 - baseFoeX) * ease);
+      const fromX = baseFoeX + knockedBack;
+      foe = defaultFighter(q > 0.45 || knockedBack ? 'reel' : 'stand', fromX + (312 - fromX) * ease);
       speedlines = 0.48;
       darkness = 0.44;
       if (q > 0.4) {

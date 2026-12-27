@@ -80,6 +80,15 @@ async function completePath() {
   await click(page, '次へ');
   await page.keyboard.press('k');
   await click(page, '次へ');
+  await click(page, '次へ'); // on to the pokes
+  await page.keyboard.press('u');
+  await click(page, '次へ');
+  await page.keyboard.press('k');
+  await click(page, '次へ');
+  await page.keyboard.press('i');
+  await click(page, '次へ');
+  await page.keyboard.press('k');
+  await click(page, '次へ');
   await click(page, '稽古へ進む');
   await click(page, 'わかった'); // completing the tutorial does not stand in for the how-to
   await page.getByText('稽古の設定').waitFor();

@@ -10,7 +10,7 @@ interface Lines {
   why: string;
 }
 
-export const partNames = ['① 起き上がりの読み合い', '② ダウンを取る立ち回り'] as const;
+export const partNames = ['① 起き上がりの読み合い', '② 返してダウンを取る', '③ 自分から仕掛ける'] as const;
 
 export const stepNames: Record<ActionStep, string> = {
   probe: '見る',
@@ -24,6 +24,10 @@ export const stepNames: Record<ActionStep, string> = {
   rushChase: '追う',
   whiff: '差し返し',
   whiffChase: '追う',
+  poke: '弱で触る',
+  pokeChase: '固める',
+  heavy: '強で当てる',
+  heavyChase: '倒す',
 };
 
 export const stepLines: Record<ActionStep, Lines> = {
@@ -38,6 +42,10 @@ export const stepLines: Record<ActionStep, Lines> = {
   rushChase: { task: '止めた！ここでも【追】', why: '突進を止めたあとも追撃できる。' },
   whiff: { task: '大振りをスカした！【◀】で下がって【強】', why: '空振りの隙には一番大きい強。これが差し返し。' },
   whiffChase: { task: '差し返した！これも【追】', why: '立ち回りで返せたら、いつでも追撃。' },
+  poke: { task: '相手が様子見。自分から【弱】を当てに行く', why: '近ければ届く。当たるか防がれるかは相手次第。' },
+  pokeChase: { task: '防がれた！それでも【追】', why: '固めて有利を取る。自分からの追撃はゲージを1本使う。' },
+  heavy: { task: '少し遠い。【強】を当てる', why: '強は出が遅いぶん、弱より遠くに届く。' },
+  heavyChase: { task: '当たった！【追】', why: 'ヒットしたら追撃でダウンを取る。' },
 };
 
 /** Shown under the reaction, after the steps that stop to watch it. */
@@ -51,6 +59,10 @@ export const reviewLines: Partial<Record<ActionStep, string>> = {
   rushChase: 'ダウン！ここからまた起き上がりの読み合い。',
   whiff: '差し返し成功。これも【追】につながる。',
   whiffChase: '対空・ラッシュ止め・差し返し。どれも【追】でダウンまで取れる。',
+  poke: 'ガードされても【追】が光る。',
+  pokeChase: '有利を取った！相手は固まっていて、ここでも読み合いを仕掛けられる。',
+  heavy: 'ヒット！【追】が光る。',
+  heavyChase: 'ヒットはダウン、ガードは有利。届かない間合いで振ると空振りの隙になる。',
 };
 
 /** The headline for a success that has no opponent choice to name. */
@@ -60,6 +72,10 @@ export const reviewTitles: Partial<Record<ActionStep, string>> = {
   rushChase: '追撃成功！',
   whiff: '差し返し！',
   whiffChase: '追撃成功！',
+  poke: 'ガードされた！',
+  pokeChase: '有利！',
+  heavy: 'ヒット！',
+  heavyChase: 'ダウン！',
 };
 
 const earlyShimmy = '抜けに来る根拠がまだない。投げならガードに勝ち、抜けられても損はない。';
@@ -72,6 +88,10 @@ const hints: Record<ActionStep, Partial<Record<Control, string>> & { other: stri
   chase: { other: '追撃は【追】。ほかの攻撃では起き攻めにならない。' },
   rushChase: { other: '追撃は【追】。' },
   whiffChase: { other: '追撃は【追】。' },
+  poke: { other: 'まずは出の早い【弱】。' },
+  pokeChase: { other: '防がれても【追】。' },
+  heavy: { light: '弱は届かない距離。【強】', other: 'ここは【強】。' },
+  heavyChase: { other: '追撃は【追】。' },
   probe: {
     back: 'シミーは投げ抜けを誘う手。まだ投げていないので、まず打撃。',
     throw: '投げは反応を見てから。まず打撃で様子を見る。',
@@ -101,7 +121,10 @@ export const hintFor = (step: ActionStep, miss: Control): string => hints[step][
 export function padMarks(step: TutorialStep): Partial<Record<Control, string>> {
   switch (step) {
     case 'rush':
+    case 'poke':
       return { light: 'hint' };
+    case 'heavy':
+      return { heavy: 'hint' };
     case 'whiff':
       return { back: 'hint', heavy: 'hint' };
     case 'task':
@@ -109,6 +132,8 @@ export function padMarks(step: TutorialStep): Partial<Record<Control, string>> {
     case 'chase':
     case 'rushChase':
     case 'whiffChase':
+    case 'pokeChase':
+    case 'heavyChase':
       return { offense: 'glow' };
     case 'probe':
     case 'exploit':

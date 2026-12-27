@@ -46,6 +46,11 @@ const script: [TutorialStep, (t: Tutorial) => void][] = [
     },
   ],
   ['whiffChase', read('offense', 8_700)],
+  ['bridge2', (t) => t.next(8_750)],
+  ['poke', read('light', 8_800)],
+  ['pokeChase', read('offense', 8_810)],
+  ['heavy', read('heavy', 8_820)],
+  ['heavyChase', read('offense', 8_830)],
 ];
 
 /** Drives a fresh tutorial up to the input of `step`. */
@@ -73,6 +78,10 @@ const wrongInputs: Partial<Record<TutorialStep, Control[]>> = {
   rushChase: ['light', 'heavy', 'throw'],
   whiff: ['light', 'heavy', 'throw', 'offense'],
   whiffChase: ['light', 'heavy', 'throw'],
+  poke: ['heavy', 'throw', 'offense'],
+  pokeChase: ['light', 'heavy', 'throw'],
+  heavy: ['light', 'throw', 'offense'],
+  heavyChase: ['light', 'heavy', 'throw'],
 };
 
 for (const [step, controls] of Object.entries(wrongInputs) as [TutorialStep, Control[]][]) {
@@ -108,8 +117,8 @@ test('nothing times out, however long the player waits', () => {
   }
 });
 
-test('the whole script can be completed, the reads first and the three counters each chased', () => {
-  const t = at('whiffChase');
+test('the whole script can be completed, the reads first and every blow chased', () => {
+  const t = at('heavyChase');
   tap(t, 'offense', 9_100);
   expect(t.reviewing).toBe(true);
   t.next(9_200);

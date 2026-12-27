@@ -4,15 +4,16 @@ import { timing } from './match';
 import { judgeShimmyConfirm } from './shimmy';
 import type { Grade, OptionId, Pack } from './types';
 
-export type TutorialStep = 'intro' | (typeof tutorialSteps)[number] | 'bridge' | 'done';
+export type TutorialStep = 'intro' | (typeof tutorialSteps)[number] | 'bridge' | 'bridge2' | 'done';
 
-/** The steps the player acts in, in order: the guessing game on a downed foe, then how to down one. */
+/** The steps the player acts in, in order: the guessing game, the counters that open it, then the pokes. */
 export const tutorialParts = [
   ['probe', 'exploit', 'again', 'shimmy', 'confirm'],
   ['task', 'chase', 'rush', 'rushChase', 'whiff', 'whiffChase'],
+  ['poke', 'pokeChase', 'heavy', 'heavyChase'],
 ] as const;
 
-export const tutorialSteps = [...tutorialParts[0], ...tutorialParts[1]] as const;
+export const tutorialSteps = [...tutorialParts[0], ...tutorialParts[1], ...tutorialParts[2]] as const;
 
 const following: Record<TutorialStep, TutorialStep> = {
   intro: 'probe',
@@ -27,7 +28,12 @@ const following: Record<TutorialStep, TutorialStep> = {
   rush: 'rushChase',
   rushChase: 'whiff',
   whiff: 'whiffChase',
-  whiffChase: 'done',
+  whiffChase: 'bridge2',
+  bridge2: 'poke',
+  poke: 'pokeChase',
+  pokeChase: 'heavy',
+  heavy: 'heavyChase',
+  heavyChase: 'done',
   done: 'done',
 };
 
@@ -86,13 +92,13 @@ export class Tutorial {
   }
 
   next(now: number): void {
-    if (this.reviewing || this.step === 'bridge') this.enter(following[this.step], now);
+    if (this.reviewing || this.step === 'bridge' || this.step === 'bridge2') this.enter(following[this.step], now);
   }
 
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
     const { step } = this;
-    if (step === 'intro' || step === 'bridge' || step === 'done' || this.reviewing || this.cutting(now)) return;
+    if (step === 'intro' || step === 'bridge' || step === 'bridge2' || step === 'done' || this.reviewing || this.cutting(now)) return;
 
     const read = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
     if (step === 'whiff' && control === 'back') this.backed = true;
@@ -103,7 +109,10 @@ export class Tutorial {
     if (step === 'rush') right = control === 'light';
     else if (step === 'whiff') right = control === 'heavy' && (this.backed || this.gate.held('back'));
     else if (step === 'task') right = control === 'heavy' && this.gate.held('down');
-    else if (step === 'chase' || step === 'rushChase' || step === 'whiffChase') right = control === 'offense';
+    else if (step === 'poke') right = control === 'light';
+    else if (step === 'heavy') right = control === 'heavy';
+    else if (step === 'chase' || step === 'rushChase' || step === 'whiffChase' || step === 'pokeChase' || step === 'heavyChase')
+      right = control === 'offense';
     else if (step === 'confirm') right = judgeShimmyConfirm(tutorialReads.confirm.control, control).confirmed;
     else right = control === tutorialReads[step].control;
 

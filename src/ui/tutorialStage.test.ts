@@ -87,3 +87,37 @@ test('with reduced motion the frozen frame still has the foe in the air', () => 
     expect(still.foe.y).toBeLessThan(-50);
   }
 });
+
+test('moving on to a chase leaves both fighters where the blow left them', () => {
+  const t = new Tutorial(sf6);
+  toAntiAir(t);
+  let now = 20_000;
+  const tap = (control: Control) => {
+    t.press(control, now);
+    t.release(control);
+  };
+  const spots = () => {
+    const { me, foe } = view(t, now);
+    return [Math.round(me.x), Math.round(foe.x), me.pose, foe.pose];
+  };
+  t.press('down', now);
+  tap('heavy');
+  t.release('down');
+  tap('offense');
+  now += 3_000;
+  t.next(now);
+  for (const controls of [['light'], ['back', 'heavy'], ['light'], ['heavy']] as const) {
+    if (t.step === 'bridge2') t.next(now);
+    for (const control of controls) tap(control);
+    now += 900;
+    const before = spots();
+    t.next(now);
+    expect([t.step, ...spots()]).toEqual([t.step, ...before]);
+    // The follow-up sets off from the same place.
+    tap('offense');
+    expect(spots().slice(0, 2)).toEqual(before.slice(0, 2));
+    now += 3_000;
+    t.next(now);
+  }
+  expect(t.step).toBe('done');
+});
