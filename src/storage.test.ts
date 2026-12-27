@@ -1,5 +1,19 @@
 import { expect, test } from 'vitest';
-import { defaultSettings, loadSettings, recordBest, saveSettings, type Store } from './storage';
+import type { DrillSummary } from './core/drill';
+import type { Summary } from './core/summary';
+import {
+  defaultSettings,
+  listConditions,
+  loadHistory,
+  loadSettings,
+  recordBest,
+  recordDrill,
+  recordMatch,
+  saveSettings,
+  type DrillCondition,
+  type MatchCondition,
+  type Store,
+} from './storage';
 
 function memory(initial: Record<string, string> = {}): Store {
   const data = new Map(Object.entries(initial));
@@ -50,4 +64,156 @@ test('migrates legacy v1 default layout to v2 while preserving custom layouts', 
     'ccd.v1.settings': JSON.stringify({ buttonLayout: customLayout }),
   });
   expect(loadSettings(custom).buttonLayout).toEqual(customLayout);
+});
+
+const summary = (over: Partial<Summary> = {}): Summary => ({
+  readRate: 0.5,
+  neutralRate: 0.8,
+  voided: false,
+  official: true,
+  slots: [],
+  ...over,
+});
+
+const match = (runId: string, over: Partial<Parameters<typeof recordMatch>[1]> = {}) => ({
+  runId,
+  playedAt: '2026-01-01T00:00:00.000Z',
+  config: { levelId: 'intro', rounds: 2, tempo: 'slow' as const, seed: 1 },
+  packVersion: 3,
+  hintsUsed: false,
+  summary: summary(),
+  ...over,
+});
+
+const drillSummary: DrillSummary = {
+  mode: 'memory',
+  levelId: 'middle',
+  targetReps: 15,
+  totalAttempts: 15,
+  correctCount: 12,
+  accuracy: 0.8,
+  avgMs: 900,
+  bestStreak: 5,
+  habitStats: [],
+};
+
+const drill = (runId: string, over: Partial<Parameters<typeof recordDrill>[1]> = {}) => ({
+  runId,
+  playedAt: '2026-01-01T00:00:00.000Z',
+  summary: drillSummary,
+  preset: 'standard' as const,
+  cheatSheet: false,
+  ...over,
+});
+
+const matchCondition: MatchCondition = {
+  kind: 'match',
+  levelId: 'intro',
+  rounds: 2,
+  tempo: 'slow',
+  packVersion: 3,
+  hints: false,
+};
+
+const drillCondition: DrillCondition = {
+  kind: 'drill',
+  mode: 'memory',
+  preset: 'standard',
+  levelId: 'middle',
+  cheatSheet: false,
+};
+
+test('match history is kept per condition, hints included, in saved order', () => {
+  const store = memory();
+  recordMatch(store, match('a'));
+  recordMatch(store, match('b', { hintsUsed: true }));
+  recordMatch(store, match('c', { packVersion: 4 }));
+  recordMatch(store, match('d', { summary: summary({ readRate: 0.75 }) }));
+  expect(loadHistory(store, matchCondition)).toEqual([
+    { runId: 'a', playedAt: '2026-01-01T00:00:00.000Z', readRate: 0.5, neutralRate: 0.8 },
+    { runId: 'd', playedAt: '2026-01-01T00:00:00.000Z', readRate: 0.75, neutralRate: 0.8 },
+  ]);
+  expect(loadHistory(store, { ...matchCondition, hints: true }).map((e) => e.runId)).toEqual(['b']);
+  expect(listConditions(store)).toEqual([
+    matchCondition,
+    { ...matchCondition, hints: true },
+    { ...matchCondition, packVersion: 4 },
+  ]);
+});
+
+test('unofficial matches and matches without a read rate are not saved', () => {
+  const store = memory();
+  recordMatch(store, match('a', { summary: summary({ readRate: null }) }));
+  recordMatch(store, match('b', { summary: summary({ official: false }) }));
+  expect(listConditions(store)).toEqual([]);
+  expect(loadHistory(store, matchCondition)).toEqual([]);
+});
+
+test('drill history separates the cheat sheet and skips custom sets', () => {
+  const store = memory();
+  recordDrill(store, drill('a'));
+  recordDrill(store, drill('b', { cheatSheet: true }));
+  recordDrill(store, drill('c', { preset: null }));
+  expect(loadHistory(store, drillCondition)).toEqual([
+    { runId: 'a', playedAt: '2026-01-01T00:00:00.000Z', accuracy: 0.8, avgMs: 900 },
+  ]);
+  expect(loadHistory(store, { ...drillCondition, cheatSheet: true }).map((e) => e.runId)).toEqual(['b']);
+  expect(listConditions(store)).toHaveLength(2);
+});
+
+test('the cheat sheet does not split reflex drills, which never show it', () => {
+  const store = memory();
+  const reflex = { ...drillSummary, mode: 'reflex' as const };
+  recordDrill(store, drill('a', { summary: reflex, cheatSheet: true }));
+  recordDrill(store, drill('b', { summary: reflex, cheatSheet: false }));
+  expect(listConditions(store)).toEqual([{ ...drillCondition, mode: 'reflex' }]);
+  expect(loadHistory(store, { ...drillCondition, mode: 'reflex' })).toHaveLength(2);
+});
+
+test('saving the same run again changes nothing, even under another condition', () => {
+  const store = memory();
+  recordMatch(store, match('a'));
+  recordMatch(store, match('a'));
+  recordMatch(store, match('a', { hintsUsed: true }));
+  recordDrill(store, drill('z'));
+  recordDrill(store, drill('z'));
+  expect(loadHistory(store, matchCondition)).toHaveLength(1);
+  expect(loadHistory(store, drillCondition)).toHaveLength(1);
+  expect(listConditions(store)).toHaveLength(2);
+});
+
+test('each condition keeps only its latest 100 entries', () => {
+  const store = memory();
+  recordDrill(store, drill('other'));
+  for (let i = 0; i < 101; i += 1) recordMatch(store, match(`r${i}`));
+  const entries = loadHistory(store, matchCondition);
+  expect(entries).toHaveLength(100);
+  expect(entries[0]!.runId).toBe('r1');
+  expect(entries[99]!.runId).toBe('r100');
+  expect(loadHistory(store, drillCondition)).toHaveLength(1);
+});
+
+test('corrupted or foreign history values are ignored and can be saved over', () => {
+  const good = { runId: 'ok', playedAt: 'x', readRate: 1, neutralRate: 1 };
+  const values = [
+    '{oops',
+    'null',
+    '42',
+    '{"a":1}',
+    '[null,1,"x",[],{}]',
+    JSON.stringify([{ condition: { kind: 'nope' }, entries: [good] }]),
+    JSON.stringify([{ condition: matchCondition, entries: 'x' }]),
+    JSON.stringify([{ condition: matchCondition, entries: [null, { runId: 1 }, { ...good, readRate: 'high' }] }]),
+  ];
+  for (const value of values) {
+    const store = memory({ 'ccd.v1.history': value });
+    expect(listConditions(store)).toEqual([]);
+    expect(loadHistory(store, matchCondition)).toEqual([]);
+    recordMatch(store, match('new'));
+    expect(loadHistory(store, matchCondition).map((e) => e.runId)).toEqual(['new']);
+  }
+  const mixed = memory({
+    'ccd.v1.history': JSON.stringify([null, { condition: matchCondition, entries: [null, good] }]),
+  });
+  expect(loadHistory(mixed, matchCondition)).toEqual([good]);
 });
