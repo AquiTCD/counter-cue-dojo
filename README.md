@@ -24,6 +24,17 @@ mise tasks          # コマンド一覧
 
 ## 配信 (Cloudflare Pages)
 
-- ビルドコマンド: `pnpm exec tsc --noEmit && pnpm exec vite build`
-- 出力ディレクトリ: `dist`
-- Pages は `mise.toml` を読まないため、版は `.node-version` と `package.json` の `packageManager` にも指定している。版を変えるときは 3 か所をそろえる。
+公開 URL: https://counter-cue.solunita.net （`main` への push で本番に反映される）
+
+| 設定 | 値 |
+|---|---|
+| ビルドコマンド | `pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm exec vite build` |
+| 出力ディレクトリ | `dist` |
+| 環境変数 | `PNPM_VERSION=11.25.0` |
+| プレビューデプロイ | 無効（ブランチのプレビューは一般公開されるため） |
+| カスタムドメイン | `counter-cue.solunita.net` |
+| Web Analytics | 有効（「このアプリについて」で告知している） |
+
+- Pages は `mise.toml` を読まないため、版は `.node-version`、`package.json` の `packageManager`、環境変数 `PNPM_VERSION` にも指定する。版を変えるときはすべてそろえる。
+- 公開後の確認: `node scripts/smoke.mjs <url>` と `node scripts/offline-check.mjs <url>`。
+- 素材の利用条件は [docs/licenses.md](docs/licenses.md)。
