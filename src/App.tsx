@@ -3,7 +3,6 @@ import type { Match, MatchConfig } from './core/match';
 import { presetFor } from './core/presets';
 import { summarize, type Summary } from './core/summary';
 import {
-  appendLog,
   loadSettings,
   matchCondition,
   recordBest,
@@ -125,16 +124,6 @@ export function App() {
     const store = window.localStorage;
     const playedAt = new Date().toISOString();
     const packVersion = match.pack.version;
-    appendLog(store, {
-      ...match.config,
-      packId: match.pack.id,
-      packVersion,
-      playedAt,
-      neutralHits: match.neutralHits,
-      neutralMisses: match.neutralMisses,
-      voided: match.voided,
-      decisions: match.decisions,
-    });
     const saved = recordMatch(store, { runId, playedAt, config: match.config, packVersion, hintsUsed, summary });
     const condition = matchCondition(match.config, packVersion, hintsUsed);
     const previousBest = saved ? recordBest(store, condition, summary.readRate!) : null;

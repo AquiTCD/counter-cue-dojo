@@ -2,11 +2,10 @@ import { expect, test } from 'vitest';
 import type { DrillSummary } from './core/drill';
 import type { Summary } from './core/summary';
 import {
-  appendLog,
+  clearRecords,
   defaultSettings,
   listConditions,
   loadHistory,
-  loadLogs,
   loadSettings,
   matchCondition as toCondition,
   newRunId,
@@ -285,16 +284,17 @@ test('10 and 20 rep drills are separate series', () => {
 
 const customRules = { roundMs: 60_000, habits: ['guard', 'parry'], taskKinds: ['jump' as const] };
 
-test('custom matches are never recorded or logged', () => {
+test('custom matches are never recorded', () => {
   const store = memory();
   const config = { levelId: 'intro', rounds: 2, tempo: 'slow' as const, seed: 1, custom: customRules };
   expect(recordMatch(store, match('a', { config }))).toBe(false);
   expect(listConditions(store)).toEqual([]);
-  const log = { ...config, packId: 'sf6-offense', packVersion: 5, playedAt: 'x', neutralHits: 0, neutralMisses: 0, voided: false, decisions: [] };
-  appendLog(store, log);
-  expect(loadLogs(store)).toEqual([]);
-  appendLog(store, { ...log, custom: undefined });
-  expect(loadLogs(store)).toHaveLength(1);
+});
+
+test('deleting records clears every play result and keeps the settings', () => {
+  const removed: string[] = [];
+  expect(clearRecords({ removeItem: (key) => removed.push(key) })).toBe(true);
+  expect(removed).toEqual(['ccd.v1.history', 'ccd.v1.bestsByCondition', 'ccd.v1.bests', 'ccd.v1.logs']);
 });
 
 test('custom rules default to none and survive a round trip', () => {

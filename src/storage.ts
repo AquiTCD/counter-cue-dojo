@@ -1,5 +1,5 @@
 import type { DrillMode, DrillPresetId, DrillSummary } from './core/drill';
-import type { Decision, MatchConfig } from './core/match';
+import type { MatchConfig } from './core/match';
 import { taskKinds } from './core/neutral';
 import type { CustomRules } from './core/presets';
 import type { Tempo } from './core/scheduler';
@@ -10,7 +10,6 @@ import { sf6 } from './packs/sf6';
 export const schemaVersion = 1;
 export const currentLayoutVersion = 2;
 const prefix = `ccd.v${schemaVersion}.`;
-const logLimit = 50;
 const historyLimit = 100;
 
 /** 'lever': discrete direction buttons (a leverless/Hitbox-style control, what this game has
@@ -55,16 +54,6 @@ export const defaultSettings: Settings = {
   layoutVersion: currentLayoutVersion,
   customRules: null,
 };
-
-export interface MatchLog extends MatchConfig {
-  packId: string;
-  packVersion: number;
-  playedAt: string;
-  neutralHits: number;
-  neutralMisses: number;
-  voided: boolean;
-  decisions: Decision[];
-}
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -125,13 +114,6 @@ export function loadSettings(store: Store): Settings {
 }
 
 export const saveSettings = (store: Store, settings: Settings): void => write(store, 'settings', settings);
-
-export const loadLogs = (store: Store): MatchLog[] => read(store, 'logs', [], Array.isArray);
-
-export function appendLog(store: Store, log: MatchLog): void {
-  if (log.custom) return;
-  write(store, 'logs', [...loadLogs(store), log].slice(-logLimit));
-}
 
 /** Runs are only comparable within one condition, so each has its own series. */
 export interface MatchCondition {
@@ -313,4 +295,17 @@ export function loadHistory<C extends HistoryCondition>(store: Store, condition:
   const key = conditionKey(condition);
   const series = loadSeries(store).find((s) => conditionKey(s.condition) === key);
   return (series?.entries ?? []) as HistoryEntry<C>[];
+}
+
+/** Every key that holds play results. `logs` and `bests` are no longer written, but may still be there. */
+const recordKeys = ['history', bestsKey, 'bests', 'logs'];
+
+/** Deletes the play records and leaves the settings. Says whether storage allowed it. */
+export function clearRecords(store: Pick<Storage, 'removeItem'>): boolean {
+  try {
+    for (const key of recordKeys) store.removeItem(prefix + key);
+    return true;
+  } catch {
+    return false;
+  }
 }
