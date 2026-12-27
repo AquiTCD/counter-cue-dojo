@@ -45,8 +45,6 @@ export const timing = {
   offenseWindow: 1400,
   /** Extra round length for the intro level, so first-timers aren't rushed. */
   introBonusTime: 0,
-  /** The intro level's first stretch of each round is neutral tasks only, no offense. */
-  introGrace: 15_000,
 };
 
 const forwardSpeed = 55; // distance units / sec
@@ -190,7 +188,6 @@ export class Match {
     appearance: number;
   } | null = null;
   private lastKeiseiAt = -Infinity;
-  private roundNeutralStartedAt = -Infinity;
   private shown: string[] = [];
   private history: Record<string, Observed[]> = {};
   private lastSeenAt: Record<string, number> = {};
@@ -362,7 +359,6 @@ export class Match {
         if (elapsed >= this.roundStartDuration()) {
           const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
           this.roundEndsAt = now + timing.round + bonus;
-          this.roundNeutralStartedAt = now;
           // Fresh distance curve each round; only this reset carries no memory of the last round.
           this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
           this.playerDistanceOffset = 0;
@@ -567,11 +563,6 @@ export class Match {
     }
   }
 
-  /** Whether the intro level's opening stretch of this round should stay task-only, no offense. */
-  private inGrace(now: number): boolean {
-    return this.level.id === 'intro' && now - this.roundNeutralStartedAt < timing.introGrace;
-  }
-
   /** Whether a fresh light press right now would land as a keisei poke. The UI hints off this too. */
   canPokeNow(now: number): boolean {
     return (
@@ -580,7 +571,6 @@ export class Match {
       this.pendingHeavyPoke === null &&
       now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
-      !this.inGrace(now) &&
       !this.inWindup(now) &&
       canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
     );
@@ -594,7 +584,6 @@ export class Match {
       this.pendingHeavyPoke === null &&
       now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
-      !this.inGrace(now) &&
       !this.inWindup(now) &&
       now - (this.lastTask?.at ?? -Infinity) >= keiseiCooldownAfterTask &&
       now - this.lastHeavyPokeAt >= heavyPokeCooldown &&
@@ -627,7 +616,7 @@ export class Match {
     this.lastTask = reason ? { result, at: now, kind, reason } : { result, at: now, kind };
     this.scheduleUpcoming(now);
     // Pushes the next wind-up out past the window too, so it opens after finishTask sets it.
-    if (result === 'hit' && !this.inGrace(now)) {
+    if (result === 'hit') {
       this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
       this.openOffenseWindow(now, routeSlot[kind], 0, routeCutIn[kind]);
     }

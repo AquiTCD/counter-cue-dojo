@@ -259,7 +259,6 @@ export function HowTo({ onClose }: { onClose: () => void }) {
           <section className="howto-card">
             <h3>入門レベルの補助</h3>
             <ul>
-              <li>最初の15秒は差し合いだけ（攻めボタンは光らない）</li>
               <li>決着時に次の最適手ガイドを表示（右上「ヒント」で切替）</li>
               <li>N を外した時は原因と正解ボタンを表示</li>
             </ul>

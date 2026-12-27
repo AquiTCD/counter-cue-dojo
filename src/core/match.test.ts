@@ -49,7 +49,6 @@ describe('match flow', () => {
 
   test('choices open no sooner than 700ms after the last neutral task', () => {
     for (let seed = 0; seed < 100; seed++) {
-      // 'middle' keeps this test clear of the intro-only opening grace.
       const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
       let taskAt = -Infinity;
       let now = 0;
@@ -167,7 +166,6 @@ describe('offense window', () => {
       whiff: 'sweepCombo',
     };
     for (const kind of ['jump', 'rush', 'whiff'] as const) {
-      // The intro level's opening grace suppresses the window; use 'middle' to test routing alone.
       const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
       let now = 0;
       while (match.task === null) match.tick((now += 10));
@@ -214,7 +212,6 @@ describe('offense window', () => {
 
   test('keisei resolves to B in a 1-round match without crashing (C1)', () => {
     for (let seed = 0; seed < 50; seed++) {
-      // 'middle', not 'intro', to isolate this from the intro-only opening grace.
       const match = new Match(sf6, { levelId: 'middle', rounds: 1, tempo: 'slow', seed }, 0);
       let now = 0;
       while (match.task === null) match.tick((now += 10));
@@ -250,7 +247,6 @@ describe('offense window', () => {
   });
 
   test('a light press right after a task ends is too soon to be a keisei, but fine once cooled down (H3)', () => {
-    // 'middle', not 'intro': isolates this from the intro-only opening grace.
     const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
     let now = 0;
     while (match.task === null) match.tick((now += 10));
@@ -532,25 +528,13 @@ describe('intro level adjustments', () => {
     }
   });
 
-  test('the opening grace keeps the offense window from opening on the intro level', () => {
+  test('the very first counter on the intro level already opens the offense window', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     while (match.task === null) match.tick((now += 10));
     match.task!.kind = 'rush';
     match.press('light', now);
     expect(match.lastTask?.result).toBe('hit');
-    expect(match.offenseWindowUntil).toBeNull();
-  });
-
-  test('the grace lifts once timing.introGrace has passed', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    now += timing.introGrace;
-    match.tick(now);
-    while (match.task === null) match.tick((now += 10));
-    match.task!.kind = 'rush';
-    match.press('light', now);
     expect(match.offenseWindowUntil).not.toBeNull();
   });
 
