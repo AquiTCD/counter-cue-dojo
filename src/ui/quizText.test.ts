@@ -18,18 +18,26 @@ function turnOf(option: 'meaty' | 'throw' | 'shimmy', habit: string, mix: Mix = 
 }
 
 describe('advice after a choice', () => {
-  test('says the judgement was right when the best option met a rare answer', () => {
-    const text = adviceText(sf6, intro, turnOf('shimmy', 'mash'));
-    expect(text).toContain('シミー');
-    expect(text).toContain('判断は正解');
-    expect(text).toContain('最速暴れ');
+  test('puts a best choice that missed down to the odds, not to chance', () => {
+    const text = adviceText(sf6, intro, turnOf('shimmy', 'guard'));
+    expect(text).toContain('ガード（28%）には△。それでも平均ではこの手が一番');
+    expect(text).not.toContain('判断は正解');
+    expect(text).not.toContain('たまたま');
+    expect(adviceText(sf6, intro, turnOf('shimmy', 'mash'))).toContain('最速暴れ（29%）には×');
+  });
+
+  test('explains every option that ties for best', () => {
+    const mix: Mix = { guard: 0.5, delayTech: 0, mash: 0.5, reversal: 0 };
+    expect(adviceText(sf6, intro, turnOf('meaty', 'guard', mix))).toBe(
+      '重ね打撃は最速暴れ（50%）に◎、投げはガード・最速暴れ（計100%）に○。どちらも期待値1.0。ガード（50%）には△。それでも平均では一番の手',
+    );
   });
 
   test('points to the better option without grading the player', () => {
     const text = adviceText(sf6, intro, turnOf('meaty', 'guard'));
     expect(text).toContain('シミー');
     expect(text).toContain('0.4');
-    expect(text).not.toContain('判断は正解');
+    expect(text).not.toContain('平均ではこの手が一番');
   });
 });
 

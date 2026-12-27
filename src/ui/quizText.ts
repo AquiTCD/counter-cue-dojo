@@ -2,6 +2,7 @@ import { bestChoices, expectedValues, percents, rounded, type Turn } from '../co
 import { cellOf } from '../core/judge';
 import type { Grade, Level, OptionId, Pack } from '../core/types';
 import { observationLabels } from '../packs/sf6';
+import { gradeMarks } from './text';
 
 /** What an opponent holding each habit is trying to do. */
 const wishes: Record<string, string> = {
@@ -31,29 +32,47 @@ export function reasonText(pack: Pack, cause: Turn | null): string {
   return `${seen} → 相手は次、${wants}（${rest}）`;
 }
 
-/** Ties the odds the choice was made against to the option worth taking. */
+/** Ties the odds the choice was made against to the options worth taking. */
 export function adviceText(pack: Pack, level: Level, turn: Turn): string {
   const best = bestChoices(pack, level, turn.before);
   const values = expectedValues(pack, level, turn.before);
   const shares = percents(turn.before);
-  const top = best[0]!;
-  const names = best.map((id) => optionLabel(pack, id)).join('・');
+  const value = valueText(values[best[0]!]!);
 
-  const matching = (grades: Grade[]) =>
-    Object.keys(turn.before).filter((h) => shares[h]! > 0 && grades.includes(cellOf(pack, h, top).grade));
-  const wins = matching(['gain', 'big']);
-  const winShare = wins.reduce((sum, h) => sum + shares[h]!, 0);
-  let odds = `${names}が期待値${valueText(values[top]!)}で一番`;
-  if (best.length === 1 && wins.length > 0) {
-    odds = `${names}は${wins.map((h) => habitLabel(pack, h)).join('・')}（計${winShare}%）に勝てて、期待値${valueText(values[top]!)}で一番`;
+  const matching = (option: OptionId, grades: Grade[]) =>
+    Object.keys(turn.before).filter((h) => shares[h]! > 0 && grades.includes(cellOf(pack, h, option).grade));
+  const listed = (habits: string[]) => {
+    const total = habits.reduce((sum, h) => sum + shares[h]!, 0);
+    return `${habits.map((h) => habitLabel(pack, h)).join('・')}（${habits.length > 1 ? '計' : ''}${total}%）`;
+  };
+  /** Which habits an option beats, strongest result first. */
+  const beats = (option: OptionId) => {
+    const parts = (['big', 'gain'] as const)
+      .map((grade) => ({ grade, habits: matching(option, [grade]) }))
+      .filter(({ habits }) => habits.length > 0)
+      .map(({ grade, habits }) => `${listed(habits)}に${gradeMarks[grade]}`);
+    return `${optionLabel(pack, option)}は${parts.join('と') || '勝てる相手なし'}`;
+  };
+
+  let odds: string;
+  if (best.length > 1) {
+    odds = `${best.map(beats).join('、')}。${best.length > 2 ? 'どれも' : 'どちらも'}期待値${value}`;
+  } else {
+    const top = best[0]!;
+    const wins = matching(top, ['big', 'gain']);
+    const name = optionLabel(pack, top);
+    odds =
+      wins.length > 0
+        ? `${name}は${listed(wins)}に勝てて、期待値${value}で一番`
+        : `${name}が期待値${value}で一番`;
   }
 
   const good = turn.grade === 'gain' || turn.grade === 'big';
   const habit = habitLabel(pack, turn.habit);
   if (best.includes(turn.option)) {
-    return good
-      ? `${odds}。読みどおり${habit}に刺さった`
-      : `${odds}。判断は正解で、相手がたまたま${habit}（${shares[turn.habit]}%）だった`;
+    if (good) return `${odds}。読みどおり${habit}に刺さった`;
+    const still = best.length > 1 ? '一番の手' : 'この手が一番';
+    return `${odds}。${habit}（${shares[turn.habit]}%）には${gradeMarks[turn.grade]}。それでも平均では${still}`;
   }
   const chosen = `${optionLabel(pack, turn.option)}は${valueText(values[turn.option]!)}`;
   return good ? `今回は通ったけれど、${chosen}。${odds}` : `${odds}。${chosen}`;

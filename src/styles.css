@@ -2262,8 +2262,8 @@ button {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-top: 6px;
+  gap: 3px;
+  padding-top: 4px;
   font-family: var(--font-ui);
   font-weight: 700;
 }
@@ -2326,11 +2326,11 @@ button {
 }
 
 .quiz-table.answered .quiz-row > span {
-  min-height: 32px;
+  min-height: 28px;
 }
 
 .quiz-table.answered .quiz-row-head > span {
-  min-height: 32px;
+  min-height: 30px;
 }
 
 .quiz-row > .quiz-option {

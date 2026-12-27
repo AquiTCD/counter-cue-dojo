@@ -48,8 +48,11 @@ export function percents(mix: Mix): Record<string, number> {
 /** What the opponent switches to after this option beat this habit. */
 export function counterHabits(pack: Pack, level: Level, habit: string, option: OptionId): string[] {
   const rule = pack.adaptations.find((a) => a.option === option && a.from.includes(habit));
-  const targets = rule?.to.filter((id) => id in level.habitWeights) ?? [];
-  return targets.length > 0 ? targets : fallbackCounters;
+  const inLevel = (ids: readonly string[]) => ids.filter((id) => id in level.habitWeights);
+  const targets = inLevel(rule?.to ?? []);
+  if (targets.length > 0) return targets;
+  // Mash loses to the same meaty that caught the jump, so it is no answer to it.
+  return inLevel(habit === 'fastJump' && option === 'meaty' ? ['guard', 'parry'] : fallbackCounters);
 }
 
 /** The mix on the next wake-up, once the opponent has seen how this one went. */

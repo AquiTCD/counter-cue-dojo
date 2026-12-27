@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { percents, Quiz } from '../core/quiz';
+import { percents, Quiz, type Mix } from '../core/quiz';
 import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
@@ -7,6 +7,68 @@ import { observationFeedback, playScheduled } from './feedback';
 import { QuizTable } from './QuizTable';
 import { adviceText, habitLabel, reasonText } from './quizText';
 import { gradeMarks } from './text';
+
+/** The table and what it says about the last choice. */
+export function QuizLesson({
+  quiz,
+  onChoose,
+  onNext,
+}: {
+  quiz: Quiz;
+  onChoose: (option: OptionId) => void;
+  onNext: () => void;
+}) {
+  const { level, mix, turn } = quiz;
+  return (
+    <div className="quiz-learn">
+      <p className="quiz-why">{reasonText(sf6, quiz.cause)}</p>
+      <QuizTable pack={sf6} level={level} mix={mix} turn={turn} onChoose={onChoose} />
+      {turn ? (
+        <div className="quiz-feedback">
+          <dl role="status">
+            <dt>結果</dt>
+            <dd>
+              <strong className={turn.grade}>{gradeMarks[turn.grade]}</strong> {observationLabels[turn.observation]}
+              （相手は{habitLabel(sf6, turn.habit)}）
+            </dd>
+            <dt>今回はこう</dt>
+            <dd>{adviceText(sf6, level, turn)}</dd>
+            <dt>相手の次</dt>
+            <dd>
+              {/* After a △ the table above already shows these odds. */}
+              {turn.grade !== 'none' && <NextMix mix={turn.after} />}
+              {reasonText(sf6, turn)}
+            </dd>
+          </dl>
+          <button className="button primary" onClick={onNext}>
+            次へ
+          </button>
+        </div>
+      ) : (
+        <p className="quiz-legend">
+          出したい行を押す。期待値は目安（◎=2 ○=1 △=0 ×=-1 を相手の割合で平均、★が最大）
+          <br />
+          ※簡略版。実戦の相手は同じ手を重ねると変えてくる。シミーは何か見てから出すほど高く評価される
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NextMix({ mix }: { mix: Mix }) {
+  const shares = percents(mix);
+  return (
+    <span className="quiz-next-mix">
+      {Object.keys(mix)
+        .filter((habit) => mix[habit]! > 0)
+        .map((habit) => (
+          <span key={habit}>
+            {habitLabel(sf6, habit)} <b>{shares[habit]}%</b>
+          </span>
+        ))}
+    </span>
+  );
+}
 
 export function QuizScreen({
   levelId,
@@ -22,7 +84,7 @@ export function QuizScreen({
   const [quiz] = useState(() => new Quiz(sf6, levelId, Date.now() >>> 0));
   const [, setVersion] = useState(0);
   const refresh = () => setVersion((v) => v + 1);
-  const { level, mix, turn } = quiz;
+  const { level } = quiz;
   const slot = sf6.slots[0]!;
 
   const choose = (option: OptionId) => {
@@ -39,8 +101,6 @@ export function QuizScreen({
     quiz.next();
     refresh();
   };
-
-  const nextShares = turn ? percents(turn.after) : null;
 
   const guideSteps = [
     {
@@ -252,43 +312,7 @@ export function QuizScreen({
             </div>
           </div>
         ) : (
-          <div className="quiz-learn">
-            <p className="quiz-why">{reasonText(sf6, quiz.cause)}</p>
-            <QuizTable pack={sf6} level={level} mix={mix} turn={turn} onChoose={choose} />
-            {turn && nextShares ? (
-              <div className="quiz-feedback">
-                <dl role="status">
-                  <dt>結果</dt>
-                  <dd>
-                    <strong className={turn.grade}>{gradeMarks[turn.grade]}</strong>{' '}
-                    {observationLabels[turn.observation]}（相手は{habitLabel(sf6, turn.habit)}）
-                  </dd>
-                  <dt>今回はこう</dt>
-                  <dd>{adviceText(sf6, level, turn)}</dd>
-                  <dt>相手の次</dt>
-                  <dd>
-                    <span className="quiz-next-mix">
-                      {Object.keys(turn.after)
-                        .filter((habit) => turn.after[habit]! > 0)
-                        .map((habit) => (
-                          <span key={habit}>
-                            {habitLabel(sf6, habit)} <b>{nextShares[habit]}%</b>
-                          </span>
-                        ))}
-                    </span>
-                    {reasonText(sf6, turn)}
-                  </dd>
-                </dl>
-                <button className="button primary" onClick={next}>
-                  次へ
-                </button>
-              </div>
-            ) : (
-              <p className="quiz-legend">
-                出したい行を押す。期待値は目安（◎=2 ○=1 △=0 ×=-1 を相手の割合で平均、★が最大）
-              </p>
-            )}
-          </div>
+          <QuizLesson quiz={quiz} onChoose={choose} onNext={next} />
         )}
       </div>
     </div>
