@@ -365,6 +365,10 @@ describe('stageView', () => {
     expect(at('reversal', false, 350).foe.pose).toBe('reversal');
     expect(at('reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
     expect(at('reversalWhiff', true, 780).foePunishable).toBe(true);
+    const dpBlock = at('reversalWhiff', true, 400);
+    expect(dpBlock.me.pose).toBe('guard');
+    expect(dpBlock.meHitFlash).toBe(0);
+    expect(dpBlock.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
     expect(at('jumpCaught', true, 400).me.pose).toBe('heavy');
     expect(at('teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
     const jabBlock = at('jabHit', false, 400);

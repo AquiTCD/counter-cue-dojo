@@ -106,7 +106,10 @@ export function DrillScreen({
     if (event.type === 'shimmyBait') {
       const obs = event.prompt.observation;
       if (obs === 'parryWhiff') play('parry', { gain: 0.65, rate: 0.9 });
-      else if (obs === 'reversalWhiff') play('reversal', { gain: 0.78 });
+      else if (obs === 'reversalWhiff') {
+        play('reversal', { gain: 0.78 });
+        play('soft', { delaySec: 0.16 });
+      }
       else play('whiffSwing');
       addJuice({ trauma: 0.25, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.14 });
     } else if (event.type === 'resolved') {
@@ -550,7 +553,7 @@ export function DrillScreen({
             {shimmyPrompt.observation === 'parryWhiff'
               ? 'パリィ空振り！ → 投でパニカン！'
               : shimmyPrompt.observation === 'reversalWhiff'
-                ? '無敵スカり！ → 強で確反！'
+                ? '無敵をガード！ → 強で確反！'
                 : '投げスカり！ → 強で確反！'}
           </span>
           <div className="shimmy-bar">

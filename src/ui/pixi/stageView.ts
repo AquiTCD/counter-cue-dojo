@@ -507,16 +507,15 @@ export function projectObservation(
     }
 
     case 'reversalWhiff': {
-      me =
-        p < 0.32
-          ? walkStand(300 - easeOutCubic(clamp01(p / 0.32)) * 74, -1, now)
-          : { ...defaultFighter('crouch', 226), rimColor: cyanColor };
+      // A step back does not clear a reversal: it lands on a standing guard, and the foe falls open.
+      const step = easeOutCubic(clamp01(p / 0.3));
+      me = { ...defaultFighter('guard', 300 - step * 46), rimColor: guardBlue };
       const arc = Math.sin(clamp01(p / 0.72) * Math.PI);
       const landed = p >= 0.72;
       foe = {
-        ...defaultFighter(landed ? 'windup' : 'reversal', 420 - Math.min(1, p / 0.72) * 18),
-        y: -arc * 148,
-        shadowScale: 1 - arc * 0.56,
+        ...defaultFighter(landed ? 'windup' : 'reversal', 420 - step * 62),
+        y: -arc * 96,
+        shadowScale: 1 - arc * 0.4,
         aura: landed ? 0 : 0.85 * (1 - p * 0.6),
         auraColor: 0xff6b1a,
         rimColor: landed ? goldColor : 0xff5a1a,
@@ -524,6 +523,7 @@ export function projectObservation(
       };
       if (landed) foePunishable = true;
       vfx.push({ kind: 'flamePillar', x: foe.x, y: 0, height: 225, color: 0xff5a1a, progress: clamp01(p / 0.75) });
+      vfx.push({ kind: 'shield', x: me.x + 36, y: -96, radius: 58, color: guardBlue, progress: clamp01(p / 0.8), style: 'guard' });
       if (verdict === 'read' && p > 0.3) {
         speedlines = 0.7 * (1 - (p - 0.3) / 0.7);
         darkness = 0.35 * (1 - (p - 0.3) / 0.7);
@@ -843,7 +843,7 @@ export function drillStageView(drill: DrillStageInput, now: number): StageView {
   if (phase === 'shimmyConfirm' && drill.shimmyPrompt) {
     const p = clamp01((now - drill.shimmyPrompt.startedAt) / Math.max(1, drill.shimmyPrompt.deadlineAt - drill.shimmyPrompt.startedAt));
     const vfx: StageVfx[] = [];
-    const me: StageFighterView = {
+    let me: StageFighterView = {
       ...defaultFighter('heavy-windup', 236),
       aura: 0.45 + 0.35 * Math.sin(p * Math.PI),
       auraColor: goldColor,
@@ -853,13 +853,16 @@ export function drillStageView(drill: DrillStageInput, now: number): StageView {
       foe = { ...defaultFighter('parry', 420), punishable: true, rimColor: parryIce };
       vfx.push({ kind: 'shield', x: 392, y: -96, radius: 56, color: parryIce, progress: Math.min(0.6, p), style: 'parry' });
     } else if (drill.shimmyPrompt.observation === 'reversalWhiff') {
+      const blocking = p < 0.55;
+      if (blocking) me = { ...defaultFighter('guard', 254), rimColor: guardBlue };
       foe = {
-        ...defaultFighter('reversal', 420),
-        y: -Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5) * 34,
+        ...defaultFighter(blocking ? 'reversal' : 'windup', 358),
+        y: -Math.sin(Math.min(1, p / 0.55) * Math.PI) * 72,
         punishable: true,
         rimColor: goldColor,
       };
-      vfx.push({ kind: 'flamePillar', x: 420, y: 0, height: 210, color: 0xff5a1a, progress: Math.min(0.8, p) });
+      vfx.push({ kind: 'flamePillar', x: 358, y: 0, height: 210, color: 0xff5a1a, progress: Math.min(0.8, p) });
+      vfx.push({ kind: 'shield', x: 290, y: -96, radius: 58, color: guardBlue, progress: Math.min(1, p / 0.55), style: 'guard' });
     } else {
       foe = {
         ...defaultFighter('throw-whiff', 420 - Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5) * 34),
@@ -1032,15 +1035,18 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       foe = { ...defaultFighter('parry', 420), punishable: true, aura: 0.65, auraColor: parryIce, rimColor: parryIce };
       vfx.push({ kind: 'shield', x: 396, y: -98, radius: 56, color: parryIce, progress: p * 0.55, style: 'parry' });
     } else if (prompt.observation === 'reversalWhiff') {
-      const arc = Math.sin(Math.min(1, p * 1.4) * Math.PI);
+      const blocking = p < 0.55;
+      if (blocking) me = { ...me, pose: 'guard', rimColor: guardBlue };
+      const arc = Math.sin(Math.min(1, p / 0.55) * Math.PI);
       foe = {
-        ...defaultFighter(p < 0.55 ? 'reversal' : 'windup', 420),
-        y: -arc * 108,
-        shadowScale: 1 - arc * 0.4,
+        ...defaultFighter(blocking ? 'reversal' : 'windup', 420 - stepBack * 62),
+        y: -arc * 72,
+        shadowScale: 1 - arc * 0.3,
         punishable: true,
         rimColor: goldColor,
       };
-      vfx.push({ kind: 'flamePillar', x: 420, y: 0, height: 210, color: 0xff5a1a, progress: Math.min(0.8, p) });
+      vfx.push({ kind: 'flamePillar', x: foe.x, y: 0, height: 210, color: 0xff5a1a, progress: Math.min(0.8, p) });
+      vfx.push({ kind: 'shield', x: me.x + 36, y: -96, radius: 58, color: guardBlue, progress: Math.min(1, p / 0.55), style: 'guard' });
     } else {
       foe = {
         ...defaultFighter('throw-whiff', 420 - Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5) * 34),

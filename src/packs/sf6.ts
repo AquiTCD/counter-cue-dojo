@@ -120,7 +120,7 @@ export const observationLabels: Record<string, string> = {
   jabHit: '最速暴れをガードさせられた',
   lateJab: '遅れて小技を振ってきた',
   reversal: '無敵暴れを食らった',
-  reversalWhiff: '無敵暴れがスカった',
+  reversalWhiff: '無敵暴れをガードした',
   jumpCaught: '飛びを打撃で落とした',
   jumped: '飛ばれた',
   jumpedAway: '飛んで逃げられた',

@@ -179,7 +179,7 @@ export function observationFeedback(
       break;
     case 'reversalWhiff':
       result = {
-        sounds: [{ sound: 'reversal', gain: 0.78 }],
+        sounds: [{ sound: 'reversal', gain: 0.78 }, { sound: 'soft', delaySec: 0.16 }],
         juice: {
           trauma: isRead ? 0.82 : 0.42,
           stopMs: isRead ? 85 : 0,
