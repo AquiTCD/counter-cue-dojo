@@ -1,4 +1,5 @@
 import type { Verdict } from '../core/judge';
+import type { MissReason } from '../core/match';
 import type { Grade } from '../core/types';
 
 export const gradeMarks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '×' };
@@ -15,10 +16,11 @@ export const verdictLabels: Record<Verdict, string> = {
 
 export const percent = (rate: number | null): string => (rate === null ? '―' : `${Math.round(rate * 100)}%`);
 
-export const failureReasonLabels: Record<'late' | 'wrongButton' | 'early', string> = {
+export const failureReasonLabels: Record<MissReason, string> = {
   late: '遅い',
   wrongButton: 'ボタン違い',
   early: '早すぎ',
+  paused: '一時停止',
 };
 
 export const taskCorrectInputLabels: Record<'jump' | 'rush' | 'whiff', string> = {

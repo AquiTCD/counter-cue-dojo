@@ -76,6 +76,9 @@ export type Phase =
   | 'roundBreak'
   | 'matchResult';
 
+/** Why a neutral task was missed; `paused` is a pause by hand once the foe's motion showed. */
+export type MissReason = 'late' | 'wrongButton' | 'early' | 'paused';
+
 export interface ShimmyPrompt {
   observation: 'techWhiff' | 'parryWhiff' | 'reversalWhiff';
   requiredControl: 'heavy' | 'throw';
@@ -145,8 +148,7 @@ export class Match {
   roundEndsAt = 0;
   slot: Slot | null = null;
   task: NeutralTask | null = null;
-  lastTask: { result: 'hit' | 'miss'; at: number; kind: TaskKind; reason?: 'late' | 'wrongButton' | 'early' } | null =
-    null;
+  lastTask: { result: 'hit' | 'miss'; at: number; kind: TaskKind; reason?: MissReason } | null = null;
   neutralHits = 0;
   neutralMisses = 0;
   /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
@@ -489,7 +491,7 @@ export class Match {
       const seen = this.task?.kind ?? this.woundUpKind(now);
       if (byHand && seen) {
         this.neutralMisses += 1;
-        this.lastTask = { result: 'miss', at: now, kind: seen };
+        this.lastTask = { result: 'miss', at: now, kind: seen, reason: 'paused' };
         this.events.push({ type: 'task', result: 'miss' });
       }
       this.task = null;

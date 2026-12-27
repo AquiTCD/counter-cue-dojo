@@ -1038,7 +1038,7 @@ describe('interrupting', () => {
     match.interrupt(now(), true);
     expect(match.task).toBeNull();
     expect(match.neutralMisses).toBe(1);
-    expect(match.lastTask).toEqual({ result: 'miss', at: now(), kind });
+    expect(match.lastTask).toEqual({ result: 'miss', at: now(), kind, reason: 'paused' });
     expect(match.drainEvents()).toEqual([{ type: 'task', result: 'miss' }]);
     expect(match.voided).toBe(false);
   });
@@ -1062,7 +1062,7 @@ describe('interrupting', () => {
     match.interrupt(now(), true);
     match.interrupt(now(), true);
     expect(match.neutralMisses).toBe(before + 1);
-    expect(match.lastTask).toMatchObject({ result: 'miss', at: now(), kind });
+    expect(match.lastTask).toEqual({ result: 'miss', at: now(), kind, reason: 'paused' });
     expect(match.drainEvents()).toEqual([{ type: 'task', result: 'miss' }]);
     expect(match.upcomingTask!.at).toBeGreaterThan(at);
     expect(match.voided).toBe(false);
