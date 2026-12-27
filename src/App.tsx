@@ -3,6 +3,7 @@ import type { Match, MatchConfig } from './core/match';
 import { summarize, type Summary } from './core/summary';
 import { appendLog, loadSettings, modeKey, recordBest, saveSettings, type Settings } from './storage';
 import { checkForPwaUpdate } from './pwaUpdate';
+import { AboutScreen } from './ui/AboutScreen';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { DrillScreen } from './ui/DrillScreen';
 import { GameScreen } from './ui/GameScreen';
@@ -14,7 +15,7 @@ const WIDTH = 844;
 const HEIGHT = 390;
 
 type View =
-  | { name: 'title' | 'setup' | 'drill' | 'quiz' }
+  | { name: 'title' | 'setup' | 'drill' | 'quiz' | 'about' }
   | { name: 'howTo'; next: 'title' | 'setup' }
   | { name: 'game'; config: MatchConfig }
   | { name: 'result'; config: MatchConfig; summary: Summary; previousBest: number | null };
@@ -104,8 +105,10 @@ export function App() {
             onQuiz={() => setView({ name: 'quiz' })}
             onHowTo={() => setView({ name: 'howTo', next: 'title' })}
             onToggleSound={() => update({ ...settings, sound: !settings.sound })}
+            onAbout={() => setView({ name: 'about' })}
           />
         )}
+        {view.name === 'about' && <AboutScreen onClose={() => setView({ name: 'title' })} />}
         {view.name === 'howTo' && (
           <HowTo
             onClose={() => {

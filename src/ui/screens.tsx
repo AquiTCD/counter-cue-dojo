@@ -62,6 +62,7 @@ export function Title(props: {
   onQuiz: () => void;
   onHowTo: () => void;
   onToggleSound: () => void;
+  onAbout: () => void;
 }) {
   const updateStatus = useSyncExternalStore(subscribePwaUpdate, getPwaUpdateStatus);
   return (
@@ -100,6 +101,20 @@ export function Title(props: {
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 9h4l5-4v14l-5-4H4z" />
             <path d={props.sound ? 'M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'} />
+          </svg>
+        </button>
+        <button
+          className="title-util"
+          aria-label="このアプリについて"
+          onClick={() => {
+            unlockAudio();
+            play('uiClick');
+            props.onAbout();
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v6M12 7.5v.01" />
           </svg>
         </button>
       </div>
