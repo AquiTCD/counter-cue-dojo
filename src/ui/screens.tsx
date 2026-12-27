@@ -416,9 +416,9 @@ export function Setup(props: {
               name="本数"
               value={settings.rounds}
               options={[
-                [1, '1戦(お試し)'],
-                [2, '2戦'],
-                [3, '3戦'],
+                [1, '1本(お試し)'],
+                [2, '2本'],
+                [3, '3本'],
               ]}
               onChange={(rounds) => onChange({ ...settings, rounds })}
             />

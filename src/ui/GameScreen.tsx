@@ -506,7 +506,7 @@ export function GameScreen({
     banner = (
       <div className={showScout ? 'banner with-scout' : 'banner'}>
         <span className="banner-en">いざ尋常に</span>
-        <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
+        <span className="banner-ja">{roundKanji[match.round] ?? match.round}本目</span>
         {showScout && (
           <div className="scout-card with-guide" role="status">
             <span className="scout-title">相手の癖</span>
@@ -563,7 +563,7 @@ export function GameScreen({
             <span className="fighter-tag p1">
               己 <small>YOU</small>
             </span>
-            <span className="round-orbs" aria-label={`第 ${match.round} / ${config.rounds} 戦`}>
+            <span className="round-orbs" aria-label={`${config.rounds}本中の${match.round}本目`}>
               {Array.from({ length: config.rounds }, (_, i) => (
                 <i
                   key={i}

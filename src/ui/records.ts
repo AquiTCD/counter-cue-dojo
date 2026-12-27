@@ -9,7 +9,7 @@ export function conditionLabel(c: HistoryCondition, packVersion: number): { titl
   let detail: string[];
   if (c.kind === 'match') {
     title = `実戦・${levelLabel(c.levelId)}`;
-    detail = [`${c.rounds}戦`, c.tempo === 'slow' ? '遅い' : '速い'];
+    detail = [`${c.rounds}本`, c.tempo === 'slow' ? '遅い' : '速い'];
     if (c.levelId === 'intro') detail.push(c.hints ? 'ヒントあり' : 'ヒントなし');
   } else {
     title = `${c.mode === 'reflex' ? '型打ち' : '記憶連戦'}・${levelLabel(c.levelId)}`;
