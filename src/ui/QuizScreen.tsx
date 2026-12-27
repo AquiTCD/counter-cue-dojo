@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { cellOf } from '../core/judge';
-import { Quiz } from '../core/quiz';
+import { cellOf, commonBest } from '../core/judge';
+import { Quiz, setSize } from '../core/quiz';
 import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
@@ -13,6 +13,9 @@ const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;
 const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)!.label;
+const slotKanji = (id: string) => sf6.slots.find((s) => s.id === id)!.kanji;
+const seenText = (seen: Quiz['seen']) =>
+  `見た反応: ${seen.map((s) => `${optionLabel(s.option)} → ${observationLabels[s.observation]}`).join(' / ')}`;
 
 export function QuizScreen({
   levelId,
@@ -25,7 +28,9 @@ export function QuizScreen({
 }) {
   const [tab, setTab] = useState<'guide' | 'quiz'>('guide');
   const [guideStep, setGuideStep] = useState(0);
-  const [quiz] = useState(() => new Quiz(sf6, levelId, Date.now() >>> 0));
+  const newQuiz = () => new Quiz(sf6, levelId, Date.now() >>> 0);
+  const [quiz, setQuiz] = useState(newQuiz);
+  const [showSummary, setShowSummary] = useState(false);
   const [hint, setHint] = useState(false);
   const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setVersion] = useState(0);
@@ -62,9 +67,9 @@ export function QuizScreen({
 
   const demoProbe: OptionId = level.optionIds.includes('meaty') ? 'meaty' : level.optionIds[0]!;
 
-  const runOpeningDemo = (withAudio: boolean) => {
-    if (quiz.seen.length > 0 || quiz.explanation) return;
-    const res = quiz.answer(demoProbe, { scouted: true });
+  const runOpeningDemo = (target: Quiz, withAudio: boolean) => {
+    if (target.seen.length > 0 || target.explanation) return;
+    const res = target.answer(demoProbe, { scouted: true });
     answeredAt.current = clockRef.current;
     const fb = observationFeedback(res.observation, null);
     if (withAudio) playScheduled(fb.sounds);
@@ -73,7 +78,7 @@ export function QuizScreen({
   };
 
   useEffect(() => {
-    runOpeningDemo(false);
+    runOpeningDemo(quiz, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -108,13 +113,27 @@ export function QuizScreen({
   const next = () => {
     unlockAudio();
     play('uiConfirm');
-    quiz.next();
     setHint(false);
+    if (quiz.done) {
+      setShowSummary(true);
+      return;
+    }
+    quiz.next();
     if (quiz.seen.length === 0 && !quiz.explanation) {
-      runOpeningDemo(true);
+      runOpeningDemo(quiz, true);
     } else {
       refresh();
     }
+  };
+
+  const restart = () => {
+    unlockAudio();
+    play('uiConfirm');
+    const fresh = newQuiz();
+    setQuiz(fresh);
+    setShowSummary(false);
+    setHint(false);
+    runOpeningDemo(fresh, true);
   };
 
   const now = clockRef.current;
@@ -266,14 +285,16 @@ export function QuizScreen({
               座学クイズ
             </button>
           </div>
-          {tab === 'quiz' ? (
+          {tab === 'quiz' && showSummary ? (
+            <span className="quiz-score">結果</span>
+          ) : tab === 'quiz' ? (
             <>
               <span className="seal small" style={{ background: slot.color }}>
                 {slot.kanji}
               </span>
               <strong>{slot.label}</strong>
               <span className="quiz-score">
-                正解 <strong>{quiz.correct}</strong> / {quiz.answered}
+                正解 <strong>{quiz.correct}</strong> / {quiz.answered}（全{setSize}回）
               </span>
             </>
           ) : (
@@ -348,6 +369,24 @@ export function QuizScreen({
               )}
             </div>
           </div>
+        ) : showSummary ? (
+          <div className="quiz-summary">
+            <p className="quiz-summary-score">
+              {setSize}回中 <strong>{quiz.correct}</strong> 回正解
+            </p>
+            <ol className="quiz-summary-list">
+              {quiz.log.map((entry, i) => (
+                <li key={i}>
+                  <strong className={entry.correct ? 'right' : 'wrong'}>{entry.correct ? '正解' : '不正解'}</strong>{' '}
+                  {slotKanji(entry.slotId)}・相手は{habitLabel(entry.habitId)}／{optionLabel(entry.option)}
+                  {!entry.correct && `（おすすめ: ${entry.advised.map(optionLabel).join('・')}）`}
+                </li>
+              ))}
+            </ol>
+            <button className="button primary" onClick={restart}>
+              もう一度
+            </button>
+          </div>
         ) : (
           <>
             <div className={`quiz-stance-banner ${isGuardSlot ? 'slot-b' : 'slot-a'}`} role="note">
@@ -393,7 +432,7 @@ export function QuizScreen({
           <div className="quiz-controls">
             <p className="quiz-note" role="status">
               {quiz.seen.length > 0
-                ? `見た反応: ${quiz.seen.map((s) => `${optionLabel(s.option)} → ${observationLabels[s.observation]}`).join(' / ')}`
+                ? seenText(quiz.seen)
                 : hint
                   ? 'この状況では、まだ何も見ていない'
                   : 'どれを選ぶ?'}
@@ -421,31 +460,54 @@ export function QuizScreen({
           <div className="quiz-answer" role="status">
             {explanation.informed ? (
               <>
+                <p>{seenText(explanation.seen)}</p>
+                <p>残る癖: {explanation.candidates.map(habitLabel).join('・')}</p>
                 <p>
-                  <strong className={explanation.correct ? 'right' : 'wrong'}>
-                    {explanation.correct ? '正解' : '不正解'}
-                  </strong>{' '}
-                  {gradeMarks[explanation.grade]} {observationLabels[explanation.observation]} ／ おすすめ:{' '}
-                  {explanation.advised.map(optionLabel).join('・')}
-                  {explanation.candidates.length > 1 && '（どれが相手でも損をしない）'}
-                </p>
-                <p className="quiz-reason">
-                  {explanation.candidates
-                    .map(
-                      (habit) =>
-                        `${habitLabel(habit)}なら ${explanation.advised
-                          .map((o) => `${optionLabel(o)}${gradeMarks[cellOf(sf6, habit, o).grade]}`)
-                          .join('・')}`,
-                    )
-                    .join(' / ')}
+                  おすすめ: {explanation.advised.map(optionLabel).join('・')}{' '}
+                  <span className="quiz-reason">
+                    {explanation.candidates
+                      .map(
+                        (habit) =>
+                          `${habitLabel(habit)}なら ${explanation.advised
+                            .map((o) => `${optionLabel(o)}${gradeMarks[cellOf(sf6, habit, o).grade]}`)
+                            .join('・')}`,
+                      )
+                      .join(' / ')}
+                  </span>
                 </p>
               </>
             ) : (
               <p className="quiz-demo-note">この反応を覚えて、次の読み合いで対策を選ぼう</p>
             )}
-            <button className="button primary" onClick={next}>
-              {explanation.informed ? '次へ' : '次へ（読み合いへ）'}
-            </button>
+            <div className="quiz-answer-foot">
+              {explanation.informed && (
+                <p>
+                  <strong className={explanation.correct ? 'right' : 'wrong'}>
+                    {explanation.correct ? '正解' : '不正解'}
+                  </strong>{' '}
+                  {gradeMarks[explanation.grade]} {observationLabels[explanation.observation]}
+                  {!explanation.correct &&
+                    explanation.seen.some((s) => s.option === explanation.option) &&
+                    commonBest(sf6, level, explanation.candidates).length === 0 &&
+                    '（同じ手では、もう見分けられない）'}
+                  {explanation.solved && (
+                    <span className="quiz-solved">
+                      {' '}
+                      相手の癖を読み切った！{quiz.done ? '' : '次は別の相手'}
+                    </span>
+                  )}
+                </p>
+              )}
+              <button className="button primary" onClick={next}>
+                {quiz.done
+                  ? '結果を見る'
+                  : explanation.solved
+                    ? '次の相手へ'
+                    : explanation.informed
+                      ? '次へ'
+                      : '次へ（読み合いへ）'}
+              </button>
+            </div>
           </div>
         )}
           </>
