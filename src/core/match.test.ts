@@ -538,6 +538,13 @@ describe('intro level adjustments', () => {
     expect(match.offenseWindowUntil).not.toBeNull();
   });
 
+  test('a poke is available at the very start of an intro round', () => {
+    const match = new Match(sf6, config, 0);
+    let now = 0;
+    while (match.phase === 'roundStart') match.tick((now += 10));
+    expect(match.canPokeNow(now)).toBe(true);
+  });
+
   test('a timed-out task reports reason "late"', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
