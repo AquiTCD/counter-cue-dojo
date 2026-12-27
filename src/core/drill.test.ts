@@ -223,15 +223,13 @@ describe('Drill (interrupted by a pause)', () => {
     drill.release(control);
   };
 
-  it('deals another habit with its full time, and records nothing for the paused one', () => {
+  it('deals again with the full time, and records nothing for the paused one', () => {
     for (let seed = 0; seed < 30; seed += 1) {
       const drill = new Drill(sf6, 'intro', 'reflex', seed, 0, 5);
-      const paused = drill.habitId;
       drill.tick(1000);
       drill.interrupt();
       drill.resume(1000);
       expect(drill.phase).toBe('prompt');
-      expect(drill.habitId).not.toBe(paused);
       expect(drill.phaseStartedAt).toBe(1000);
       expect(drill.records).toHaveLength(0);
       expect(drill.completed).toBe(0);
@@ -262,13 +260,11 @@ describe('Drill (interrupted by a pause)', () => {
     drill.resume(400);
     expect(drill.phase).toBe('prompt');
     expect(drill.shimmyPrompt).toBeNull();
-    expect(drill.habitId).not.toBe('delayTech');
     expect(drill.records).toHaveLength(0);
   });
 
   it('drops a paused retry for a fresh repetition that counts', () => {
     const drill = new Drill(sf6, 'intro', 'reflex', 7, 0, 3);
-    const missed = drill.habitId;
     let now = drill.promptLimitMs();
     drill.tick(now);
     drill.tick((now += drill.resultDurationMs()));
@@ -276,10 +272,53 @@ describe('Drill (interrupted by a pause)', () => {
     drill.interrupt();
     drill.resume(now);
     expect(drill.isRetry).toBe(false);
-    expect(drill.habitId).not.toBe(missed);
   });
 
-  it('asks about the other slot in memory mode and leaves what was seen alone', () => {
+  it('may ask about any habit again, the paused one included', () => {
+    for (const habits of [['mash', 'guard'], ['guard', 'delayTech', 'mash']]) {
+      const seen = new Set<string>();
+      let same = 0;
+      for (let seed = 0; seed < 200; seed += 1) {
+        const drill = new Drill(sf6, 'intro', 'reflex', seed, 0, 5, habits);
+        const paused = drill.habitId;
+        drill.interrupt();
+        drill.resume(500);
+        seen.add(drill.habitId);
+        if (drill.habitId === paused) same += 1;
+      }
+      expect(seen.size).toBe(habits.length);
+      expect(same).toBeGreaterThan(30);
+    }
+  });
+
+  it('may ask about either slot after a pause, whatever came before', () => {
+    const tally = new Map<string, { same: number; total: number }>();
+    for (let seed = 0; seed < 400; seed += 1) {
+      const drill = new Drill(sf6, 'middle', 'memory', seed, 0, 20);
+      drill.begin(0);
+      let now = 0;
+      const asked = [drill.slot.id];
+      for (let i = 0; i < 3; i += 1) {
+        answer(drill, 'light', (now += 300));
+        drill.tick((now += drill.resultDurationMs()));
+        asked.push(drill.slot.id);
+      }
+      drill.interrupt();
+      drill.resume(now);
+      const key = asked.slice(-3).join('');
+      const t = tally.get(key) ?? { same: 0, total: 0 };
+      t.total += 1;
+      if (drill.slot.id === asked.at(-1)) t.same += 1;
+      tally.set(key, t);
+    }
+    expect(tally.size).toBe(6); // every run of three but the two that repeat one slot
+    for (const { same, total } of tally.values()) {
+      expect(same / total).toBeGreaterThan(0.25);
+      expect(same / total).toBeLessThan(0.75);
+    }
+  });
+
+  it('leaves what was seen alone in memory mode', () => {
     for (let seed = 0; seed < 30; seed += 1) {
       const drill = new Drill(sf6, 'middle', 'memory', seed, 0, 20);
       drill.begin(0);
@@ -290,7 +329,6 @@ describe('Drill (interrupted by a pause)', () => {
         const count = drill.records.length;
         drill.interrupt();
         drill.resume(now);
-        expect(drill.slot.id).not.toBe(paused);
         expect(drill.slotHistory(paused)).toBe(history);
         expect(drill.records).toHaveLength(count);
         answer(drill, 'light', (now += 300));

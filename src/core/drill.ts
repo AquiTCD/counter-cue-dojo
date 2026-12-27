@@ -234,13 +234,15 @@ export class Drill {
 
   /**
    * Leaves a pause. An unanswered prompt was in view with the clock stopped, so it is dropped
-   * unrecorded and a different one is dealt with its full time.
+   * unrecorded and another is dealt with its full time. Any of them can come, the dropped one
+   * included, or the next answer could be prepared while paused.
    */
   resume(now: number): void {
     if (this.phase !== 'prompt' && this.phase !== 'shimmyConfirm') return;
     this.shimmyPrompt = null;
     this.pendingShimmy = null;
-    this.beginNextPrompt(now, this.slots.filter((s) => s.id !== this.slot.id));
+    this.shown.pop();
+    this.beginNextPrompt(now, true);
   }
 
   /** Leaves the memory mode's opening briefing, which waits for the player. */
@@ -319,19 +321,20 @@ export class Drill {
     return pool[pool.length - 1]!;
   }
 
-  private beginNextPrompt(now: number, slots: readonly Slot[] = this.slots): void {
+  /** `redeal` draws without looking at what was asked before, which would give the next one away. */
+  private beginNextPrompt(now: number, redeal = false): void {
     if (this.mode === 'reflex') {
       if (this.pendingRetryHabit) {
         this.habitId = this.pendingRetryHabit;
         this.pendingRetryHabit = null;
         this.isRetry = true;
       } else {
-        this.habitId = this.pickReflexHabit(this.habitId);
+        this.habitId = this.pickReflexHabit(redeal ? null : this.habitId);
         this.isRetry = false;
       }
       this.slot = this.slots[0]!;
     } else {
-      this.slot = pickSlot(slots, this.shown, this.rng);
+      this.slot = pickSlot(this.slots, redeal ? [] : this.shown, this.rng);
       this.shown.push(this.slot.id);
       this.habitId = this.habits[this.slot.id]!;
       this.isRetry = false;
