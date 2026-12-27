@@ -1004,6 +1004,20 @@ describe('interrupting', () => {
     }
   });
 
+  test('a paid chase cut short on the shimmy follow-up gives the gauge back, once', () => {
+    const { match, until, now } = paidCutIn();
+    until(() => match.phase === 'decide');
+    match.habits[match.slot!.id] = 'delayTech';
+    match.press('back', now());
+    expect(match.phase).toBe('shimmyConfirm');
+    match.offenseGauge = 0;
+    match.interrupt(now());
+    match.interrupt(now());
+    until(() => match.phase === 'neutral');
+    match.interrupt(now(), true);
+    expect(match.offenseGauge).toBe(1);
+  });
+
   test('a free chase cut short refunds nothing', () => {
     const { match, until, now } = start();
     until(() => match.task !== null);
