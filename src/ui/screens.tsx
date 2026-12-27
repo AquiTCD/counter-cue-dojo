@@ -13,7 +13,7 @@ import {
 } from '../pwaUpdate';
 import { type Share } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
-import { play, unlockAudio } from './audio';
+import { play, uiSound } from './audio';
 import { withLevel } from './customRules';
 import { InstallButton } from './InstallButton';
 import { FeedbackLink, PrLink, useOnline } from './links';
@@ -81,8 +81,7 @@ export function Title(props: {
           aria-label={updateStatus === 'ready' ? '新しいバージョンに更新' : `バージョン ${buildStamp}・更新を確認`}
           disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
           onClick={() => {
-            unlockAudio();
-            play('uiClick');
+            uiSound('uiClick');
             if (updateStatus === 'ready') {
               applyPwaUpdate();
             } else {
@@ -108,8 +107,7 @@ export function Title(props: {
             const turningOn = !props.sound;
             props.onToggleSound();
             if (turningOn) {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
             }
           }}
         >
@@ -122,8 +120,7 @@ export function Title(props: {
           className="title-util"
           aria-label="このアプリについて"
           onClick={() => {
-            unlockAudio();
-            play('uiClick');
+            uiSound('uiClick');
             props.onAbout();
           }}
         >
@@ -170,8 +167,7 @@ export function Title(props: {
             <button
               className="button subtle title-menu-item tertiary"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 props.onHowTo();
               }}
             >
@@ -180,8 +176,7 @@ export function Title(props: {
             <button
               className="button subtle title-menu-item tertiary"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 props.onRecords();
               }}
             >
@@ -191,8 +186,7 @@ export function Title(props: {
           <button
             className="button subtle title-menu-item"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onQuiz();
             }}
           >
@@ -201,8 +195,7 @@ export function Title(props: {
           <button
             className="button primary large title-menu-item title-cta"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               props.onStart();
             }}
           >
@@ -211,8 +204,7 @@ export function Title(props: {
           <button
             className="button subtle title-menu-item"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               props.onDrill();
             }}
           >
@@ -294,8 +286,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
           <button
             className="button primary"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               onClose();
             }}
           >
@@ -323,8 +314,7 @@ export function Choice<T extends string | number>(props: {
             className={value === props.value ? 'button selected' : 'button'}
             aria-pressed={value === props.value}
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onChange(value);
             }}
           >
@@ -347,8 +337,7 @@ const layoutPositions: ButtonPosition[] = ['tl', 'tr', 'bl', 'br'];
 function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange: (value: ButtonLayout) => void }) {
   const [selected, setSelected] = useState<ButtonPosition | null>(null);
   const tap = (pos: ButtonPosition) => {
-    unlockAudio();
-    play('uiClick');
+    uiSound('uiClick');
     if (selected === null) setSelected(pos);
     else if (selected === pos) setSelected(null);
     else {
@@ -437,8 +426,7 @@ export function Setup(props: {
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onBack();
             }}
           >
@@ -447,8 +435,7 @@ export function Setup(props: {
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onCustom();
             }}
           >
@@ -457,8 +444,7 @@ export function Setup(props: {
           <button
             className="button primary large"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               props.onStart();
             }}
           >
@@ -580,8 +566,7 @@ export function Result(props: {
             <button
               className="button"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 props.onTitle();
               }}
             >
@@ -591,8 +576,7 @@ export function Result(props: {
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
+                  uiSound('uiClick');
                   props.onRecords();
                 }}
               >
@@ -607,8 +591,7 @@ export function Result(props: {
                 rel="noopener"
                 aria-label="Xでシェア"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
+                  uiSound('uiClick');
                 }}
               >
                 {/* Drawn, not typed: the bundled fonts have no X-logo glyph. */}
@@ -621,8 +604,7 @@ export function Result(props: {
             <button
               className="button primary large"
               onClick={() => {
-                unlockAudio();
-                play('uiConfirm');
+                uiSound('uiConfirm');
                 props.onAgain();
               }}
             >

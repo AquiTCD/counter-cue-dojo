@@ -7,7 +7,7 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { canDeal } from '../core/scheduler';
 import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
-import { play, unlockAudio } from './audio';
+import { play, uiSound, unlockAudio } from './audio';
 import { observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
@@ -208,8 +208,7 @@ export function DrillScreen({
                   className={mode === 'reflex' ? 'button selected' : 'button'}
                   aria-pressed={mode === 'reflex'}
                   onClick={() => {
-                    unlockAudio();
-                    play('uiClick');
+                    uiSound('uiClick');
                     setMode('reflex');
                   }}
                 >
@@ -219,8 +218,7 @@ export function DrillScreen({
                   className={mode === 'memory' ? 'button selected' : 'button'}
                   aria-pressed={mode === 'memory'}
                   onClick={() => {
-                    unlockAudio();
-                    play('uiClick');
+                    uiSound('uiClick');
                     setMode('memory');
                   }}
                 >
@@ -233,8 +231,7 @@ export function DrillScreen({
                     className={reps === count ? 'button selected' : 'button'}
                     aria-pressed={reps === count}
                     onClick={() => {
-                      unlockAudio();
-                      play('uiClick');
+                      uiSound('uiClick');
                       setReps(count);
                     }}
                   >
@@ -246,8 +243,7 @@ export function DrillScreen({
                     className={`button drill-cheat-toggle ${showMemoryStrip ? 'selected' : ''}`}
                     aria-pressed={showMemoryStrip}
                     onClick={() => {
-                      unlockAudio();
-                      play('uiClick');
+                      uiSound('uiClick');
                       setShowMemoryStrip((v) => !v);
                     }}
                   >
@@ -268,8 +264,7 @@ export function DrillScreen({
                       className={activePreset === pid ? 'button selected' : 'button'}
                       aria-pressed={activePreset === pid}
                       onClick={() => {
-                        unlockAudio();
-                        play('uiClick');
+                        uiSound('uiClick');
                         setSelectedHabits([...p.habitIds]);
                       }}
                     >
@@ -293,8 +288,7 @@ export function DrillScreen({
                       className={`drill-habit-chip ${on ? 'active' : ''}`}
                       aria-pressed={on}
                       onClick={() => {
-                        unlockAudio();
-                        play('uiClick');
+                        uiSound('uiClick');
                         toggleHabit(h.id);
                       }}
                     >
@@ -310,8 +304,7 @@ export function DrillScreen({
             <button
               className="button"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 onQuit();
               }}
             >
@@ -321,8 +314,7 @@ export function DrillScreen({
               className="button primary large"
               disabled={blocked}
               onClick={() => {
-                unlockAudio();
-                play('uiConfirm');
+                uiSound('uiConfirm');
                 setRunKey((k) => k + 1);
                 setStage('running');
               }}
@@ -370,8 +362,7 @@ export function DrillScreen({
             aria-selected={mode === 'reflex'}
             className={mode === 'reflex' ? 'drill-tab active' : 'drill-tab'}
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               setMode('reflex');
               setRunKey((k) => k + 1);
             }}
@@ -383,8 +374,7 @@ export function DrillScreen({
             aria-selected={mode === 'memory'}
             className={mode === 'memory' ? 'drill-tab active' : 'drill-tab'}
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               setMode('memory');
               setRunKey((k) => k + 1);
             }}
@@ -398,8 +388,7 @@ export function DrillScreen({
           <button
             className="drill-level"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               setStage('setup');
             }}
           >
@@ -416,8 +405,7 @@ export function DrillScreen({
           <button
             className="hud-util hud-quit"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               onQuit();
             }}
           >
@@ -454,8 +442,7 @@ export function DrillScreen({
               onKeyDown={(e) => e.repeat && e.preventDefault()}
               onClick={() => {
                 if (paused.current) return;
-                unlockAudio();
-                play('uiConfirm');
+                uiSound('uiConfirm');
                 drill.begin(clock.current);
               }}
             >
@@ -578,9 +565,8 @@ export function DrillScreen({
         <div className="controls">
           {controlScheme === 'stick' ? (
             <VirtualStick
-              match={drill}
-              clock={clock}
-              paused={paused}
+              onPress={padInput.onPress}
+              onRelease={padInput.onRelease}
               dim={
                 shimmyPrompt
                   ? (['up', 'down', 'forward', 'back'] as const)
@@ -716,8 +702,7 @@ export function DrillScreen({
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
+                  uiSound('uiClick');
                   setStage('setup');
                 }}
               >
@@ -726,8 +711,7 @@ export function DrillScreen({
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   setRunKey((k) => k + 1);
                 }}
               >
@@ -736,8 +720,7 @@ export function DrillScreen({
               <button
                 className="button primary large"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   onPlayMatch();
                 }}
               >

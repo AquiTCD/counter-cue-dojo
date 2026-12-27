@@ -8,7 +8,7 @@ import {
   type HistoryCondition,
   type MatchEntry,
 } from '../storage';
-import { play, unlockAudio } from './audio';
+import { uiSound } from './audio';
 import {
   chartX,
   chartY,
@@ -146,8 +146,7 @@ export function RecordsScreen({ justPlayed, onClose }: { justPlayed?: JustPlayed
                     className={`button records-item ${on ? 'selected' : ''}`}
                     aria-pressed={on}
                     onClick={() => {
-                      unlockAudio();
-                      play('uiClick');
+                      uiSound('uiClick');
                       setCurrent(r.condition);
                       setPicked(null);
                       setSwitched(true);
@@ -212,8 +211,7 @@ export function RecordsScreen({ justPlayed, onClose }: { justPlayed?: JustPlayed
           <button
             className="button primary"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               onClose();
             }}
           >

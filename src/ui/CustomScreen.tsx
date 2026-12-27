@@ -3,7 +3,7 @@ import { taskKinds } from '../core/neutral';
 import { levelFor } from '../core/presets';
 import { sf6 } from '../packs/sf6';
 import type { Settings } from '../storage';
-import { play, unlockAudio } from './audio';
+import { uiSound } from './audio';
 import { blockedReason, rulesOf, withLevel, withRules } from './customRules';
 import { Choice } from './screens';
 
@@ -15,8 +15,7 @@ function Chip({ label, on, onClick }: { label: string; on: boolean; onClick: () 
       className={`drill-habit-chip ${on ? 'active' : ''}`}
       aria-pressed={on}
       onClick={() => {
-        unlockAudio();
-        play('uiClick');
+        uiSound('uiClick');
         onClick();
       }}
     >
@@ -125,8 +124,7 @@ export function CustomScreen(props: {
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onBack();
             }}
           >
@@ -136,8 +134,7 @@ export function CustomScreen(props: {
             className="button primary large"
             disabled={blocked !== null}
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               props.onStart();
             }}
           >

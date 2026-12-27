@@ -7,7 +7,7 @@ import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { newRunId, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
-import { play, unlockAudio } from './audio';
+import { play, uiSound, unlockAudio } from './audio';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback, streakPitch } from './feedback';
 import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
@@ -454,8 +454,7 @@ export function GameScreen({
               onKeyDown={(e) => e.repeat && e.preventDefault()}
               onClick={() => {
                 if (paused.current) return;
-                unlockAudio();
-                play('uiConfirm');
+                uiSound('uiConfirm');
                 match.begin(clock.current);
               }}
             >
@@ -561,8 +560,7 @@ export function GameScreen({
             className="hud-util"
             aria-pressed={hintsOn}
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               onToggleHints();
             }}
           >
@@ -572,8 +570,7 @@ export function GameScreen({
         <button
           className="hud-util"
           onClick={() => {
-            unlockAudio();
-            play('uiClick');
+            uiSound('uiClick');
             pause(true);
           }}
         >
@@ -582,8 +579,7 @@ export function GameScreen({
         <button
           className="hud-util hud-quit"
           onClick={() => {
-            unlockAudio();
-            play('uiClick');
+            uiSound('uiClick');
             onQuit();
           }}
         >
@@ -773,9 +769,8 @@ export function GameScreen({
       <div className={phase === 'cutIn' ? 'controls locked' : 'controls'}>
         {controlScheme === 'stick' ? (
           <VirtualStick
-            match={match}
-            clock={clock}
-            paused={paused}
+            onPress={padInput.onPress}
+            onRelease={padInput.onRelease}
             dim={
               shimmyPrompt
                 ? (['up', 'down', 'forward', 'back'] as const)

@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { percents, Quiz, type Mix } from '../core/quiz';
 import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
-import { play, unlockAudio } from './audio';
+import { uiSound, unlockAudio } from './audio';
 import { observationFeedback, playScheduled } from './feedback';
 import { QuizTable } from './QuizTable';
 import { comparison, habitLabel, nextText, reasonSteps, type Comparison } from './quizText';
@@ -150,8 +150,7 @@ export function QuizScreen({
   };
 
   const next = () => {
-    unlockAudio();
-    play('uiConfirm');
+    uiSound('uiConfirm');
     quiz.next();
     refresh();
   };
@@ -166,8 +165,7 @@ export function QuizScreen({
               aria-selected={tab === 'guide'}
               className={tab === 'guide' ? 'drill-tab active' : 'drill-tab'}
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 setTab('guide');
               }}
             >
@@ -178,8 +176,7 @@ export function QuizScreen({
               aria-selected={tab === 'quiz'}
               className={tab === 'quiz' ? 'drill-tab active' : 'drill-tab'}
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 setTab('quiz');
               }}
             >
@@ -200,8 +197,7 @@ export function QuizScreen({
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               onQuit();
             }}
           >
@@ -230,8 +226,7 @@ export function QuizScreen({
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   setTab('quiz');
                 }}
               >
@@ -241,8 +236,7 @@ export function QuizScreen({
                 <button
                   className="button"
                   onClick={() => {
-                    unlockAudio();
-                    play('uiConfirm');
+                    uiSound('uiConfirm');
                     onGoDrill();
                   }}
                 >
@@ -252,8 +246,7 @@ export function QuizScreen({
               <button
                 className="button primary large"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   onTutorial();
                 }}
               >

@@ -4,7 +4,7 @@ import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { ButtonLayout, ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
-import { play, unlockAudio } from './audio';
+import { play, uiSound, unlockAudio } from './audio';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { useGameLoop, usePadKeys, useReducedMotion } from './playHooks';
@@ -25,7 +25,6 @@ interface Props {
 export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, onSkip, onFinish }: Props) {
   const [tutorial] = useState(() => new Tutorial(sf6));
   const clock = useRef(0);
-  const paused = useRef(false);
   const reducedMotion = useReducedMotion();
   const [, setFrame] = useState(0);
   const redraw = () => setFrame((n) => n + 1);
@@ -76,8 +75,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
   }, [tutorial]);
 
   const click = (action: () => void) => () => {
-    unlockAudio();
-    play('uiConfirm');
+    uiSound('uiConfirm');
     action();
   };
 
@@ -142,9 +140,8 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
       <div className={reviewing || !acting || tutorial.cutting(now) ? 'controls locked' : 'controls'}>
         {controlScheme === 'stick' ? (
           <VirtualStick
-            match={{ gate: tutorial.gate, press, release: (control) => tutorial.release(control) }}
-            clock={clock}
-            paused={paused}
+            onPress={padInput.onPress}
+            onRelease={padInput.onRelease}
             dim={(['up', 'down', 'forward', 'back'] as const).filter((c) => marks[c] === 'dim')}
           />
         ) : (

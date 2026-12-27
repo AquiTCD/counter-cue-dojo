@@ -1,4 +1,4 @@
-import { play, unlockAudio } from './audio';
+import { uiSound } from './audio';
 
 interface Props {
   eyebrow: string;
@@ -20,8 +20,7 @@ export function PauseOverlay({ eyebrow, quitLabel, warning, onQuit, onResume }: 
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               onQuit();
             }}
           >
@@ -31,8 +30,7 @@ export function PauseOverlay({ eyebrow, quitLabel, warning, onQuit, onResume }: 
             className="button primary large"
             autoFocus
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               onResume();
             }}
           >
