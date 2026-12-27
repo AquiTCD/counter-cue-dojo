@@ -240,13 +240,12 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
     expect(spam.readRate!).toBeLessThan(0.3);
   });
 
-  test('expert is harder to read than advanced for the same bot (more erratic habit mix works)', () => {
+  test('expert is not noticeably easier to read than advanced for the same bot', () => {
     const advanced = aggregate('advanced', 'fast', reasonable, seeds);
     const expert = aggregate('expert', 'fast', reasonable, seeds);
     console.log('[balance] advanced vs expert readRate:', { advanced, expert });
     expect(advanced.readRate).not.toBeNull();
     expect(expert.readRate).not.toBeNull();
-    // Expert should not be *easier* to read than advanced for the same learning strategy.
     expect(expert.readRate!).toBeLessThanOrEqual(advanced.readRate! + 0.05);
   });
 });

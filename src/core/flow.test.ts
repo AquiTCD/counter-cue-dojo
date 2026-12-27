@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
 import { Match, timing, type MatchConfig } from './match';
-import { autoplayStep } from './testSupport';
+import { autoplayUntil, startMatch, untilTask } from './testSupport';
 import type { Grade, OptionId } from './types';
 
 const config: MatchConfig = { levelId: 'intro', rounds: 2, tempo: 'fast', seed: 5 };
@@ -10,12 +10,7 @@ function start(overrides: Partial<MatchConfig> = {}) {
   const match = new Match(sf6, { ...config, ...overrides }, 0);
   let now = 0;
   const until = (done: () => boolean) => {
-    while (!done()) {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
-    return now;
+    now = autoplayUntil(match, now, done);
   };
   const choose = (control: 'light' | 'throw' | 'back') => {
     until(() => match.phase === 'decide');
@@ -89,20 +84,17 @@ describe('round end and pause', () => {
 
   test('down held from before a phase change does not count', () => {
     const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.press('down', now);
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    match.press('down', 0);
+    match.begin(0);
+    const now = untilTask(match, 0);
     match.task!.kind = 'jump';
     match.press('heavy', now);
     expect(match.lastTask?.result).toBe('miss');
   });
 
   test('holding back through the punish counts', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    const match = startMatch(config);
+    const now = untilTask(match, 0);
     match.press('back', now);
     match.task = { ...match.task!, kind: 'whiff', backed: false };
     match.press('heavy', now);

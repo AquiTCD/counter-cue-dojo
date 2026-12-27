@@ -3,7 +3,7 @@ import { sf6 } from '../packs/sf6';
 import { adaptedHabit, judge, readRate, remember, streak, type Observed, type Verdict } from './judge';
 import { Match } from './match';
 import { dealHabits, mulberry32, pickSlot, slotsFor } from './scheduler';
-import { autoplayStep } from './testSupport';
+import { advanceUntil, autoplayStep, untilDecide } from './testSupport';
 
 const intro = sf6.levels[0]!;
 const thrown: Observed = { option: 'throw', observation: 'thrown' };
@@ -50,16 +50,14 @@ describe('repetition', () => {
 function throwAll(seed: number) {
   const match = new Match(sf6, { levelId: 'intro', rounds: 3, tempo: 'fast', seed }, 0);
   const initial = { ...match.habits };
-  let now = 0;
-  while (match.phase !== 'matchResult') {
-    now += 10;
+  const step = (now: number) => {
     autoplayStep(match, now);
     if (match.phase === 'decide') {
       match.press('throw', now);
       match.release('throw');
     }
-    if (now > 1_000_000) throw new Error('match stalled');
-  }
+  };
+  advanceUntil(0, step, () => match.phase === 'matchResult');
   return Object.keys(initial)
     .filter((slot) => initial[slot] !== match.habits[slot])
     .map((slot) => [initial[slot], match.habits[slot]]);
@@ -74,25 +72,17 @@ test('throwing again and again makes guarding and mashing opponents tech', () =>
   }
 });
 
-test('shimmying a reversal on middle/advanced causes the opponent to adapt away from reversal', () => {
+test('shimmying a reversal on advanced can make the opponent adapt away from reversal', () => {
   const switched = new Set<string>();
   for (let seed = 0; seed < 30; seed++) {
     const match = new Match(sf6, { levelId: 'advanced', rounds: 2, tempo: 'fast', seed }, 0);
-    let now = 0;
-    while (match.phase !== 'decide') {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const now = untilDecide(match, 0);
     const slotId = match.slot!.id;
     match.habits[slotId] = 'reversal';
     match.press('back', now);
     match.release('back');
-    if (match.shimmyPrompt) {
-      const req = match.shimmyPrompt.requiredControl;
-      match.press(req, now);
-      match.release(req);
-    }
+    expect(match.phase).toBe('shimmyConfirm');
+    match.press(match.shimmyPrompt!.requiredControl, now);
     if (match.habits[slotId] !== 'reversal') {
       switched.add(match.habits[slotId]!);
     }
@@ -127,17 +117,10 @@ describe('scouting is not the player attacking', () => {
 
 test('only a pause by hand during a choice voids the match', () => {
   const match = new Match(sf6, { levelId: 'intro', rounds: 1, tempo: 'fast', seed: 1 }, 0);
-  let now = 0;
-  const toDecide = () => {
-    while (match.phase !== 'decide') {
-      autoplayStep(match, (now += 10));
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
-  };
-  toDecide();
+  let now = untilDecide(match, 0);
   match.interrupt(now);
   expect(match.voided).toBe(false);
-  toDecide();
+  now = untilDecide(match, now);
   match.interrupt(now, true);
   expect(match.voided).toBe(true);
 });

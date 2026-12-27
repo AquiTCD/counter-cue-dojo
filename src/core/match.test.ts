@@ -12,9 +12,21 @@ import {
   keiseiWhiffLockMs,
   taskLimits,
 } from './neutral';
-import { autoplayStep, autoplayUntil, clearTask } from './testSupport';
+import {
+  advanceUntil,
+  autoplayUntil,
+  clearTask,
+  startMatch,
+  tickUntil,
+  untilDecide,
+  untilOffenseWindow,
+  untilTask,
+  untilWindup,
+  walkUntilReady,
+} from './testSupport';
 
 const config: MatchConfig = { levelId: 'intro', rounds: 2, tempo: 'slow', seed: 42 };
+const middle: MatchConfig = { ...config, levelId: 'middle' };
 
 describe('match flow', () => {
   test('runs every round and ends', () => {
@@ -39,7 +51,7 @@ describe('match flow', () => {
     const match = new Match(sf6, config, 0);
     let now = autoplayUntil(match, 0, () => match.phase === 'cutIn');
     match.press('throw', now);
-    now = autoplayUntil(match, now, () => match.phase === 'decide');
+    now = untilDecide(match, now);
     match.press('throw', now);
     expect(match.phase).toBe('decide');
     match.release('throw');
@@ -49,26 +61,14 @@ describe('match flow', () => {
 
   test('choices open no sooner than 700ms after the last neutral task', () => {
     for (let seed = 0; seed < 100; seed++) {
-      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
-      let taskAt = -Infinity;
-      let now = 0;
-      match.begin(now);
-      while (match.phase !== 'cutIn') {
-        now += 10;
-        match.tick(now);
-        // autoplayStep would clear the task in this same step, hiding it from the check below.
-        if (match.phase === 'neutral' && match.task) {
-          taskAt = match.task.shownAt;
-          clearTask(match, now);
-        }
-        if (match.phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil) {
-          match.press('offense', now);
-          match.release('offense');
-        }
-        if (now > 1_000_000) throw new Error('match stalled');
-      }
-      expect(taskAt).toBeGreaterThan(-Infinity);
-      now = autoplayUntil(match, now, () => match.phase === 'decide');
+      const match = startMatch({ ...middle, seed });
+      let now = untilTask(match, 0);
+      const taskAt = match.task!.shownAt;
+      clearTask(match, now);
+      match.press('offense', now);
+      match.release('offense');
+      expect(match.phase).toBe('cutIn');
+      now = untilDecide(match, now);
       expect(now - taskAt).toBeGreaterThanOrEqual(700);
     }
   });
@@ -76,43 +76,36 @@ describe('match flow', () => {
   test('light is always meaty regardless of timing; heavy is delayed only where the level has it', () => {
     for (const levelId of ['intro', 'middle'] as const) {
       const match = new Match(sf6, { ...config, levelId }, 0);
-      const now = autoplayUntil(match, 0, () => match.phase === 'decide');
+      const now = untilDecide(match, 0);
       match.press('light', now + 900);
       expect(match.lastDecision()?.option).toBe('meaty');
     }
 
     const intro = new Match(sf6, { ...config, levelId: 'intro' }, 0);
-    const introNow = autoplayUntil(intro, 0, () => intro.phase === 'decide');
+    const introNow = untilDecide(intro, 0);
     intro.press('heavy', introNow + 200);
     expect(intro.phase).toBe('decide');
     expect(intro.decisions).toHaveLength(0);
 
-    const middle = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    const middleNow = autoplayUntil(middle, 0, () => middle.phase === 'decide');
-    middle.press('heavy', middleNow + 200);
-    expect(middle.lastDecision()?.option).toBe('delayed');
+    const delaying = new Match(sf6, middle, 0);
+    const delayingNow = untilDecide(delaying, 0);
+    delaying.press('heavy', delayingNow + 200);
+    expect(delaying.lastDecision()?.option).toBe('delayed');
   });
 
   test('a paused interrupt is dropped without being recorded', () => {
     const match = new Match(sf6, config, 0);
-    let now = autoplayUntil(match, 0, () => match.phase === 'decide');
+    let now = untilDecide(match, 0);
     match.interrupt(now);
     expect(match.decisions).toHaveLength(0);
-    now = autoplayUntil(match, now, () => match.phase === 'decide');
+    now = untilDecide(match, now);
     match.press('light', now);
     expect(match.lastDecision()?.appearance).toBe(1);
   });
 
   test('the offense window closes after timing.offenseWindow and nothing happens late', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.offenseWindowUntil === null) {
-      now += 10;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) clearTask(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const match = startMatch(config);
+    let now = untilOffenseWindow(match, 0);
     now = match.offenseWindowUntil! + 1;
     match.press('offense', now);
     expect(match.phase).toBe('neutral');
@@ -123,43 +116,24 @@ describe('match flow', () => {
 });
 
 describe('offense window', () => {
-  test('a keisei poke can land on A and raises keiseiHits', () => {
-    let sawA = false;
-    for (let seed = 0; seed < 50 && !sawA; seed++) {
+  test('a keisei poke lands on A as a hit, which raises keiseiHits, or on B as a guard', () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 20; seed++) {
       // A fresh match's 'shown' history is empty, so the first poke is an even A/B pick.
-      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
-      let now = 0;
-      match.begin(now);
-      while (match.task === null) match.tick((now += 10));
-      now = match.task!.shownAt + taskLimits[match.task!.kind] + 10;
-      match.tick(now);
-      // Walk into reach before poking.
-      match.press('forward', now);
-      for (let i = 0; i < 100 && match.distance > keiseiReach; i++) {
-        now += 20;
-        match.tick(now);
-      }
-      match.release('forward');
-      if (now < match.lastTask!.at + keiseiCooldownAfterTask) {
-        now = match.lastTask!.at + keiseiCooldownAfterTask;
-        match.tick(now);
-      }
-      if (match.task || match.distance > keiseiReach) continue;
+      const match = startMatch({ ...middle, seed });
+      const now = walkUntilReady(match, 0, 'forward', () => match.distance <= keiseiReach);
       match.press('light', now);
-      match.release('light');
-      if (match.offenseWindowUntil === null) continue;
       match.press('offense', now);
-      if (match.slot?.id === 'A') {
-        sawA = true;
+      seen.add(match.slot!.id);
+      if (match.slot!.id === 'A') {
         expect(match.cutInKind).toBe('sweepCombo');
         expect(match.keiseiHits).toBe(1);
       } else {
-        expect(match.slot?.id).toBe('B');
         expect(match.cutInKind).toBe('guardString');
         expect(match.keiseiHits).toBe(0);
       }
     }
-    expect(sawA).toBe(true);
+    expect([...seen].sort()).toEqual(['A', 'B']);
   });
 
   test('all neutral task counters route to slot A with distinct cut-in kinds', () => {
@@ -169,10 +143,8 @@ describe('offense window', () => {
       whiff: 'sweepCombo',
     };
     for (const kind of ['jump', 'rush', 'whiff'] as const) {
-      const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-      let now = 0;
-      match.begin(now);
-      while (match.task === null) match.tick((now += 10));
+      const match = startMatch(middle);
+      const now = untilTask(match, 0);
       match.task!.kind = kind;
       if (kind === 'jump') {
         match.press('down', now);
@@ -197,15 +169,8 @@ describe('offense window', () => {
   });
 
   test('a next task never spawns inside an open offense window (H2)', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.offenseWindowUntil === null) {
-      now += 10;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) clearTask(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const match = startMatch(config);
+    let now = untilOffenseWindow(match, 0);
     const windowEnd = match.offenseWindowUntil!;
     // Strictly before the window's last instant: right at it, a task may fairly start.
     while (now + 10 < windowEnd) {
@@ -215,38 +180,27 @@ describe('offense window', () => {
     }
   });
 
-  test('keisei resolves to B in a 1-round match without crashing (C1)', () => {
+  test('a keisei resolves to A or B in a 1-round match, even right after a missed task (C1)', () => {
+    const seen = new Set<string>();
     for (let seed = 0; seed < 50; seed++) {
-      const match = new Match(sf6, { levelId: 'middle', rounds: 1, tempo: 'slow', seed }, 0);
-      let now = 0;
-      match.begin(now);
-      while (match.task === null) match.tick((now += 10));
+      const match = startMatch({ ...middle, rounds: 1, seed });
       // Let the task time out (a miss), walk into reach, then poke once cooldowns clear.
-      now = match.task!.shownAt + taskLimits[match.task!.kind] + 10;
-      match.tick(now);
-      expect(match.task).toBeNull();
-      match.press('forward', now);
-      for (let i = 0; i < 120 && match.distance > keiseiReach; i++) {
-        now += 20;
-        match.tick(now);
-      }
-      match.release('forward');
-      now = Math.max(now, match.lastTask!.at + keiseiCooldownAfterTask);
-      match.tick(now);
-      if (match.task || match.distance > keiseiReach) continue;
+      let now = untilTask(match, 0);
+      now = tickUntil(match, now, () => match.task === null);
+      expect(match.lastTask?.result).toBe('miss');
+      now = walkUntilReady(match, now, 'forward', () => match.distance <= keiseiReach);
       match.press('light', now);
       match.release('light');
       expect(match.offenseWindowUntil).not.toBeNull();
       match.press('offense', now);
-      expect(['A', 'B']).toContain(match.slot?.id);
+      seen.add(match.slot!.id);
     }
+    expect([...seen].sort()).toEqual(['A', 'B']);
   });
 
   test('a light press while a task is live answers the task, not a keisei', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    const match = startMatch(middle);
+    let now = untilTask(match, 0);
     match.task!.kind = 'rush';
     match.press('light', now);
     expect(match.lastTask?.result).toBe('hit');
@@ -254,10 +208,8 @@ describe('offense window', () => {
   });
 
   test('a light press right after a task ends is too soon to be a keisei, but fine once cooled down (H3)', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    const match = startMatch(middle);
+    let now = untilTask(match, 0);
     match.task!.kind = 'whiff';
     now = match.task!.shownAt + taskLimits.whiff + 10;
     match.tick(now);
@@ -265,18 +217,14 @@ describe('offense window', () => {
 
     // Immediately walk in so we are within keiseiReach when testing cooldown timing.
     match.press('forward', now);
-    const taskEndedAt = now;
     match.press('light', now);
     match.release('light');
     expect(match.offenseWindowUntil).toBeNull();
+    expect(match.lastKeisei).toBeNull();
 
     now += keiseiCooldownAfterTask;
-    while (match.distance > keiseiReach && now < taskEndedAt + 2000) {
-      match.tick((now += 20));
-    }
+    now = tickUntil(match, now, () => match.distance <= keiseiReach, { limitMs: 2000 });
     match.release('forward');
-    match.tick(now);
-    expect(match.distance).toBeLessThanOrEqual(keiseiReach);
     match.press('light', now);
     match.release('light');
     expect(match.offenseWindowUntil).not.toBeNull();
@@ -285,10 +233,8 @@ describe('offense window', () => {
 
 describe('player movement, crouch and whiff recovery', () => {
   test('holding forward closes distance, back opens it, and crouch (including diagonals) stops walking', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    const match = startMatch(middle);
     let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
 
     const d0 = match.distance;
     match.press('forward', now);
@@ -314,20 +260,8 @@ describe('player movement, crouch and whiff recovery', () => {
   });
 
   test('a light poke from beyond keiseiReach whiffs and locks neutral inputs for keiseiWhiffLockMs', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
-
-    // Step back until clearly outside keiseiReach.
-    match.press('back', now);
-    for (let i = 0; i < 150 && match.distance <= keiseiReach + 5; i++) {
-      now += 20;
-      match.tick(now);
-    }
-    match.release('back');
-    expect(match.distance).toBeGreaterThan(keiseiReach);
-    if (match.task) return; // safety against rare instant task
+    const match = startMatch(middle);
+    const now = walkUntilReady(match, 0, 'back', () => match.distance > keiseiReach + 5);
 
     match.press('light', now);
     match.release('light');
@@ -344,24 +278,10 @@ describe('player movement, crouch and whiff recovery', () => {
   });
 
   test('heavy poke has slow startup, hits mid-to-far range, and cancels hit recovery into offense', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    // Ensure distance sits strictly between light reach and heavy reach.
-    const startTarget = keiseiReach + 12;
-    if (match.distance < startTarget) {
-      match.press('back', now);
-      while (match.distance < startTarget && now < 5000) match.tick((now += 10));
-      match.release('back');
-    } else if (match.distance > heavyPokeReach - 8) {
-      match.press('forward', now);
-      while (match.distance > heavyPokeReach - 8 && now < 5000) match.tick((now += 10));
-      match.release('forward');
-    }
-    if (match.task) return;
+    const match = startMatch(middle);
+    let now = walkUntilReady(match, 0, 'forward', () => match.distance <= heavyPokeReach - 8);
+    // Out of reach for a light poke.
     expect(match.distance).toBeGreaterThan(keiseiReach);
-    expect(match.distance).toBeLessThanOrEqual(heavyPokeReach);
 
     match.press('heavy', now);
     match.release('heavy');
@@ -376,13 +296,12 @@ describe('player movement, crouch and whiff recovery', () => {
     expect(match.heavyPokeStartup).not.toBeNull();
     expect(match.offenseWindowUntil).toBeNull();
 
-    // Lands at startup completion (assuming distance stayed inside heavyPokeReach and no task fired).
+    // Lands at startup completion.
     now += 20;
     match.tick(now);
     expect(match.heavyPokeStartup).toBeNull();
-    if (match.task || match.distance > heavyPokeReach) return;
     expect(match.lastKeisei?.strength).toBe('heavy');
-    expect(match.lastKeisei?.result === 'hit' || match.lastKeisei?.result === 'guard').toBe(true);
+    expect(['hit', 'guard']).toContain(match.lastKeisei?.result);
     expect(match.offenseWindowUntil).not.toBeNull();
     // Can cancel heavy hit follow-through straight into offense!
     expect(match.whiffLockedAt(now)).toBe(true);
@@ -391,19 +310,8 @@ describe('player movement, crouch and whiff recovery', () => {
   });
 
   test('heavy poke whiffs beyond heavyPokeReach with heavyPokeWhiffLockMs recovery', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    match.press('back', now);
-    // Well past the reach: the opponent may drift closer while the poke starts up.
-    for (let i = 0; i < 200 && match.distance <= heavyPokeReach + 16; i++) {
-      now += 20;
-      match.tick(now);
-    }
-    match.release('back');
-    if (match.task) return;
-    expect(match.distance).toBeGreaterThan(heavyPokeReach);
+    const match = startMatch(middle);
+    let now = walkUntilReady(match, 0, 'back', () => match.distance > heavyPokeReach);
 
     match.press('heavy', now);
     match.release('heavy');
@@ -419,7 +327,7 @@ describe('player movement, crouch and whiff recovery', () => {
   test('a task due during heavy poke startup stays off until the poke has landed', () => {
     let held = 0;
     for (let seed = 0; seed < 40; seed++) {
-      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      const match = new Match(sf6, { ...middle, seed }, 0);
       let now = 0;
       match.begin(now);
       const { at, windupMs } = match.upcomingTask!;
@@ -441,12 +349,8 @@ describe('player movement, crouch and whiff recovery', () => {
   test('jump and rush have windupMs 0, while whiff has a positive windupMs', () => {
     const seen = new Set<string>();
     for (let seed = 0; seed < 80 && seen.size < 3; seed++) {
-      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
-      let now = 0;
-      match.begin(now);
-      while (match.phase !== 'neutral') match.tick((now += 10));
-      const u = match.upcomingTask;
-      if (!u) continue;
+      const match = startMatch({ ...middle, seed });
+      const u = match.upcomingTask!;
       seen.add(u.kind);
       if (u.kind === 'whiff') expect(u.windupMs).toBeGreaterThan(0);
       else expect(u.windupMs).toBe(0);
@@ -475,20 +379,20 @@ describe('the opening briefing', () => {
 });
 
 describe('intro level adjustments', () => {
-  test('all levels including intro run 90-second rounds', () => {
+  test('intro runs the same 90-second rounds as middle, but holds its results longer', () => {
     const intro = new Match(sf6, config, 0);
     let now1 = 0;
     intro.begin((now1 += 2000));
 
-    const middle = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    const other = new Match(sf6, middle, 0);
     let now2 = 0;
-    middle.begin((now2 += 2000));
+    other.begin((now2 += 2000));
 
     expect(intro.roundEndsAt - now1).toBe(timing.round);
-    expect(middle.roundEndsAt - now2).toBe(timing.round);
+    expect(other.roundEndsAt - now2).toBe(timing.round);
     expect(intro.resultDuration()).toBe(timing.introResult);
-    expect(intro.resultDuration()).toBeGreaterThan(middle.resultDuration());
-    expect(middle.resultDuration()).toBe(timing.result);
+    expect(intro.resultDuration()).toBeGreaterThan(other.resultDuration());
+    expect(other.resultDuration()).toBe(timing.result);
   });
 
   test('seeds a fair opening scout for every slot and informs even Turn 1 decisions', () => {
@@ -501,27 +405,17 @@ describe('intro level adjustments', () => {
       expect(match.slotStatus(slot.id)).toBe('seen');
     }
 
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'decide') {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const now = untilDecide(match, 0);
     match.press('throw', now);
     match.release('throw');
     expect(match.lastDecision()?.informed).toBe(true);
   });
 
   test('opponent spacing and walk dir freeze while a task, wind-up, or offense window is active', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle', seed: 11 }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
+    const match = startMatch({ ...middle, seed: 11 });
 
     // Freeze during an active non-jump task (rush & whiff).
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    let now = untilTask(match, 0);
     for (const kind of ['rush', 'whiff'] as const) {
       match.task = { kind, shownAt: now, backed: false };
       const distBefore = match.distance;
@@ -547,35 +441,19 @@ describe('intro level adjustments', () => {
     expect(match.distance).toBe(distAtOffense);
 
     // Freeze during whiff wind-up.
-    match.offenseWindowUntil = null;
-    match.begin(now);
-    while (
-      !(match.task === null && match.upcomingTask?.kind === 'whiff' && now >= match.upcomingTask.at - match.upcomingTask.windupMs)
-    ) {
-      now += 10;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) {
-        match.task.kind = 'rush';
-        match.press('light', now);
-        match.release('light');
-        match.offenseWindowUntil = null;
-      }
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    now = untilWindup(match, now);
     const distAtWindup = match.distance;
     now += 40;
     match.tick(now);
-    if (match.task === null && match.upcomingTask?.kind === 'whiff') {
-      expect(match.foeMoveDir).toBe(0);
-      expect(match.distance).toBe(distAtWindup);
-    }
+    expect(match.task).toBeNull();
+    expect(match.upcomingTask?.kind).toBe('whiff');
+    expect(match.foeMoveDir).toBe(0);
+    expect(match.distance).toBe(distAtWindup);
   });
 
   test('the very first counter on the intro level already opens the offense window', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    const match = startMatch(config);
+    let now = untilTask(match, 0);
     match.task!.kind = 'rush';
     match.press('light', now);
     expect(match.lastTask?.result).toBe('hit');
@@ -590,10 +468,8 @@ describe('intro level adjustments', () => {
   });
 
   test('a timed-out task reports reason "late"', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    const match = startMatch(config);
+    let now = untilTask(match, 0);
     const kind = match.task!.kind;
     now = match.task!.shownAt + taskLimits[kind] + 10;
     match.tick(now);
@@ -601,10 +477,8 @@ describe('intro level adjustments', () => {
   });
 
   test('a wrong button on a live task reports reason "wrongButton"', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    const match = startMatch(config);
+    let now = untilTask(match, 0);
     match.task!.kind = 'jump';
     match.press('throw', now);
     expect(match.lastTask?.result).toBe('miss');
@@ -635,33 +509,23 @@ describe('neutral tasks', () => {
 describe('the upcoming task lookahead', () => {
   test('upcomingTask.kind matches the kind that actually goes live', () => {
     for (let seed = 0; seed < 20; seed++) {
-      const match = new Match(sf6, { ...config, seed }, 0);
+      const match = startMatch({ ...config, seed });
       let now = 0;
-      match.begin(now);
-      while (match.phase !== 'neutral') match.tick((now += 10));
       for (let i = 0; i < 5; i++) {
         const upcoming = match.upcomingTask;
         expect(upcoming).not.toBeNull();
-        match.begin(now);
-        while (match.task === null) match.tick((now += 10));
+        now = untilTask(match, now);
         expect(match.task!.kind).toBe(upcoming!.kind);
         clearTask(match, now);
-        if (match.phase !== 'neutral') break;
+        expect(match.phase).toBe('neutral');
       }
     }
   });
 
   test("the wind-up never starts before the offense window's end (not just the task itself)", () => {
     for (let seed = 0; seed < 20; seed++) {
-      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
-      let now = 0;
-      match.begin(now);
-      while (match.offenseWindowUntil === null) {
-        now += 10;
-        match.tick(now);
-        if (match.phase === 'neutral' && match.task) clearTask(match, now);
-        if (now > 1_000_000) throw new Error('match stalled');
-      }
+      const match = startMatch({ ...middle, seed });
+      untilOffenseWindow(match, 0);
       expect(match.upcomingTask).not.toBeNull();
       const u = match.upcomingTask!;
       expect(u.at - u.windupMs).toBeGreaterThanOrEqual(match.offenseWindowUntil!);
@@ -669,25 +533,8 @@ describe('the upcoming task lookahead', () => {
   });
 
   test('pressing light or heavy during the whiff wind-up is an early miss, not a keisei or a hit', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    // Walk forward until we're inside a whiff wind-up window (jump/rush have windupMs === 0).
-    match.begin(now);
-    while (
-      !(
-        match.task === null &&
-        match.upcomingTask &&
-        match.upcomingTask.windupMs > 0 &&
-        now >= match.upcomingTask.at - match.upcomingTask.windupMs
-      )
-    ) {
-      now += 5;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) clearTask(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const match = startMatch(middle);
+    let now = untilWindup(match, 0);
     expect(match.task).toBeNull();
     const kind = match.upcomingTask!.kind;
     expect(kind).toBe('whiff');
@@ -700,24 +547,8 @@ describe('the upcoming task lookahead', () => {
 
   test('an early press forfeits the exchange: the old task kind never goes live, and it counts once', () => {
     for (const earlyControl of ['light', 'heavy', 'throw'] as const) {
-      const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-      let now = 0;
-      match.begin(now);
-      while (match.phase !== 'neutral') match.tick((now += 10));
-      match.begin(now);
-      while (
-        !(
-          match.task === null &&
-          match.upcomingTask &&
-          match.upcomingTask.windupMs > 0 &&
-          now >= match.upcomingTask.at - match.upcomingTask.windupMs
-        )
-      ) {
-        now += 5;
-        match.tick(now);
-        if (match.phase === 'neutral' && match.task) clearTask(match, now);
-        if (now > 1_000_000) throw new Error('match stalled');
-      }
+      const match = startMatch(middle);
+      let now = untilWindup(match, 0);
       const forfeitedAt = match.upcomingTask!.at;
       const before = match.neutralHits + match.neutralMisses;
       match.press(earlyControl, now);
@@ -732,52 +563,29 @@ describe('the upcoming task lookahead', () => {
       }
       // Exactly one outcome was recorded for this exchange, not one for the early press and
       // another once the (forfeited) task would otherwise have gone live.
-      match.begin(now);
-      while (match.task === null) {
-        now += 5;
-        match.tick(now);
-        if (now > 1_000_000) throw new Error('match stalled');
-      }
+      now = untilTask(match, now);
       clearTask(match, now);
       expect(match.neutralHits + match.neutralMisses).toBe(before + 2); // the early miss, then this one task
     }
   });
 
   test('canPokeNow is false during the whiff wind-up', () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    match.begin(now);
-    while (
-      !(
-        match.task === null &&
-        match.upcomingTask &&
-        match.upcomingTask.windupMs > 0 &&
-        now >= match.upcomingTask.at - match.upcomingTask.windupMs
-      )
-    ) {
-      now += 5;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) clearTask(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const match = startMatch(middle);
+    let now = untilWindup(match, 0);
     expect(match.canPokeNow(now)).toBe(false);
   });
 });
 
 describe('distance-driven task selection', () => {
-  test('over many autoplayed matches, every task kind still appears at least 15% of the time, and slot B is at least 20% of routed slots', () => {
+  test('over many autoplayed matches, every task kind still appears at least 15% of the time, and every counter opens on slot A', () => {
     const kindCounts = { jump: 0, rush: 0, whiff: 0 };
     const slotCounts: Record<string, number> = {};
     let slotTotal = 0;
     for (let seed = 0; seed < 100; seed++) {
       const match = new Match(sf6, { levelId: 'middle', rounds: 3, tempo: 'fast', seed }, 0);
-      let now = 0;
       let prevTaskKind: string | null = null;
-      match.begin(now);
-      while (match.phase !== 'matchResult') {
-        now += 10;
+      match.begin(0);
+      const step = (now: number) => {
         match.tick(now);
         if (match.phase === 'neutral' && match.task && match.task.kind !== prevTaskKind) {
           kindCounts[match.task.kind] += 1;
@@ -792,23 +600,22 @@ describe('distance-driven task selection', () => {
           match.press('offense', now);
           match.release('offense');
         }
-        if (now > 2_000_000) throw new Error('match stalled');
-      }
+      };
+      advanceUntil(0, step, () => match.phase === 'matchResult');
     }
     const kindTotal = kindCounts.jump + kindCounts.rush + kindCounts.whiff;
     for (const kind of ['jump', 'rush', 'whiff'] as const) {
       expect(kindCounts[kind] / kindTotal).toBeGreaterThanOrEqual(0.15);
     }
-    expect((slotCounts.A ?? 0) / slotTotal).toBe(1);
+    expect(slotTotal).toBeGreaterThan(0);
+    expect(slotCounts).toEqual({ A: slotTotal });
   });
 });
 
 describe('chase gauge, active shimmy confirm, and playerOffset', () => {
   test('playerOffset stays 0 when idle and shifts only on forward/back input', () => {
-    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 11 }, 0);
+    const match = startMatch({ levelId: 'middle', rounds: 2, tempo: 'fast', seed: 11 });
     let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
     expect(match.playerOffset).toBe(0);
     now += 400;
     match.tick(now);
@@ -821,20 +628,15 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
   });
 
   test('an empty chase keeps the poke blocked until its window would have closed', () => {
-    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    match.press('forward', now);
-    while (match.distance > keiseiReach - 4 && now < 5000) match.tick((now += 10));
-    match.release('forward');
-    expect(match.task).toBeNull();
+    const match = startMatch({ levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 });
+    const now = walkUntilReady(match, 0, 'forward', () => match.distance <= keiseiReach);
     match.offenseGauge = 0;
     match.press('light', now);
     match.release('light');
     const closesAt = match.offenseWindowUntil!;
     match.press('offense', now);
     match.release('offense');
+    expect(match.phase).toBe('neutral');
     expect(match.offenseWindowUntil).toBeNull();
     // Poking again before then would put the next task off forever.
     expect(match.canPokeNow(closesAt)).toBe(false);
@@ -842,19 +644,12 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
   });
 
   test('2-bar chase gauge charges 0 for task counters (+1 refill), spends 1 for pokes, and locks on empty chase', () => {
-    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'neutral') match.tick((now += 10));
+    const match = startMatch({ levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 });
     expect(match.offenseGauge).toBe(2);
 
-    // Spend down to 0 via paid offense windows.
+    // Spend down to 0 by chasing a light poke, which opens a paid offense window.
+    let now = walkUntilReady(match, 0,'forward', () => match.distance <= keiseiReach);
     match.offenseGauge = 1;
-    // Simulate a paid keisei window by forcing distance close and poking.
-    match.press('forward', now);
-    while (match.distance > keiseiReach - 4 && now < 5000) match.tick((now += 10));
-    match.release('forward');
-    if (match.task) return;
     match.press('light', now);
     match.release('light');
     expect(match.offenseCost).toBe(1);
@@ -864,17 +659,11 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
     expect(match.phase).toBe('cutIn');
 
     // Return to neutral, force paid offense window at 0 gauge -> offenseEmpty lock, no cutIn.
-    match.begin(now);
-    while (match.phase !== 'neutral') {
-      now += 10;
-      match.tick(now);
-    }
-    now += 1200;
-    match.tick(now);
-    match.press('forward', now);
-    while (match.distance > keiseiReach - 4 && now < 25000) match.tick((now += 10));
-    match.release('forward');
-    if (match.task) return;
+    now = tickUntil(match, now, () => match.phase === 'neutral');
+    expect(match.offenseGauge).toBe(0);
+    now = walkUntilReady(match, now, 'forward', () => match.distance <= keiseiReach);
+    // Any task beaten on the way in gave a bar back.
+    match.offenseGauge = 0;
     match.press('light', now);
     match.release('light');
     expect(match.offenseCost).toBe(1);
@@ -901,13 +690,7 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
 
   test('shimmy enters shimmyConfirm on techWhiff, requires heavy, and records observation even on failure', () => {
     const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 17 }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'decide') {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const now = untilDecide(match, 0);
     const slotId = match.slot!.id;
     match.habits[slotId] = 'delayTech';
     match.press('back', now);
@@ -928,13 +711,7 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
 
   test('shimmy confirms cleanly with heavy on techWhiff and throw on parryWhiff', () => {
     const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 19 }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'decide') {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const now = untilDecide(match, 0);
     const slotId = match.slot!.id;
     match.habits[slotId] = 'parry';
     match.press('back', now);
@@ -952,13 +729,7 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
 
   test('a shimmy on parry without the punish does not score ◎', () => {
     const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 19 }, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.phase !== 'decide') {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const now = untilDecide(match, 0);
     match.habits[match.slot!.id] = 'parry';
     match.press('back', now);
     match.release('back');
@@ -969,13 +740,9 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
 });
 
 test('the player stays planted while the chase window is open', () => {
-  const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
+  const match = startMatch({ levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 });
   let now = 0;
-  match.begin(now);
-  while (match.phase !== 'neutral') match.tick((now += 10));
-  match.press('forward', now);
-  while (match.distance > keiseiReach - 4 && now < 5000) match.tick((now += 10));
-  match.release('forward');
+  now = walkUntilReady(match, now, 'forward', () => match.distance <= keiseiReach);
   match.press('light', now);
   match.release('light');
   expect(match.offenseWindowUntil).not.toBeNull();
@@ -988,30 +755,31 @@ test('the player stays planted while the chase window is open', () => {
 
 describe('interrupting', () => {
   const start = () => {
-    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    const match = startMatch(middle);
     let now = 0;
-    match.begin(now);
     const until = (done: () => boolean) => {
-      while (!done()) {
-        now += 10;
+      const step = (at: number) => {
+        now = at;
         match.tick(now);
-        if (now > 1_000_000) throw new Error('match stalled');
-      }
+      };
+      advanceUntil(now, step, done);
     };
-    return { match, until, now: () => now };
+    const toWindup = () => {
+      now = untilWindup(match, now);
+    };
+    /** Walks to the given distance or closer (or farther, going back), with a poke ready. */
+    const readyToPoke = (reach: number, control: 'back' | 'forward') => {
+      const placed = () => (control === 'forward' ? match.distance <= reach - 4 : match.distance >= reach + 4);
+      now = walkUntilReady(match, now, control, placed);
+    };
+    return { match, until, toWindup, readyToPoke, now: () => now };
   };
 
   /** Walks in, lands a light poke and takes the chase, which spends one bar. */
   const paidCutIn = () => {
     const run = start();
-    const { match, until, now } = run;
-    match.press('forward', now());
-    until(() => {
-      if (match.task) clearTask(match, now());
-      match.offenseWindowUntil = null;
-      return match.distance <= keiseiReach - 4 && match.canPokeNow(now());
-    });
-    match.release('forward');
+    const { match, now } = run;
+    run.readyToPoke(keiseiReach, 'forward');
     match.press('light', now());
     match.press('offense', now());
     expect(match.phase).toBe('cutIn');
@@ -1067,18 +835,10 @@ describe('interrupting', () => {
     expect(match.voided).toBe(false);
   });
 
-  /** Runs up to the visible wind-up of a whiff, clearing every other task on the way. */
-  const untilWindup = ({ match, until, now }: ReturnType<typeof start>) =>
-    until(() => {
-      if (match.task) clearTask(match, now());
-      const u = match.upcomingTask;
-      return u !== null && u.windupMs > 0 && now() >= u.at - u.windupMs;
-    });
-
   test('pausing by hand on a visible wind-up counts as a neutral miss, once', () => {
     const run = start();
     const { match, now } = run;
-    untilWindup(run);
+    run.toWindup();
     expect(match.task).toBeNull();
     const { kind, at } = match.upcomingTask!;
     const before = match.neutralMisses;
@@ -1095,9 +855,8 @@ describe('interrupting', () => {
   test('a wound-up task held back by a heavy poke is still a miss to pause on', () => {
     // The poke has to start just before the wind-up to outlast it, so look for a seed where it does.
     for (let seed = 0; seed < 50; seed += 1) {
-      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      const match = startMatch({ ...middle, seed });
       let now = 0;
-      match.begin(now);
       while (now < 60_000) {
         match.tick((now += 5));
         if (match.task) clearTask(match, now);
@@ -1124,7 +883,7 @@ describe('interrupting', () => {
     expect(early.match.lastTask).toBeNull();
 
     const run = start();
-    untilWindup(run);
+    run.toWindup();
     const before = run.match.neutralMisses;
     const last = run.match.lastTask;
     run.match.drainEvents();
@@ -1179,7 +938,7 @@ describe('interrupting', () => {
   test.each([50, 300, 2000])('pausing by hand every %ims cannot keep the tasks away', (every) => {
     for (const seed of [1, 2, 3, 4, 5]) {
       const shown = (pausing: boolean) => {
-        const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+        const match = new Match(sf6, { ...middle, seed }, 0);
         match.begin(0);
         let count = 0;
         let task: unknown = null;
@@ -1196,23 +955,10 @@ describe('interrupting', () => {
     }
   });
 
-  /** Walks to the given distance or closer, with a poke ready and nothing about to show for a while. */
-  const readyToPoke = ({ match, until, now }: ReturnType<typeof start>, reach: number, control: 'back' | 'forward') => {
-    match.press(control, now());
-    until(() => {
-      if (match.task) clearTask(match, now());
-      match.offenseWindowUntil = null;
-      const placed = control === 'forward' ? match.distance <= reach - 4 : match.distance >= reach + 4;
-      const u = match.upcomingTask;
-      return placed && match.canPokeNow(now()) && match.canHeavyPokeNow(now()) && u !== null && u.at - now() > 2500;
-    });
-    match.release(control);
-  };
-
   test.each([false, true])('a pause does not cut the recovery from a whiff short (by hand: %s)', (byHand) => {
     const run = start();
     const { match, now } = run;
-    readyToPoke(run, keiseiReach, 'back');
+    run.readyToPoke(keiseiReach, 'back');
     match.press('light', now());
     const endsAt = match.whiffLockEndsAt;
     expect(endsAt).toBeGreaterThan(now());
@@ -1240,7 +986,7 @@ describe('interrupting', () => {
   test.each([false, true])('a heavy poke in progress still lands after a pause (by hand: %s)', (byHand) => {
     const run = start();
     const { match, until, now } = run;
-    readyToPoke(run, heavyPokeReach, 'back');
+    run.readyToPoke(heavyPokeReach, 'back');
     match.press('heavy', now());
     const startup = match.heavyPokeStartup!;
     until(() => now() >= startup.startedAt + 100);
@@ -1254,7 +1000,7 @@ describe('interrupting', () => {
   test('a chase window dropped by a pause does not free the next poke early', () => {
     const run = start();
     const { match, until, now } = run;
-    readyToPoke(run, keiseiReach, 'forward');
+    run.readyToPoke(keiseiReach, 'forward');
     match.press('light', now());
     match.release('light');
     const closesAt = match.offenseWindowUntil!;
@@ -1268,7 +1014,7 @@ describe('interrupting', () => {
 
   test('poking and pausing in turn cannot keep the tasks away', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
-      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      const match = new Match(sf6, { ...middle, seed }, 0);
       match.begin(0);
       match.press('forward', 0);
       let count = 0;
@@ -1294,10 +1040,8 @@ describe('interrupting', () => {
 
 describe('a heavy poke starting up', () => {
   test.each([1, 2, 3, 11, 42])('holds the distance until it lands (seed %i)', (seed) => {
-    const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
-    let now = 0;
-    match.begin(now);
-    while (!match.canHeavyPokeNow(now)) match.tick((now += 10));
+    const match = startMatch({ ...middle, seed });
+    let now = tickUntil(match, 0, (at) => match.canHeavyPokeNow(at));
     const before = match.distance;
     match.press('heavy', now);
     const { landsAt } = match.heavyPokeStartup!;

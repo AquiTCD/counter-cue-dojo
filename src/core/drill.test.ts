@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sf6 } from '../packs/sf6';
 import { Drill, drillPresets, drillTiming } from './drill';
 import { bestOptions } from './judge';
+import { playDrill } from './testSupport';
 import type { Control } from '../input/gate';
 
 function controlForBest(drill: Drill): Control {
@@ -15,22 +16,7 @@ function controlForBest(drill: Drill): Control {
 describe('Drill (reflex mode)', () => {
   it('tracks reaction speed, streak, and finishes after targetReps non-retry successes', () => {
     const drill = new Drill(sf6, 'intro', 'reflex', 42, 0, 5);
-    let now = 0;
-    while (drill.phase !== 'done') {
-      if (drill.phase === 'prompt') {
-        now += 320;
-        drill.press(controlForBest(drill), now);
-        drill.release(controlForBest(drill));
-      } else if (drill.phase === 'shimmyConfirm' && drill.shimmyPrompt) {
-        now += 150;
-        const req = drill.shimmyPrompt.requiredControl;
-        drill.press(req, now);
-        drill.release(req);
-      } else {
-        now += drill.resultDurationMs() + 10;
-        drill.tick(now);
-      }
-    }
+    playDrill(drill, 0, () => controlForBest(drill));
 
     const summary = drill.summarize();
     expect(summary.totalAttempts).toBe(5);
@@ -147,33 +133,18 @@ describe('Drill (memory mode)', () => {
 
     drill.tick(600_000);
     expect(drill.phase).toBe('scout'); // waits for the player
-    let now = 600_000;
-    drill.begin(now);
+    drill.begin(600_000);
     expect(drill.phase).toBe('prompt');
 
     let step = 0;
-    while (drill.phase !== 'done') {
-      if (drill.phase === 'prompt') {
-        now += 350;
-        // Alternate options so we exercise adaptation and mixed accuracy.
-        const ctrl: Control = step % 2 === 0 ? 'throw' : 'light';
-        drill.press(ctrl, now);
-        drill.release(ctrl);
-        step += 1;
-      } else if (drill.phase === 'shimmyConfirm' && drill.shimmyPrompt) {
-        now += 150;
-        const req = drill.shimmyPrompt.requiredControl;
-        drill.press(req, now);
-        drill.release(req);
-      } else {
-        now += drill.resultDurationMs() + 10;
-        drill.tick(now);
-      }
-    }
+    // Alternate options so we exercise adaptation and mixed accuracy.
+    playDrill(drill, 600_000, () => (step++ % 2 === 0 ? 'throw' : 'light'));
 
+    expect(new Set(drill.records.map((r) => r.slotId))).toEqual(new Set(['A', 'B']));
     const summary = drill.summarize();
     expect(summary.totalAttempts).toBe(4);
     expect(summary.targetReps).toBe(4);
+    expect(summary.habitStats.length).toBeGreaterThan(1);
     for (let i = 1; i < summary.habitStats.length; i += 1) {
       const prev = summary.habitStats[i - 1]!;
       const cur = summary.habitStats[i]!;
@@ -365,7 +336,8 @@ describe('Drill (interrupted by a pause)', () => {
       const drill = new Drill(sf6, 'middle', 'memory', seed, 0, 20);
       drill.begin(0);
       let now = 0;
-      while (drill.phase !== 'done') {
+      // Memory mode has no retries, so every answer counts toward the 20.
+      for (let rep = 0; rep < 20; rep += 1) {
         const paused = drill.slot.id;
         const history = drill.slotHistory(paused);
         const count = drill.records.length;
@@ -376,6 +348,7 @@ describe('Drill (interrupted by a pause)', () => {
         answer(drill, 'light', (now += 300));
         drill.tick((now += drill.resultDurationMs()));
       }
+      expect(drill.phase).toBe('done');
       const summary = drill.summarize();
       expect(summary.totalAttempts).toBe(20);
       expect(summary.habitStats.reduce((sum, h) => sum + h.attempts, 0)).toBe(20);
