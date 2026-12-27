@@ -10,42 +10,57 @@ interface Lines {
   why: string;
 }
 
+export const partNames = ['① 起き上がりの読み合い', '② ダウンを取る立ち回り'] as const;
+
 export const stepNames: Record<ActionStep, string> = {
-  rush: 'ラッシュ止め',
-  whiff: '差し返し',
-  task: '対空',
-  chase: '追う',
   probe: '見る',
   exploit: '刺す',
   again: 'もう一度',
   shimmy: '読み替える',
   confirm: '確反',
+  task: '対空',
+  chase: '追う',
+  rush: 'ラッシュ止め',
+  rushChase: '追う',
+  whiff: '差し返し',
+  whiffChase: '追う',
 };
 
 export const stepLines: Record<ActionStep, Lines> = {
-  rush: { task: '突っ込んできた！【弱】で止める', why: '立ち回りの突進は、出が早い弱で触って止める。' },
-  whiff: { task: '大振りをスカした！【◀】で下がって【強】', why: '空振りの隙には一番大きい強。これが差し返し。' },
-  task: { task: '飛んできた！【▼】を押したまま【強】', why: '飛びは斜め下の強で落とす。返せば攻めるチャンス。' },
-  chase: { task: '落とした！【追】で追撃する', why: '課題を返した直後の追撃はゲージを使わず、起き攻めに持ち込める。' },
-  probe: { task: '起き攻め。まず【打撃】を重ねて反応を見る', why: '相手の癖はまだ分からない。最初の一手で情報を集める。' },
+  probe: { task: '相手がダウンした！起き上がりに【打撃】を重ねる', why: '相手の癖はまだ分からない。最初の一手で情報を集める。' },
   exploit: { task: 'さっきは防がれた。今度は【投げ】', why: '投げならガードに勝ち、抜けられても損はない。' },
   again: { task: 'もう一度【投げ】。相手の反応を見る', why: '通った手を重ねて、相手が変えてくるかを確かめる。' },
   shimmy: { task: '次も抜けに来る。【◀ シミー】で下がる', why: '同じ投げを続けると抜けに来る。投げが来なければ抜けは空振り。' },
   confirm: { task: '投げがスカった！【強】で確反', why: '隙には一番大きい強。ここまで決めてシミーの得点になる。' },
+  task: { task: '飛んできた！【▼】を押したまま【強】', why: '飛びは斜め下の強で落とす。' },
+  chase: { task: '落とした！【追】が光ったら押す', why: '返した直後の【追】は追撃。相手をダウンさせて読み合いに持ち込む。' },
+  rush: { task: '突っ込んできた！【弱】で止める', why: '突進は、出が早い弱で触って止める。' },
+  rushChase: { task: '止めた！ここでも【追】', why: '突進を止めたあとも追撃できる。' },
+  whiff: { task: '大振りをスカした！【◀】で下がって【強】', why: '空振りの隙には一番大きい強。これが差し返し。' },
+  whiffChase: { task: '差し返した！これも【追】', why: '立ち回りで返せたら、いつでも追撃。' },
 };
 
 /** Shown under the reaction, after the steps that stop to watch it. */
 export const reviewLines: Partial<Record<ActionStep, string>> = {
-  rush: '止めた！本番ではこのあと【追】が光り、攻めを続けられる。',
-  whiff: '差し返し成功！これも【追】につながる。',
   probe: 'ガードか投げ抜けのどちらか。暴れではなさそう。損はしていない。',
   exploit: '根拠を使って勝てた。これで相手はガードしていたと分かる。',
   again: '同じ投げを続けると抜けに来る。痛手はないが、相手は変わった。',
   confirm: '見る → 根拠で勝つ → 相手の次を読む。これが読み合いの回し方。',
+  chase: 'ダウンした相手には、前半で練習した読み合いを仕掛けられる。',
+  rush: '突進を止めた。本番でもここで【追】が光る。',
+  rushChase: 'ダウン！ここからまた起き上がりの読み合い。',
+  whiff: '差し返し成功。これも【追】につながる。',
+  whiffChase: '対空・ラッシュ止め・差し返し。どれも【追】でダウンまで取れる。',
 };
 
 /** The headline for a success that has no opponent choice to name. */
-export const reviewTitles: Partial<Record<ActionStep, string>> = { rush: 'ラッシュ止め！', whiff: '差し返し！' };
+export const reviewTitles: Partial<Record<ActionStep, string>> = {
+  chase: '追撃成功！',
+  rush: 'ラッシュ止め！',
+  rushChase: '追撃成功！',
+  whiff: '差し返し！',
+  whiffChase: '追撃成功！',
+};
 
 const earlyShimmy = '抜けに来る根拠がまだない。投げならガードに勝ち、抜けられても損はない。';
 const punishOnly = '投げスカりの確反は【強】だけ。ほかのボタンは確反ミスになる（中級からのパリィ空振りは【投】）。';
@@ -55,6 +70,8 @@ const hints: Record<ActionStep, Partial<Record<Control, string>> & { other: stri
   whiff: { heavy: '先に【◀】で下がってから【強】', other: '差し返しは【◀】→【強】。' },
   task: { heavy: '立ったままでは届かない。【▼】を押したまま【強】', other: '飛びには【▼】＋【強】。' },
   chase: { other: '追撃は【追】。ほかの攻撃では起き攻めにならない。' },
+  rushChase: { other: '追撃は【追】。' },
+  whiffChase: { other: '追撃は【追】。' },
   probe: {
     back: 'シミーは投げ抜けを誘う手。まだ投げていないので、まず打撃。',
     throw: '投げは反応を見てから。まず打撃で様子を見る。',
@@ -90,6 +107,8 @@ export function padMarks(step: TutorialStep): Partial<Record<Control, string>> {
     case 'task':
       return { down: 'hint', heavy: 'hint' };
     case 'chase':
+    case 'rushChase':
+    case 'whiffChase':
       return { offense: 'glow' };
     case 'probe':
     case 'exploit':

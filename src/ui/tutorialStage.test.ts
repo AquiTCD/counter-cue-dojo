@@ -7,13 +7,14 @@ import { tutorialStageInput, tutorialView } from './tutorialStage';
 
 function toAntiAir(t: Tutorial): void {
   t.start(0);
-  for (const controls of [['light'], ['back', 'heavy']] as const) {
-    for (const control of controls) {
-      t.press(control, 0);
-      t.release(control);
-    }
-    t.next(0);
+  let now = 1_000;
+  for (const control of ['light', 'throw', 'throw', 'back', 'heavy'] as const) {
+    t.press(control, now);
+    t.release(control);
+    t.next(now);
+    now += 1_000;
   }
+  t.next(now);
 }
 
 const view = (t: Tutorial, now: number) => stageView(tutorialStageInput(t, now), now);
@@ -27,7 +28,7 @@ test('the jump hangs in the air for as long as the player needs', () => {
   }
 });
 
-test('the stage follows the exchange to the punish', () => {
+test('the stage follows the reads and then each knockdown', () => {
   const t = new Tutorial(sf6);
   let now = 0;
   const tap = (control: Control) => {
@@ -35,23 +36,8 @@ test('the stage follows the exchange to the punish', () => {
     t.release(control);
   };
   t.start(now);
-  expect(view(t, now).foe.pose).toBe('rush');
-  tap('light');
-  expect(view(t, now + 100).me.pose).toBe('light');
-  t.next(now);
-  expect(view(t, now).foe.pose).toBe('windup');
-  tap('back');
-  tap('heavy');
-  expect(view(t, now + 100).me.pose).toBe('heavy');
-  t.next(now);
-  t.press('down', now);
-  tap('heavy');
-  t.release('down');
-  expect(view(t, now + 1000).me.pose).toBe('antiair');
-  tap('offense');
-  expect(tutorialStageInput(t, now).phase).toBe('cutIn');
+  expect(view(t, now + 3000).foe.pose).toBe('down');
   now = 5000;
-  expect(view(t, now).foe.pose).toBe('down');
   tap('light');
   expect(view(t, now + 3000).foe.pose).toBe('guard');
   t.next(now);
@@ -65,6 +51,31 @@ test('the stage follows the exchange to the punish', () => {
   expect(view(t, now + 3000).foe.pose).toBe('throw-whiff');
   tap('heavy');
   expect(view(t, now + 3000).foe.pose).toBe('reel');
+  t.next(now);
+  t.next(now);
+  t.press('down', now);
+  tap('heavy');
+  t.release('down');
+  expect(view(t, now + 1000).me.pose).toBe('antiair');
+  tap('offense');
+  expect(tutorialStageInput(t, now).cutInKind).toBe('antiairDash');
+  expect(view(t, now + 3000).foe.pose).toBe('down');
+  t.next(now);
+  expect(view(t, now).foe.pose).toBe('rush');
+  tap('light');
+  expect(view(t, now + 100).me.pose).toBe('light');
+  t.next(now);
+  tap('offense');
+  expect(tutorialStageInput(t, now).cutInKind).toBe('sweepCombo');
+  expect(view(t, now + 3000).foe.pose).toBe('down');
+  t.next(now);
+  expect(view(t, now).foe.pose).toBe('windup');
+  tap('back');
+  tap('heavy');
+  expect(view(t, now + 100).me.pose).toBe('heavy');
+  t.next(now);
+  tap('offense');
+  expect(view(t, now + 3000).foe.pose).toBe('down');
 });
 
 test('with reduced motion the frozen frame still has the foe in the air', () => {

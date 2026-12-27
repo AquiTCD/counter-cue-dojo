@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Tutorial, tutorialSteps } from '../core/tutorial';
+import { Tutorial, tutorialParts } from '../core/tutorial';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { ButtonLayout, ControlScheme } from '../storage';
@@ -9,7 +9,7 @@ import { keyMap } from './keyboard';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { tutorialView } from './tutorialStage';
-import { hintFor, padMarks, reviewLines, reviewTitles, stepLines, stepNames } from './tutorialText';
+import { hintFor, padMarks, reviewLines, reviewTitles, partNames, stepLines, stepNames } from './tutorialText';
 import { VirtualStick } from './VirtualStick';
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -38,7 +38,8 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
     const moved = tutorial.step !== step;
     const reaction = tutorial.reaction;
     if (moved && step === 'task') play('antiair');
-    else if (moved && step === 'chase') playScheduled(comboCutInSounds('antiairDash'));
+    else if (!reviewing && tutorial.reviewing && (step === 'chase' || step === 'rushChase' || step === 'whiffChase'))
+      playScheduled(comboCutInSounds(step === 'chase' ? 'antiairDash' : 'sweepCombo'));
     else if (moved && step === 'shimmy') play('whiffSwing');
     else if (!reviewing && tutorial.reviewing && !reaction) play('hit');
     else if (!reviewing && tutorial.reviewing && reaction) {
@@ -99,7 +100,8 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
 
   const now = clock.current;
   const { step, reviewing, miss, reaction } = tutorial;
-  const acting = step !== 'intro' && step !== 'done' ? step : null;
+  const acting = step !== 'intro' && step !== 'bridge' && step !== 'done' ? step : null;
+  const part = tutorialParts.findIndex((steps) => (steps as readonly string[]).includes(step));
   const read = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
   const marks = reviewing ? {} : padMarks(step);
   const view = tutorialView(tutorial, now, reducedMotion);
@@ -111,7 +113,8 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
       {acting && (
         <div className="tutorial-guide" role="status">
           <div className="tutorial-progress">
-            {tutorialSteps.map((s) => (
+            <b>{partNames[part]}</b>
+            {tutorialParts[part]!.map((s) => (
               <span key={s} className={s === acting ? 'current' : undefined}>
                 {stepNames[s]}
               </span>
@@ -201,7 +204,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
             <p className="tutorial-lead">
               約3分・時間制限なし。実際のボタンで
               <br />
-              「ラッシュ止め → 差し返し → 対空 → 追う → 読み合い」を体験します。
+              前半で起き上がりの読み合い、後半でダウンを取る立ち回りを体験します。
             </p>
             <div className="row tutorial-actions">
               <button className="button" onClick={click(onSkip)}>
@@ -217,6 +220,29 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
                 はじめる
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {step === 'bridge' && (
+        <div className="overlay">
+          <div className="overlay-card">
+            <span className="panel-en">PART 2</span>
+            <h2 className="overlay-title">ダウンを取る立ち回り</h2>
+            <p className="tutorial-lead">
+              読み合いを仕掛けるには、まず相手をダウンさせる。
+              <br />
+              相手の動きを返して【追】で追撃しよう。
+            </p>
+            <button
+              className="button primary large"
+              onClick={click(() => {
+                tutorial.next(clock.current);
+                redraw();
+              })}
+            >
+              次へ
+            </button>
           </div>
         </div>
       )}

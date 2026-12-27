@@ -4432,6 +4432,10 @@ button.quiz-row:active:enabled > .quiz-option {
   color: var(--washi-muted);
 }
 
+.tutorial-progress b {
+  color: var(--washi-text);
+}
+
 .tutorial-progress .current {
   color: var(--gold-bright);
   font-weight: 900;
@@ -4464,11 +4468,14 @@ button.quiz-row:active:enabled > .quiz-option {
   z-index: 4;
 }
 
+/* Centred without a transform, which the pressed style would replace and shift the button. */
 .tutorial-next {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin-inline: auto;
   bottom: 18px;
-  transform: translateX(-50%);
   z-index: 5;
 }
 

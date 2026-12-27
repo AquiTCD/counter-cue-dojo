@@ -13,69 +13,47 @@ function tap(t: Tutorial, control: Control, now: number): void {
   t.release(control);
 }
 
+const read = (control: Control, time: number) => (t: Tutorial) => {
+  tap(t, control, time);
+  t.next(time);
+};
+
+const script: [TutorialStep, (t: Tutorial) => void][] = [
+  ['intro', (t) => t.start(0)],
+  ['probe', read('light', 5_000)],
+  ['exploit', read('throw', 6_000)],
+  ['again', read('throw', 6_500)],
+  ['shimmy', (t) => tap(t, 'back', 7_000)],
+  ['confirm', read('heavy', 8_000)],
+  ['bridge', (t) => t.next(8_100)],
+  [
+    'task',
+    (t) => {
+      t.press('down', 8_200);
+      t.press('heavy', 8_200);
+      t.release('heavy');
+      t.release('down');
+    },
+  ],
+  ['chase', read('offense', 8_300)],
+  ['rush', read('light', 8_400)],
+  ['rushChase', read('offense', 8_500)],
+  [
+    'whiff',
+    (t) => {
+      tap(t, 'back', 8_600);
+      read('heavy', 8_610)(t);
+    },
+  ],
+  ['whiffChase', read('offense', 8_700)],
+];
+
 /** Drives a fresh tutorial up to the input of `step`. */
 function at(step: TutorialStep): Tutorial {
   const t = new Tutorial(sf6);
-  const script: [TutorialStep, () => void][] = [
-    ['intro', () => t.start(0)],
-    [
-      'rush',
-      () => {
-        tap(t, 'light', 1);
-        t.next(1);
-      },
-    ],
-    [
-      'whiff',
-      () => {
-        tap(t, 'back', 2);
-        tap(t, 'heavy', 3);
-        t.next(3);
-      },
-    ],
-    [
-      'task',
-      () => {
-        t.press('down', 10);
-        t.press('heavy', 10);
-        t.release('heavy');
-        t.release('down');
-      },
-    ],
-    ['chase', () => tap(t, 'offense', 20)],
-    [
-      'probe',
-      () => {
-        tap(t, 'light', 5_000);
-        t.next(5_000);
-      },
-    ],
-    [
-      'exploit',
-      () => {
-        tap(t, 'throw', 6_000);
-        t.next(6_000);
-      },
-    ],
-    [
-      'again',
-      () => {
-        tap(t, 'throw', 6_500);
-        t.next(6_500);
-      },
-    ],
-    ['shimmy', () => tap(t, 'back', 7_000)],
-    [
-      'confirm',
-      () => {
-        tap(t, 'heavy', 8_000);
-        t.next(8_000);
-      },
-    ],
-  ];
   for (const [current, act] of script) {
     if (current === step) break;
-    act();
+    act(t);
   }
   expect(t.step).toBe(step);
   t.press('up', 9_000);
@@ -84,15 +62,17 @@ function at(step: TutorialStep): Tutorial {
 }
 
 const wrongInputs: Partial<Record<TutorialStep, Control[]>> = {
-  rush: ['heavy', 'throw', 'offense'],
-  whiff: ['light', 'heavy', 'throw', 'offense'],
-  task: ['light', 'heavy', 'throw', 'offense'],
-  chase: ['light', 'heavy', 'throw'],
   probe: ['heavy', 'throw', 'back'],
   exploit: ['light', 'heavy', 'back'],
   again: ['light', 'heavy', 'back'],
   shimmy: ['light', 'heavy', 'throw'],
   confirm: ['light', 'throw'],
+  task: ['light', 'heavy', 'throw', 'offense'],
+  chase: ['light', 'heavy', 'throw'],
+  rush: ['heavy', 'throw', 'offense'],
+  rushChase: ['light', 'heavy', 'throw'],
+  whiff: ['light', 'heavy', 'throw', 'offense'],
+  whiffChase: ['light', 'heavy', 'throw'],
 };
 
 for (const [step, controls] of Object.entries(wrongInputs) as [TutorialStep, Control[]][]) {
@@ -121,16 +101,16 @@ test('moving is never a miss outside the read choices', () => {
 });
 
 test('nothing times out, however long the player waits', () => {
-  for (const step of ['task', 'chase', 'probe', 'again', 'confirm'] as const) {
+  for (const step of ['task', 'chase', 'probe', 'again', 'confirm', 'rushChase'] as const) {
     const t = at(step);
     tap(t, step === 'task' ? 'throw' : 'forward', 10_000_000);
     expect(t.step).toBe(step);
   }
 });
 
-test('the whole script can be completed', () => {
-  const t = at('confirm');
-  tap(t, 'heavy', 9_100);
+test('the whole script can be completed, the reads first and the three counters each chased', () => {
+  const t = at('whiffChase');
+  tap(t, 'offense', 9_100);
   expect(t.reviewing).toBe(true);
   t.next(9_200);
   expect(t.step).toBe('done');
@@ -152,13 +132,21 @@ test('a choice stays on screen until the player moves on', () => {
 });
 
 test('input is ignored while the cut-in plays', () => {
-  const t = at('chase');
-  tap(t, 'offense', 100);
+  const t = new Tutorial(sf6);
+  t.start(100);
   expect(t.cutting(100 + timing.cutIn - 1)).toBe(true);
   tap(t, 'light', 100 + timing.cutIn - 1);
   expect([t.step, t.reviewing, t.miss]).toEqual(['probe', false, null]);
   tap(t, 'light', 100 + timing.cutIn);
   expect(t.reviewing).toBe(true);
+});
+
+test('nothing but next leaves the bridge between the two halves', () => {
+  const t = at('bridge');
+  for (const control of attacks) tap(t, control, 9_100);
+  expect([t.step, t.miss]).toEqual(['bridge', null]);
+  t.next(9_200);
+  expect(t.step).toBe('task');
 });
 
 test('a button held across a step change counts for nothing', () => {
@@ -217,8 +205,8 @@ test('the whiff punish takes a step back and then heavy, held or one after the o
 });
 
 test('a back held over from the step before counts for the whiff punish', () => {
-  const t = at('rush');
-  tap(t, 'light', 10);
+  const t = at('rushChase');
+  tap(t, 'offense', 10);
   t.press('back', 20);
   t.next(30);
   tap(t, 'heavy', 40);

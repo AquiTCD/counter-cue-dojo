@@ -68,17 +68,21 @@ export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageI
       isCrouching: tutorial.gate.held('down'),
     };
   }
-  if (step === 'chase') {
+  if (step === 'chase' || step === 'rushChase' || step === 'whiffChase') {
+    const kind = step === 'chase' ? 'jump' : step === 'rushChase' ? 'rush' : 'whiff';
+    // Chasing plays the follow-up, which ends with the foe on the floor.
+    if (reviewing) return { ...input, phase: 'cutIn', slot, cutInKind: kind === 'jump' ? 'antiairDash' : 'sweepCombo' };
     return {
       ...input,
-      playerAction: { kind: 'counter', at: enteredAt, taskKind: 'jump' },
-      lastTask: { result: 'hit', at: enteredAt, kind: 'jump' },
+      distance: kind === 'jump' ? input.distance : 45,
+      playerAction: { kind: 'counter', at: enteredAt, taskKind: kind },
+      lastTask: { result: 'hit', at: enteredAt, kind },
       offenseSlot: slot.id,
       // Stays open: there is no window to miss here.
       offenseWindowUntil: Math.max(now + 200, enteredAt + timing.offenseWindow),
     };
   }
-  if (step === 'intro' || step === 'done') return input;
+  if (step === 'intro' || step === 'bridge' || step === 'done') return input;
 
   const fight = { ...input, slot, cutInKind: 'antiairDash' as const };
   if (reviewing) {
