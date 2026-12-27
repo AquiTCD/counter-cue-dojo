@@ -17,6 +17,7 @@ import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 import { VirtualStick } from './VirtualStick';
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
+const portraitQuery = '(orientation: portrait)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
@@ -74,6 +75,7 @@ export function DrillScreen({
   const blocked = mode === 'memory' && !canDeal(sf6, drill.level, drill.slots);
   const clock = useRef(0);
   const paused = useRef(false);
+  const [isPaused, setPaused] = useState(false);
   const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setFrame] = useState(0);
 
@@ -129,8 +131,24 @@ export function DrillScreen({
     }
   };
 
+  const pause = () => {
+    // The summary has no clock to stop.
+    if (paused.current || drill.phase === 'done') return;
+    paused.current = true;
+    drill.interrupt();
+    setPaused(true);
+  };
+
+  const resume = () => {
+    unlockAudio();
+    paused.current = false;
+    setPaused(false);
+  };
+
   useEffect(() => {
     if (stage !== 'running') return;
+    paused.current = false;
+    setPaused(false);
     clock.current = 0;
     trauma.current = 0;
     hitStopUntil.current = 0;
@@ -143,20 +161,26 @@ export function DrillScreen({
     const loop = (stamp: number) => {
       const delta = last === null ? 0 : Math.min(stamp - last, 100);
       last = stamp;
-      clock.current += delta;
-      trauma.current = Math.max(0, trauma.current - delta * 0.0024);
-      flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.002);
-      issenAlphaRef.current = Math.max(0, issenAlphaRef.current - delta * 0.0055);
-      drill.tick(clock.current);
-      drill.drainEvents().forEach(handleEvent);
+      if (!paused.current) {
+        clock.current += delta;
+        trauma.current = Math.max(0, trauma.current - delta * 0.0024);
+        flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.002);
+        issenAlphaRef.current = Math.max(0, issenAlphaRef.current - delta * 0.0055);
+        drill.tick(clock.current);
+        drill.drainEvents().forEach(handleEvent);
+      }
       setFrame((n) => n + 1);
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
 
+    const portrait = window.matchMedia(portraitQuery);
+    const onHidden = () => document.hidden && pause();
+    const onPortrait = () => portrait.matches && pause();
+    const onBlur = () => pause();
     const onKey = (e: KeyboardEvent) => {
       const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (!control || e.repeat) return;
+      if (!control || e.repeat || paused.current) return;
       unlockAudio();
       drill.press(control, clock.current);
       drill.drainEvents().forEach(handleEvent);
@@ -165,10 +189,17 @@ export function DrillScreen({
       const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (control) drill.release(control);
     };
+    onPortrait();
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('blur', onBlur);
+    portrait.addEventListener('change', onPortrait);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     return () => {
       cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('blur', onBlur);
+      portrait.removeEventListener('change', onPortrait);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
     };
@@ -349,6 +380,7 @@ export function DrillScreen({
   const padInput: PadInput = {
     held: (control) => drill.gate.held(control),
     onPress: (control) => {
+      if (paused.current) return;
       drill.press(control, clock.current);
       drill.drainEvents().forEach(handleEvent);
     },
@@ -490,6 +522,7 @@ export function DrillScreen({
               autoFocus
               onKeyDown={(e) => e.repeat && e.preventDefault()}
               onClick={() => {
+                if (paused.current) return;
                 unlockAudio();
                 play('uiConfirm');
                 drill.begin(clock.current);
@@ -769,6 +802,38 @@ export function DrillScreen({
                 }}
               >
                 実戦へ（稽古）
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isPaused && (
+        <div className="overlay">
+          <div className="overlay-card">
+            <span className="panel-en">DRILL PAUSED</span>
+            <h2 className="overlay-title">一時停止中</h2>
+            <div className="row">
+              <button
+                className="button"
+                onClick={() => {
+                  unlockAudio();
+                  play('uiClick');
+                  onQuit();
+                }}
+              >
+                ドリルをやめる
+              </button>
+              <button
+                className="button primary large"
+                autoFocus
+                onClick={() => {
+                  unlockAudio();
+                  play('uiConfirm');
+                  resume();
+                }}
+              >
+                再開する
               </button>
             </div>
           </div>

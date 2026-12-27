@@ -216,3 +216,24 @@ describe('Drill (shimmy against parry)', () => {
     expect(run('heavy')).toMatchObject({ correct: false, grade: 'loss', shimmyFailed: 'wrongButton' });
   });
 });
+
+describe('Drill (interrupted by a pause)', () => {
+  it('frees a control whose release never arrived, and leaves the prompt and its time alone', () => {
+    const drill = new Drill(sf6, 'intro', 'reflex', 42, 0, 5, ['mash', 'guard']);
+    drill.press('light', 300);
+    const next = 300 + drill.resultDurationMs();
+    drill.tick(next);
+    expect(drill.phase).toBe('prompt');
+    drill.press('light', next + 400); // still held from the last answer, so it is not a new press
+    expect(drill.records).toHaveLength(1);
+
+    drill.interrupt();
+    expect(drill.phase).toBe('prompt');
+    expect(drill.phaseStartedAt).toBe(next);
+    expect(drill.records).toHaveLength(1);
+
+    drill.press('light', next + 500);
+    expect(drill.records).toHaveLength(2);
+    expect(drill.lastRecord()?.reactionMs).toBe(500);
+  });
+});

@@ -227,6 +227,11 @@ export class Drill {
     this.gate.release(control);
   }
 
+  /** For a pause, when release events may never arrive. The caller stops the clock, so every timer holds. */
+  interrupt(): void {
+    this.gate.reset();
+  }
+
   /** Leaves the memory mode's opening briefing, which waits for the player. */
   begin(now: number): void {
     if (this.phase === 'scout') this.beginNextPrompt(now);
