@@ -166,7 +166,7 @@ interface Series {
   entries: (MatchEntry | DrillEntry)[];
 }
 
-function conditionKey(c: HistoryCondition): string {
+export function conditionKey(c: HistoryCondition): string {
   return JSON.stringify(
     c.kind === 'match'
       ? [c.kind, c.levelId, c.rounds, c.tempo, c.packVersion, c.hints]
@@ -227,6 +227,19 @@ function addEntry(store: Store, condition: HistoryCondition, entry: MatchEntry |
   write(store, 'history', all);
 }
 
+export const newRunId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** The series a match belongs to. */
+export function matchCondition(
+  config: Pick<MatchConfig, 'levelId' | 'rounds' | 'tempo'>,
+  packVersion: number,
+  hintsUsed: boolean,
+): MatchCondition {
+  const { levelId, rounds, tempo } = config;
+  // Only the intro level shows hints, so elsewhere the toggle must not split the series.
+  return { kind: 'match', levelId, rounds, tempo, packVersion, hints: levelId === 'intro' && hintsUsed };
+}
+
 /** Adds an official match with a read rate; anything else is not a record. */
 export function recordMatch(
   store: Store,
@@ -234,12 +247,9 @@ export function recordMatch(
 ): void {
   const { readRate, neutralRate, official } = run.summary;
   if (!official || readRate === null) return;
-  const { levelId, rounds, tempo } = run.config;
-  // Only the intro level shows hints, so elsewhere the toggle must not split the series.
-  const hints = levelId === 'intro' && run.hintsUsed;
   addEntry(
     store,
-    { kind: 'match', levelId, rounds, tempo, packVersion: run.packVersion, hints },
+    matchCondition(run.config, run.packVersion, run.hintsUsed),
     { runId: run.runId, playedAt: run.playedAt, readRate, neutralRate },
   );
 }

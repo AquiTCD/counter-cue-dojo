@@ -6,6 +6,8 @@ import {
   listConditions,
   loadHistory,
   loadSettings,
+  matchCondition as toCondition,
+  newRunId,
   recordBest,
   recordDrill,
   recordMatch,
@@ -245,4 +247,17 @@ test('the tutorial is unseen for new and existing players until it is saved', ()
   expect(loadSettings(existing).seenTutorial).toBe(false);
   saveSettings(existing, { ...loadSettings(existing), seenTutorial: true });
   expect(loadSettings(existing).seenTutorial).toBe(true);
+});
+
+test('the condition of a run just played is the one it was saved under', () => {
+  const store = memory();
+  const run = match('a', { hintsUsed: true });
+  recordMatch(store, run);
+  expect(listConditions(store)).toEqual([toCondition(run.config, run.packVersion, run.hintsUsed)]);
+  // Hints only exist at the intro level.
+  expect(toCondition({ levelId: 'middle', rounds: 1, tempo: 'fast' }, 3, true).hints).toBe(false);
+});
+
+test('each run gets its own id', () => {
+  expect(new Set(Array.from({ length: 100 }, newRunId)).size).toBe(100);
 });
