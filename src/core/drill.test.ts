@@ -218,22 +218,103 @@ describe('Drill (shimmy against parry)', () => {
 });
 
 describe('Drill (interrupted by a pause)', () => {
-  it('frees a control whose release never arrived, and leaves the prompt and its time alone', () => {
+  const answer = (drill: Drill, control: Control, now: number) => {
+    drill.press(control, now);
+    drill.release(control);
+  };
+
+  it('deals another habit with its full time, and records nothing for the paused one', () => {
+    for (let seed = 0; seed < 30; seed += 1) {
+      const drill = new Drill(sf6, 'intro', 'reflex', seed, 0, 5);
+      const paused = drill.habitId;
+      drill.tick(1000);
+      drill.interrupt();
+      drill.resume(1000);
+      expect(drill.phase).toBe('prompt');
+      expect(drill.habitId).not.toBe(paused);
+      expect(drill.phaseStartedAt).toBe(1000);
+      expect(drill.records).toHaveLength(0);
+      expect(drill.completed).toBe(0);
+    }
+  });
+
+  it('frees a control whose release never arrived', () => {
     const drill = new Drill(sf6, 'intro', 'reflex', 42, 0, 5, ['mash', 'guard']);
     drill.press('light', 300);
     const next = 300 + drill.resultDurationMs();
     drill.tick(next);
-    expect(drill.phase).toBe('prompt');
     drill.press('light', next + 400); // still held from the last answer, so it is not a new press
     expect(drill.records).toHaveLength(1);
 
     drill.interrupt();
-    expect(drill.phase).toBe('prompt');
-    expect(drill.phaseStartedAt).toBe(next);
-    expect(drill.records).toHaveLength(1);
-
-    drill.press('light', next + 500);
+    drill.resume(next + 400);
+    drill.press('light', next + 900);
     expect(drill.records).toHaveLength(2);
     expect(drill.lastRecord()?.reactionMs).toBe(500);
+  });
+
+  it('drops a shimmy follow-up with its exchange', () => {
+    const drill = new Drill(sf6, 'middle', 'reflex', 1, 0, 4);
+    drill.habitId = 'delayTech';
+    answer(drill, 'back', 300);
+    expect(drill.phase).toBe('shimmyConfirm');
+    drill.interrupt();
+    drill.resume(400);
+    expect(drill.phase).toBe('prompt');
+    expect(drill.shimmyPrompt).toBeNull();
+    expect(drill.habitId).not.toBe('delayTech');
+    expect(drill.records).toHaveLength(0);
+  });
+
+  it('drops a paused retry for a fresh repetition that counts', () => {
+    const drill = new Drill(sf6, 'intro', 'reflex', 7, 0, 3);
+    const missed = drill.habitId;
+    let now = drill.promptLimitMs();
+    drill.tick(now);
+    drill.tick((now += drill.resultDurationMs()));
+    expect(drill.isRetry).toBe(true);
+    drill.interrupt();
+    drill.resume(now);
+    expect(drill.isRetry).toBe(false);
+    expect(drill.habitId).not.toBe(missed);
+  });
+
+  it('asks about the other slot in memory mode and leaves what was seen alone', () => {
+    for (let seed = 0; seed < 30; seed += 1) {
+      const drill = new Drill(sf6, 'middle', 'memory', seed, 0, 20);
+      drill.begin(0);
+      let now = 0;
+      while (drill.phase !== 'done') {
+        const paused = drill.slot.id;
+        const history = drill.slotHistory(paused);
+        const count = drill.records.length;
+        drill.interrupt();
+        drill.resume(now);
+        expect(drill.slot.id).not.toBe(paused);
+        expect(drill.slotHistory(paused)).toBe(history);
+        expect(drill.records).toHaveLength(count);
+        answer(drill, 'light', (now += 300));
+        drill.tick((now += drill.resultDurationMs()));
+      }
+      const summary = drill.summarize();
+      expect(summary.totalAttempts).toBe(20);
+      expect(summary.habitStats.reduce((sum, h) => sum + h.attempts, 0)).toBe(20);
+    }
+  });
+
+  it('leaves the briefing, a shown result and the summary alone', () => {
+    const memory = new Drill(sf6, 'middle', 'memory', 1, 0, 1);
+    memory.interrupt();
+    memory.resume(500);
+    expect(memory.phase).toBe('scout');
+    memory.begin(500);
+    answer(memory, 'light', 800);
+    memory.interrupt();
+    memory.resume(900);
+    expect(memory.phase).toBe('result');
+    expect(memory.phaseStartedAt).toBe(800);
+    memory.tick(800 + memory.resultDurationMs());
+    memory.resume(9000);
+    expect(memory.phase).toBe('done');
   });
 });

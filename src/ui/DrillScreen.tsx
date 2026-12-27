@@ -141,6 +141,7 @@ export function DrillScreen({
 
   const resume = () => {
     unlockAudio();
+    drill.resume(clock.current);
     paused.current = false;
     setPaused(false);
   };

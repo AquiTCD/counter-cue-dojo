@@ -227,9 +227,20 @@ export class Drill {
     this.gate.release(control);
   }
 
-  /** For a pause, when release events may never arrive. The caller stops the clock, so every timer holds. */
+  /** For a pause, when release events may never arrive. The caller stops the clock until `resume`. */
   interrupt(): void {
     this.gate.reset();
+  }
+
+  /**
+   * Leaves a pause. An unanswered prompt was in view with the clock stopped, so it is dropped
+   * unrecorded and a different one is dealt with its full time.
+   */
+  resume(now: number): void {
+    if (this.phase !== 'prompt' && this.phase !== 'shimmyConfirm') return;
+    this.shimmyPrompt = null;
+    this.pendingShimmy = null;
+    this.beginNextPrompt(now, this.slots.filter((s) => s.id !== this.slot.id));
   }
 
   /** Leaves the memory mode's opening briefing, which waits for the player. */
@@ -308,7 +319,7 @@ export class Drill {
     return pool[pool.length - 1]!;
   }
 
-  private beginNextPrompt(now: number): void {
+  private beginNextPrompt(now: number, slots: readonly Slot[] = this.slots): void {
     if (this.mode === 'reflex') {
       if (this.pendingRetryHabit) {
         this.habitId = this.pendingRetryHabit;
@@ -320,7 +331,7 @@ export class Drill {
       }
       this.slot = this.slots[0]!;
     } else {
-      this.slot = pickSlot(this.slots, this.shown, this.rng);
+      this.slot = pickSlot(slots, this.shown, this.rng);
       this.shown.push(this.slot.id);
       this.habitId = this.habits[this.slot.id]!;
       this.isRetry = false;
