@@ -93,7 +93,7 @@ roundStart
 | `timing.offenseWindow` | `1400ms` | 追撃ボタン（`追`）の受付猶予時間 |
 | `timing.taskGap` | `[500, 1100]ms` | 旧定数（現行の課題間隔は `scheduler.ts` の `taskGapByTempo` を使用） |
 | `maxOffenseGauge` | `2` | 追撃ゲージ最大本数 |
-| `offenseEmptyLockMs` | `520ms` | ゲージ0本で自牽制→追撃を押した際の硬直時間 |
+| `offenseEmptyLockMs` | `520ms` | ゲージ0本で自牽制→追撃を押した際の硬直時間。追撃窓が閉じるはずだった時刻までは次の牽制も出せない |
 
 ### 3.3 差し合い（`src/core/neutral.ts`, `src/core/spacing.ts`, `src/core/scheduler.ts`）
 
@@ -127,7 +127,7 @@ roundStart
   - 追撃後の攻防（`cutIn` / `decide` / `shimmyConfirm`）が中断で破棄されたら、その追撃で払ったコストを返します。
 - **一時停止と中断（`Match.interrupt`）**: 止めて考える時間を得にさせません。見えている課題や攻防は破棄し、再開後に新しく始めます。
   - 手動・自動とも、まだ見えていない次の課題は、種類も残り時間もそのまま引き継ぎます。硬直の残りと発生中の強牽制も続きます。追撃窓は閉じ、その窓が閉じるはずだった時刻まで次の牽制は出せません。
-  - 再開から `timing.resumeMargin = 600ms` 以内に次の課題が見えるはずなら、`600ms` 後まで延ばします（1課題につき1回だけ。硬直の残りも同じだけ延びる。強牽制の発生中は延ばさない）。
+  - 再開から `timing.resumeMargin = 600ms` 以内に次の課題が見えるはずなら、`600ms` 後まで延ばします（1課題につき1回だけ。硬直と牽制できない時間の残りも同じだけ延びる。強牽制の発生中は延ばさない）。
   - 手動（`一時停止` ボタン）: 課題の表示中か予備動作が見えた後（強牽制の着弾待ちを含む）なら、差し合いのミス1回（`reason: 'paused'`、表示は `一時停止`）。`neutralRate` に入ります。`cutIn` / `decide` / `shimmyConfirm` 中なら `voided = true`（3.7）。
   - 自動（フォーカス喪失・画面の非表示・縦画面）: ミスにも `voided` にもしません。
 

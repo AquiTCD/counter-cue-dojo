@@ -761,6 +761,8 @@ export class Match {
   private tryOffense(now: number): void {
     if (this.offenseWindowUntil === null || now > this.offenseWindowUntil) return;
     if (this.offenseWindowCost === 1 && this.offenseGauge <= 0) {
+      // Poking again before the window would have closed would keep pushing the next task back.
+      this.droppedWindowUntil = this.offenseWindowUntil;
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
       this.offenseCutInKind = null;

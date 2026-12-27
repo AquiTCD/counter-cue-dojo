@@ -817,6 +817,27 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
     match.release('forward');
   });
 
+  test('an empty chase keeps the poke blocked until its window would have closed', () => {
+    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
+    let now = 0;
+    match.begin(now);
+    while (match.phase !== 'neutral') match.tick((now += 10));
+    match.press('forward', now);
+    while (match.distance > keiseiReach - 4 && now < 5000) match.tick((now += 10));
+    match.release('forward');
+    expect(match.task).toBeNull();
+    match.offenseGauge = 0;
+    match.press('light', now);
+    match.release('light');
+    const closesAt = match.offenseWindowUntil!;
+    match.press('offense', now);
+    match.release('offense');
+    expect(match.offenseWindowUntil).toBeNull();
+    // Poking again before then would put the next task off forever.
+    expect(match.canPokeNow(closesAt)).toBe(false);
+    expect(match.canHeavyPokeNow(closesAt)).toBe(false);
+  });
+
   test('2-bar chase gauge charges 0 for task counters (+1 refill), spends 1 for pokes, and locks on empty chase', () => {
     const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
     let now = 0;
