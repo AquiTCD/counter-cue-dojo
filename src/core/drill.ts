@@ -1,9 +1,9 @@
 import { InputGate, type Control } from '../input/gate';
 import { adaptedHabit, bestOptions, cellOf, judge, remember, type Observed, type Verdict } from './judge';
-import type { ShimmyPrompt } from './match';
-import { dealHabits, mulberry32, pickSlot, type Rng } from './scheduler';
-import { judgeShimmyConfirm } from './shimmy';
+import { dealHabits, mulberry32, pickSlot, weightedPick, type Rng } from './scheduler';
+import { judgeShimmyConfirm, shimmyPromptFor, type ShimmyPrompt } from './shimmy';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
+import { briefingHoldMs, optionFor, scoutSlots } from './wakeup';
 
 export type DrillMode = 'reflex' | 'memory';
 export type DrillPhase = 'scout' | 'ready' | 'prompt' | 'shimmyConfirm' | 'result' | 'done';
@@ -27,8 +27,6 @@ export const drillTiming = {
   } as Record<string, number>,
   /** The beat between leaving a pause and the next prompt, to get the hands back on the pad. */
   ready: 800,
-  shimmyConfirm: 950,
-  introShimmyConfirm: 1200,
   resultCorrect: 950,
   resultMiss: 1500,
 };
@@ -71,13 +69,6 @@ export interface DrillSummary {
 export type DrillEvent =
   | { type: 'shimmyBait'; prompt: ShimmyPrompt }
   | { type: 'resolved'; record: DrillRecord };
-
-const optionFor: Partial<Record<Control, OptionId>> = {
-  light: 'meaty',
-  heavy: 'delayed',
-  throw: 'throw',
-  back: 'shimmy',
-};
 
 /**
  * Zero-neutral, fighting-pad drill engine supporting two training modes:
@@ -152,13 +143,8 @@ export class Drill {
 
     if (mode === 'memory') {
       this.habits = dealHabits(pack, this.level, this.slots, this.rng);
-      const probe: OptionId = this.level.optionIds.includes('meaty') ? 'meaty' : this.level.optionIds[0]!;
-      for (const s of this.slots) {
-        const { observation } = cellOf(pack, this.habits[s.id]!, probe);
-        const seen: Observed = { option: probe, observation, scouted: true, habit: this.habits[s.id]! };
-        this.scout[s.id] = seen;
-        this.history[s.id] = [seen];
-      }
+      this.scout = scoutSlots(pack, this.level, this.slots, this.habits);
+      for (const s of this.slots) this.history[s.id] = [this.scout[s.id]!];
       this.slot = this.slots[0]!;
       this.habitId = this.habits[this.slot.id]!;
       this.phase = 'scout';
@@ -195,7 +181,7 @@ export class Drill {
     if (!this.gate.press(control)) return;
 
     if (this.phase === 'scout') {
-      if (now - this.phaseStartedAt >= 400 && (control === 'light' || control === 'heavy' || control === 'throw' || control === 'back')) {
+      if (now - this.phaseStartedAt >= briefingHoldMs && (control === 'light' || control === 'heavy' || control === 'throw' || control === 'back')) {
         this.beginNextPrompt(now);
       }
       return;
@@ -317,14 +303,7 @@ export class Drill {
   private pickReflexHabit(exclude: string | null): string {
     const ids = Object.keys(this.level.habitWeights);
     const pool = ids.length > 1 && exclude ? ids.filter((id) => id !== exclude) : ids;
-    const weights = pool.map((id) => (this.level.habitWeights[id] ?? 1) * (1 + (this.missCounts[id] ?? 0) * 2.5));
-    const total = weights.reduce((a, b) => a + b, 0);
-    let roll = this.rng() * total;
-    for (let i = 0; i < pool.length; i += 1) {
-      roll -= weights[i]!;
-      if (roll <= 0) return pool[i]!;
-    }
-    return pool[pool.length - 1]!;
+    return weightedPick(pool, (id) => this.level.habitWeights[id]! * (1 + (this.missCounts[id] ?? 0) * 2.5), this.rng);
   }
 
   /** `redeal` draws without looking at what was asked before, which would give the next one away. */
@@ -359,19 +338,9 @@ export class Drill {
   private submitOption(option: OptionId | null, reactionMs: number | null, now: number): void {
     const cell = option ? cellOf(this.pack, this.habitId, option) : null;
 
-    if (
-      option === 'shimmy' &&
-      cell &&
-      (cell.observation === 'techWhiff' || cell.observation === 'parryWhiff' || cell.observation === 'reversalWhiff')
-    ) {
-      const requiredControl: 'heavy' | 'throw' = cell.observation === 'parryWhiff' ? 'throw' : 'heavy';
-      const dur = this.level.id === 'intro' ? drillTiming.introShimmyConfirm : drillTiming.shimmyConfirm;
-      this.shimmyPrompt = {
-        observation: cell.observation,
-        requiredControl,
-        startedAt: now,
-        deadlineAt: now + dur,
-      };
+    const prompt = option === 'shimmy' && cell ? shimmyPromptFor(cell, this.level.id, now) : null;
+    if (cell && prompt) {
+      this.shimmyPrompt = prompt;
       this.pendingShimmy = {
         slot: this.slot,
         habitId: this.habitId,
@@ -380,7 +349,7 @@ export class Drill {
         isRetry: this.isRetry,
       };
       this.enter('shimmyConfirm', now);
-      this.events.push({ type: 'shimmyBait', prompt: this.shimmyPrompt });
+      this.events.push({ type: 'shimmyBait', prompt });
       return;
     }
 

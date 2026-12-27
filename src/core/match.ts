@@ -19,9 +19,10 @@ import {
 } from './neutral';
 import { levelFor, type CustomRules } from './presets';
 import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
-import { judgeShimmyConfirm } from './shimmy';
+import { introShimmyConfirmMs, judgeShimmyConfirm, shimmyConfirmMs, shimmyPromptFor, type ShimmyPrompt } from './shimmy';
 import { Spacing } from './spacing';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
+import { briefingHoldMs, optionFor, scoutSlots } from './wakeup';
 
 export const maxOffenseGauge = 2;
 export const offenseEmptyLockMs = 520;
@@ -34,8 +35,8 @@ export const timing = {
   /** The knockdown combo runs longer, so the foe is seen floating before it lands. */
   sweepCutIn: 1200,
   decide: 1800,
-  shimmyConfirm: 950,
-  introShimmyConfirm: 1200,
+  shimmyConfirm: shimmyConfirmMs,
+  introShimmyConfirm: introShimmyConfirmMs,
   result: 1400,
   introResult: 2400,
   resume: 300,
@@ -75,12 +76,7 @@ export type Phase =
 /** Why a neutral task was missed; `paused` is a pause by hand once the foe's motion showed. */
 export type MissReason = 'late' | 'wrongButton' | 'early' | 'paused';
 
-export interface ShimmyPrompt {
-  observation: 'techWhiff' | 'parryWhiff' | 'reversalWhiff';
-  requiredControl: 'heavy' | 'throw';
-  startedAt: number;
-  deadlineAt: number;
-}
+export type { ShimmyPrompt };
 
 export interface MatchConfig {
   levelId: string;
@@ -115,22 +111,13 @@ export type MatchEvent =
   | { type: 'keisei'; result: 'guard' | 'hit' | 'whiff'; strength: 'light' | 'heavy' }
   | { type: 'decided'; decision: Decision };
 
-const optionFor: Partial<Record<Control, OptionId>> = {
-  light: 'meaty',
-  heavy: 'delayed',
-  throw: 'throw',
-  back: 'shimmy',
-};
-
 /** A whole match, driven by an externally supplied game clock in milliseconds. */
-const briefingHoldMs = 400;
-
 export class Match {
   readonly level: Level;
   readonly slots: Slot[];
   readonly habits: Record<string, string>;
   /** Fair opening scouting observation given for every slot before Round 1 starts. */
-  readonly scout: Record<string, Observed> = {};
+  readonly scout: Record<string, Observed>;
   readonly gate = new InputGate();
   readonly decisions: Decision[] = [];
   phase: Phase = 'roundStart';
@@ -205,13 +192,8 @@ export class Match {
     this.rng = mulberry32(config.seed);
     this.slots = slotsFor(pack, config.rounds);
     this.habits = dealHabits(pack, level, this.slots, this.rng);
-    const probe: OptionId = level.optionIds.includes('meaty') ? 'meaty' : level.optionIds[0]!;
-    for (const slot of this.slots) {
-      const { observation } = cellOf(pack, this.habits[slot.id]!, probe);
-      const seen: Observed = { option: probe, observation, scouted: true, habit: this.habits[slot.id]! };
-      this.scout[slot.id] = seen;
-      this.history[slot.id] = [seen];
-    }
+    this.scout = scoutSlots(pack, level, this.slots, this.habits);
+    for (const slot of this.slots) this.history[slot.id] = [this.scout[slot.id]!];
     this.spacing = new Spacing(config.seed ^ (this.round * 0x1000193));
     this.phaseStartedAt = now;
   }
@@ -415,7 +397,6 @@ export class Match {
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
     if (this.phase === 'roundStart') {
-      // A short hold-off, so a press carried over from the menu does not skip the briefing.
       const attack = control === 'light' || control === 'heavy' || control === 'throw';
       if (attack && now - this.phaseStartedAt >= briefingHoldMs) this.begin(now);
       return;
@@ -790,19 +771,9 @@ export class Match {
     const sinceLastMs = lastSeen === undefined ? null : now - lastSeen;
     const appearance = this.shown.filter((id) => id === slot.id).length;
 
-    if (
-      option === 'shimmy' &&
-      cell &&
-      (cell.observation === 'techWhiff' || cell.observation === 'parryWhiff' || cell.observation === 'reversalWhiff')
-    ) {
-      const requiredControl: 'heavy' | 'throw' = cell.observation === 'parryWhiff' ? 'throw' : 'heavy';
-      const dur = this.level.id === 'intro' ? timing.introShimmyConfirm : timing.shimmyConfirm;
-      this.shimmyPrompt = {
-        observation: cell.observation,
-        requiredControl,
-        startedAt: now,
-        deadlineAt: now + dur,
-      };
+    const prompt = option === 'shimmy' && cell ? shimmyPromptFor(cell, this.level.id, now) : null;
+    if (cell && prompt) {
+      this.shimmyPrompt = prompt;
       this.pendingShimmy = {
         slot,
         habitId,
@@ -811,7 +782,7 @@ export class Match {
         appearance,
       };
       this.enter('shimmyConfirm', now);
-      this.events.push({ type: 'shimmyBait', prompt: this.shimmyPrompt });
+      this.events.push({ type: 'shimmyBait', prompt });
       return;
     }
 
