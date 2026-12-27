@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import { keiseiReach, type TaskKind } from '../core/neutral';
 import { assistFor, type OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
-import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
+import { newRunId, type ButtonLayout, type ControlScheme } from '../storage';
+import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
+import { keyMap } from './keyboard';
 import {
   comboCutInSounds,
   observationFeedback,
@@ -20,17 +22,6 @@ import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
 import { VirtualStick } from './VirtualStick';
-
-const keys: Record<string, Control> = {
-  a: 'back',
-  d: 'forward',
-  s: 'down',
-  w: 'up',
-  j: 'light',
-  k: 'heavy',
-  l: 'throw',
-  i: 'offense',
-};
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
 const taskEnglish: Record<TaskKind, string> = { jump: 'JUMP', rush: 'RUSH', whiff: 'WHIFF' };
@@ -52,9 +43,15 @@ const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.labe
 const portraitQuery = '(orientation: portrait)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
+export interface MatchRun {
+  runId: string;
+  /** Whether hints were on at any time during the match. */
+  hintsUsed: boolean;
+}
+
 interface Props {
   config: MatchConfig;
-  onFinish: (match: Match) => void;
+  onFinish: (match: Match, run: MatchRun) => void;
   onQuit: () => void;
   scale: number;
   controlScheme: ControlScheme;
@@ -62,13 +59,6 @@ interface Props {
   hints: boolean;
   onToggleHints: () => void;
 }
-
-const positionClass: Record<keyof ButtonLayout, string> = {
-  tl: 'pad-tl',
-  tr: 'pad-tr',
-  bl: 'pad-bl',
-  br: 'pad-br',
-};
 
 export function GameScreen({
   config,
@@ -80,16 +70,10 @@ export function GameScreen({
   hints: hintsOn,
   onToggleHints,
 }: Props) {
-  const classByControl = useMemo(() => {
-    const result = {} as Record<AttackControl, string>;
-    for (const [position, control] of Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]) {
-      result[control] = positionClass[position];
-    }
-    return result;
-  }, [buttonLayout]);
-  const positionOf = (control: AttackControl): string => classByControl[control];
-
   const [match] = useState(() => new Match(sf6, config, 0));
+  const [runId] = useState(newRunId);
+  const hintsUsed = useRef(false);
+  if (hintsOn) hintsUsed.current = true;
   const clock = useRef(0);
   const paused = useRef(false);
   const finished = useRef(false);
@@ -336,7 +320,7 @@ export function GameScreen({
 
         if (match.phase === 'matchResult' && !finished.current) {
           finished.current = true;
-          finish.current(match);
+          finish.current(match, { runId, hintsUsed: hintsUsed.current });
         }
       }
       setFrame((n) => n + 1);
@@ -348,12 +332,12 @@ export function GameScreen({
     const onHidden = () => document.hidden && pause();
     const onPortrait = () => portrait.matches && pause();
     const onKey = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (!control || e.repeat || paused.current) return;
       match.press(control, clock.current);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (control) match.release(control);
     };
     onPortrait();
@@ -371,28 +355,14 @@ export function GameScreen({
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [match]);
+  }, [match, runId]);
 
-  const pad = (control: Control, label: string, name: string, className: string, extra = '', sub?: string) => {
-    const held = match.gate.held(control);
-    return (
-      <button
-        className={`pad pad-control-${control} ${className} ${extra} ${held ? 'held' : ''}`}
-        aria-label={name}
-        onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
-          e.preventDefault();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          unlockAudio();
-          if (!paused.current) match.press(control, clock.current);
-        }}
-        onPointerUp={() => match.release(control)}
-        onPointerCancel={() => match.release(control)}
-        onLostPointerCapture={() => match.release(control)}
-      >
-        <span className="pad-main">{label}</span>
-        {sub && <span className="pad-sub">{sub}</span>}
-      </button>
-    );
+  const padInput: PadInput = {
+    held: (control) => match.gate.held(control),
+    onPress: (control) => {
+      if (!paused.current) match.press(control, clock.current);
+    },
+    onRelease: (control) => match.release(control),
   };
 
   const now = clock.current;
@@ -515,25 +485,36 @@ export function GameScreen({
         <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
         {showScout && (
           <div className="scout-card" role="status">
-            <span className="scout-title">事前偵察（重ね打撃への初動反応）</span>
+            <span className="scout-title">相手の癖</span>
             <div className="scout-rows">
               {match.slots.map((s) => {
                 const seen = match.scout[s.id];
-                const rival = seen ? rivalActionLabels[seen.observation] : null;
+                const habit = sf6.habits.find((h) => h.id === seen?.habit);
                 return (
                   <div key={s.id} className="scout-row">
                     <span className="seal small scout-seal" style={{ background: s.color }}>
                       {s.kanji}
                     </span>
                     <span className="scout-slot">{s.label}</span>
-                    <span className="scout-arrow">{seen ? `${optionLabel(seen.option)} →` : ''}</span>
-                    <strong className={`scout-obs tone-${rival?.tone ?? 'guard'}`}>
-                      {rival?.short ?? (seen ? observationLabels[seen.observation] : '')}
-                    </strong>
+                    <strong className="scout-habit">{habit?.label}</strong>
                   </div>
                 );
               })}
             </div>
+            <button
+              className="button primary scout-start"
+              autoFocus
+              // A held Enter from the previous screen must not skip the briefing.
+              onKeyDown={(e) => e.repeat && e.preventDefault()}
+              onClick={() => {
+                if (paused.current) return;
+                unlockAudio();
+                play('uiConfirm');
+                match.begin(clock.current);
+              }}
+            >
+              開始
+            </button>
           </div>
         )}
       </div>
@@ -751,11 +732,16 @@ export function GameScreen({
           {slotHistory.length === 0 ? (
             <span>初見：まずは反応を見よう</span>
           ) : (
-            <span>
-              前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
-              {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
-                observationLabels[slotHistory.at(-1)!.observation]}
-            </span>
+            slotHistory.at(-1)!.habit ? (
+              // Still only what the briefing said: nothing has been tried yet.
+              <span>相手の癖：{sf6.habits.find((h) => h.id === slotHistory.at(-1)!.habit)?.label}</span>
+            ) : (
+              <span>
+                前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
+                {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
+                  observationLabels[slotHistory.at(-1)!.observation]}
+              </span>
+            )
           )}
         </div>
       )}
@@ -884,111 +870,109 @@ export function GameScreen({
           />
         ) : (
           <div className="dpad-cluster">
-            {pad(
-              'back',
-              phase === 'decide' ? 'シミー' : '◀',
-              '後ろ',
-              'pad-back',
-              [
+            <PadButton
+              control="back"
+              label={phase === 'decide' ? 'シミー' : '◀'}
+              name="後ろ"
+              className="pad-back"
+              extra={[
                 phase === 'decide' && 'small-label',
                 hintFor('back') && 'hint',
                 shimmyPrompt && shimmyDims.includes('back') && 'dim',
               ]
                 .filter(Boolean)
-                .join(' '),
-              phase === 'decide' ? 'SHIMMY' : undefined,
-            )}
-            {pad(
-              'forward',
-              '▶',
-              '前',
-              'pad-forward',
-              (phase === 'decide' && decideDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
+                .join(' ')}
+              sub={phase === 'decide' ? 'SHIMMY' : undefined}
+              {...padInput}
+            />
+            <PadButton
+              control="forward"
+              label="▶"
+              name="前"
+              className="pad-forward"
+              extra={(phase === 'decide' && decideDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
                 ? 'dim'
-                : '',
-            )}
-            {pad(
-              'up',
-              '▲',
-              '上',
-              'pad-up',
-              (phase === 'decide' && decideDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : '',
-            )}
-            {pad(
-              'down',
-              '▼',
-              'しゃがみ',
-              'pad-down',
-              [
+                : ''}
+              {...padInput}
+            />
+            <PadButton
+              control="up"
+              label="▲"
+              name="上"
+              className="pad-up"
+              extra={(phase === 'decide' && decideDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : ''}
+              {...padInput}
+            />
+            <PadButton
+              control="down"
+              label="▼"
+              name="しゃがみ"
+              className="pad-down"
+              extra={[
                 hintFor('down') && 'hint',
                 ((phase === 'decide' && decideDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down'))) && 'dim',
               ]
                 .filter(Boolean)
-                .join(' '),
-            )}
+                .join(' ')}
+              {...padInput}
+            />
           </div>
         )}
-        {pad(
-          'heavy',
-          phase === 'decide' && hasDelayed ? '遅らせ' : '強',
-          '強攻撃',
-          positionOf('heavy'),
-          [
-            phase === 'decide' && hasDelayed && 'small-label',
-            (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
-            shimmyPrompt?.requiredControl === 'heavy' && 'glow',
-            ((phase === 'decide' && decideDims.includes('heavy')) ||
-              (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
-              'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : phase === 'decide' && hasDelayed ? 'DELAY' : 'HP',
-        )}
-        {pad(
-          'throw',
-          phase === 'decide' ? '投げ' : '投',
-          '投げ',
-          positionOf('throw'),
-          [
-            phase === 'decide' && 'small-label',
-            (hintFor('throw') || shimmyPrompt?.requiredControl === 'throw') && 'hint',
-            shimmyPrompt?.requiredControl === 'throw' && 'glow',
-            shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          shimmyPrompt?.requiredControl === 'throw' ? '確反！' : phase === 'decide' ? 'THROW' : 'TH',
-        )}
-        {pad(
-          'light',
-          phase === 'decide' ? (hasDelayed ? '重ね' : '打撃') : '弱',
-          '弱攻撃',
-          positionOf('light'),
-          [
-            hintFor('light') && 'hint',
-            phase === 'decide' && 'small-label',
-            shimmyPrompt && shimmyDims.includes('light') && 'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          phase === 'decide' ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
-        )}
-        {pad(
-          'offense',
-          '追',
-          '追撃',
-          positionOf('offense'),
-          [
-            offenseLit && !offenseOutOfGauge && 'glow',
-            offenseOutOfGauge && 'empty-warn',
-            ((phase === 'decide' && decideDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense'))) &&
-              'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          offenseOutOfGauge ? '枯渇' : offenseLit ? (match.offenseCost === 0 ? '無料！' : '今！') : 'CHASE',
-        )}
+        <AttackPad
+          layout={buttonLayout}
+          faces={{
+            heavy: {
+              label: phase === 'decide' && hasDelayed ? '遅らせ' : '強',
+              extra: [
+                phase === 'decide' && hasDelayed && 'small-label',
+                (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
+                shimmyPrompt?.requiredControl === 'heavy' && 'glow',
+                ((phase === 'decide' && decideDims.includes('heavy')) ||
+                  (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
+                  'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : phase === 'decide' && hasDelayed ? 'DELAY' : 'HP',
+            },
+            throw: {
+              label: phase === 'decide' ? '投げ' : '投',
+              extra: [
+                phase === 'decide' && 'small-label',
+                (hintFor('throw') || shimmyPrompt?.requiredControl === 'throw') && 'hint',
+                shimmyPrompt?.requiredControl === 'throw' && 'glow',
+                shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: shimmyPrompt?.requiredControl === 'throw' ? '確反！' : phase === 'decide' ? 'THROW' : 'TH',
+            },
+            light: {
+              label: phase === 'decide' ? (hasDelayed ? '重ね' : '打撃') : '弱',
+              extra: [
+                hintFor('light') && 'hint',
+                phase === 'decide' && 'small-label',
+                shimmyPrompt && shimmyDims.includes('light') && 'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: phase === 'decide' ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
+            },
+            offense: {
+              label: '追',
+              extra: [
+                offenseLit && !offenseOutOfGauge && 'glow',
+                offenseOutOfGauge && 'empty-warn',
+                ((phase === 'decide' && decideDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense'))) &&
+                  'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: offenseOutOfGauge ? '枯渇' : offenseLit ? (match.offenseCost === 0 ? '無料！' : '今！') : 'CHASE',
+            },
+          }}
+          {...padInput}
+        />
       </div>
 
       {isPaused && (
@@ -1010,6 +994,7 @@ export function GameScreen({
               </button>
               <button
                 className="button primary large"
+                autoFocus
                 onClick={() => {
                   unlockAudio();
                   play('uiConfirm');

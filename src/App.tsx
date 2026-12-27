@@ -1,14 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Match, MatchConfig } from './core/match';
 import { summarize, type Summary } from './core/summary';
-import { appendLog, loadSettings, modeKey, recordBest, saveSettings, type Settings } from './storage';
+import {
+  appendLog,
+  loadSettings,
+  matchCondition,
+  recordBest,
+  recordMatch,
+  saveSettings,
+  type Settings,
+} from './storage';
+import { sf6 } from './packs/sf6';
 import { checkForPwaUpdate } from './pwaUpdate';
+import { buildShare, type Share } from './share';
 import { AboutScreen } from './ui/AboutScreen';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { DrillScreen } from './ui/DrillScreen';
-import { GameScreen } from './ui/GameScreen';
+import { GameScreen, type MatchRun } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
+import type { JustPlayed } from './ui/records';
+import { RecordsScreen } from './ui/RecordsScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
+import { TutorialScreen } from './ui/TutorialScreen';
 import { UpdateToast } from './ui/UpdateToast';
 
 const WIDTH = 844;
@@ -17,8 +30,21 @@ const HEIGHT = 390;
 type View =
   | { name: 'title' | 'setup' | 'drill' | 'quiz' | 'about' }
   | { name: 'howTo'; next: 'title' | 'setup' }
+  | { name: 'tutorial'; from: 'setup' | 'quiz' }
   | { name: 'game'; config: MatchConfig }
-  | { name: 'result'; config: MatchConfig; summary: Summary; previousBest: number | null };
+  | ResultView
+  | { name: 'records'; back: ResultView | { name: 'title' }; justPlayed?: JustPlayed };
+
+interface ResultView {
+  name: 'result';
+  config: MatchConfig;
+  summary: Summary;
+  previousBest: number | null;
+  justPlayed: JustPlayed;
+  /** Drawn when the match ends, so the line survives leaving the screen. */
+  share: Share | null;
+  revisit: boolean;
+}
 
 /** Scales the fixed-size stage into whatever safe area the device offers. */
 function useStageScale() {
@@ -72,27 +98,41 @@ export function App() {
     setView({ name: 'game', config: { levelId, rounds, tempo, seed: Date.now() >>> 0 } });
   };
 
-  const finish = (match: Match) => {
+  const finish = (match: Match, { runId, hintsUsed }: MatchRun) => {
     const summary = summarize(match);
     const store = window.localStorage;
+    const playedAt = new Date().toISOString();
+    const packVersion = match.pack.version;
     appendLog(store, {
       ...match.config,
       packId: match.pack.id,
-      packVersion: match.pack.version,
-      playedAt: new Date().toISOString(),
+      packVersion,
+      playedAt,
       neutralHits: match.neutralHits,
       neutralMisses: match.neutralMisses,
       voided: match.voided,
       decisions: match.decisions,
     });
-    const previousBest =
-      summary.official && summary.readRate !== null
-        ? recordBest(store, modeKey(match.config), summary.readRate)
-        : null;
-    setView({ name: 'result', config: match.config, summary, previousBest });
+    const saved = recordMatch(store, { runId, playedAt, config: match.config, packVersion, hintsUsed, summary });
+    const condition = matchCondition(match.config, packVersion, hintsUsed);
+    const previousBest = saved ? recordBest(store, condition, summary.readRate!) : null;
+    const unsaved = saved ? null : summary.official ? 'noReadRate' : 'unofficial';
+    const levelLabel = sf6.levels.find((l) => l.id === match.config.levelId)?.label ?? match.config.levelId;
+    const share = buildShare({ ...summary, levelLabel }, Math.random);
+    const justPlayed: JustPlayed = { condition, unsaved };
+    setView({ name: 'result', config: match.config, summary, previousBest, justPlayed, share, revisit: false });
   };
 
-  const openSetup = () => setView(settings.seenHowTo ? { name: 'setup' } : { name: 'howTo', next: 'setup' });
+  const setupView = (s: Settings): View => (s.seenHowTo ? { name: 'setup' } : { name: 'howTo', next: 'setup' });
+  const openSetup = () =>
+    setView(settings.seenTutorial ? setupView(settings) : { name: 'tutorial', from: 'setup' });
+
+  // The tutorial does not cover everything, so the first-time how-to still follows it.
+  const leaveTutorial = (from: 'setup' | 'quiz') => {
+    const next = { ...settings, seenTutorial: true };
+    update(next);
+    setView(from === 'quiz' ? { name: 'quiz' } : setupView(next));
+  };
 
   return (
     <div className="frame" ref={frame}>
@@ -106,8 +146,10 @@ export function App() {
             onHowTo={() => setView({ name: 'howTo', next: 'title' })}
             onToggleSound={() => update({ ...settings, sound: !settings.sound })}
             onAbout={() => setView({ name: 'about' })}
+            onRecords={() => setView({ name: 'records', back: { name: 'title' } })}
           />
         )}
+        {view.name === 'records' && <RecordsScreen justPlayed={view.justPlayed} onClose={() => setView(view.back)} />}
         {view.name === 'about' && <AboutScreen onClose={() => setView({ name: 'title' })} />}
         {view.name === 'howTo' && (
           <HowTo
@@ -136,7 +178,18 @@ export function App() {
           <QuizScreen
             levelId={settings.levelId}
             onGoDrill={() => setView({ name: 'drill' })}
+            onTutorial={() => setView({ name: 'tutorial', from: 'quiz' })}
             onQuit={() => setView({ name: 'title' })}
+          />
+        )}
+        {view.name === 'tutorial' && (
+          <TutorialScreen
+            scale={scale}
+            controlScheme={settings.controlScheme}
+            buttonLayout={settings.buttonLayout}
+            doneLabel={view.from === 'quiz' ? '座学へ戻る' : '稽古へ進む'}
+            onSkip={() => leaveTutorial(view.from)}
+            onFinish={() => leaveTutorial(view.from)}
           />
         )}
         {view.name === 'game' && (
@@ -155,8 +208,13 @@ export function App() {
           <Result
             summary={view.summary}
             previousBest={view.previousBest}
+            share={view.share}
+            revisit={view.revisit}
             onAgain={start}
             onTitle={() => setView({ name: 'title' })}
+            onRecords={() =>
+              setView({ name: 'records', back: { ...view, revisit: true }, justPlayed: view.justPlayed })
+            }
           />
         )}
       </div>

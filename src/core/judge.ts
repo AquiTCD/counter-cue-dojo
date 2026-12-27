@@ -7,6 +7,8 @@ export interface Observed {
   observation: string;
   /** Shown by the game, not chosen by the player: it informs reads but never counts as an attack. */
   scouted?: boolean;
+  /** Set when the game stated the habit itself, not only how it reacted. */
+  habit?: string;
 }
 
 const value: Record<Grade, number> = { loss: -1, none: 0, gain: 1, big: 2 };
@@ -20,7 +22,9 @@ export function cellOf(pack: Pack, habitId: string, option: OptionId): Cell {
 /** Habits of the level that agree with everything seen in one slot. */
 export function candidates(pack: Pack, level: Level, history: readonly Observed[]): string[] {
   return Object.keys(level.habitWeights).filter((habit) =>
-    history.every((seen) => cellOf(pack, habit, seen.option).observation === seen.observation),
+    history.every(
+      (seen) => (seen.habit ?? habit) === habit && cellOf(pack, habit, seen.option).observation === seen.observation,
+    ),
   );
 }
 

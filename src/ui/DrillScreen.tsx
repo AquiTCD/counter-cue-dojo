@@ -1,34 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Drill, drillPresets, type DrillEvent, type DrillMode, type DrillPresetId } from '../core/drill';
 import { bestOptions } from '../core/judge';
 import type { OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
-import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
+import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
+import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
+import { keyMap } from './keyboard';
 import { observationFeedback, playScheduled, shimmyOutcomeFeedback, type HitStopTarget, type JuiceBurst } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
 import { gradeMarks, percent, rivalActionLabels } from './text';
 import { VirtualStick } from './VirtualStick';
-
-const keys: Record<string, Control> = {
-  a: 'back',
-  d: 'forward',
-  s: 'down',
-  w: 'up',
-  j: 'light',
-  k: 'heavy',
-  l: 'throw',
-  i: 'offense',
-};
-
-const positionClass: Record<keyof ButtonLayout, string> = {
-  tl: 'pad-tl',
-  tr: 'pad-tr',
-  bl: 'pad-bl',
-  br: 'pad-br',
-};
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -70,13 +54,19 @@ export function DrillScreen({
   const defaultPreset: DrillPresetId = levelId === 'intro' ? 'basic' : levelId === 'middle' ? 'standard' : 'full';
   const [stage, setStage] = useState<'setup' | 'running'>('setup');
   const [mode, setMode] = useState<DrillMode>('reflex');
+  const [reps, setReps] = useState(20);
   const [selectedHabits, setSelectedHabits] = useState<string[]>(() => [...drillPresets[defaultPreset].habitIds]);
   const [showMemoryStrip, setShowMemoryStrip] = useState(hintsOn);
   const [runKey, setRunKey] = useState(0);
 
-  const drill = useMemo(
-    () => new Drill(sf6, levelId, mode, (Date.now() ^ (runKey * 0x9e3779b1)) >>> 0, 0, undefined, selectedHabits),
-    [levelId, mode, runKey, selectedHabits],
+  // One id per run, fixed with the set it was started with.
+  const { drill, runId, preset } = useMemo(
+    () => ({
+      drill: new Drill(sf6, levelId, mode, (Date.now() ^ (runKey * 0x9e3779b1)) >>> 0, 0, reps, selectedHabits),
+      runId: newRunId(),
+      preset: detectPreset(selectedHabits),
+    }),
+    [levelId, mode, reps, runKey, selectedHabits],
   );
   const clock = useRef(0);
   const paused = useRef(false);
@@ -89,15 +79,6 @@ export function DrillScreen({
   const hitStopTargetRef = useRef<HitStopTarget>('foe');
   const issenAlphaRef = useRef(0);
   const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xffbe2e });
-
-  const classByControl = useMemo(() => {
-    const result = {} as Record<AttackControl, string>;
-    for (const [position, control] of Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]) {
-      result[control] = positionClass[position];
-    }
-    return result;
-  }, [buttonLayout]);
-  const positionOf = (control: AttackControl): string => classByControl[control];
 
   const addJuice = (burst: JuiceBurst) => {
     if (reducedMotion) return;
@@ -167,14 +148,14 @@ export function DrillScreen({
     frame = requestAnimationFrame(loop);
 
     const onKey = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (!control || e.repeat) return;
       unlockAudio();
       drill.press(control, clock.current);
       drill.drainEvents().forEach(handleEvent);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (control) drill.release(control);
     };
     window.addEventListener('keydown', onKey);
@@ -186,6 +167,21 @@ export function DrillScreen({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drill, stage]);
+
+  // Only a finished run is a record; the summary is recomputed on every frame, the save happens once.
+  const done = stage === 'running' && drill.phase === 'done';
+  useEffect(() => {
+    if (!done) return;
+    recordDrill(window.localStorage, {
+      runId,
+      playedAt: new Date().toISOString(),
+      summary: drill.summarize(),
+      packVersion: sf6.version,
+      preset,
+      cheatSheet: showMemoryStrip,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, drill]);
 
   const toggleHabit = (id: string) => {
     setSelectedHabits((prev) => {
@@ -221,7 +217,7 @@ export function DrillScreen({
                     setMode('reflex');
                   }}
                 >
-                  型打ち（20本）
+                  型打ち
                 </button>
                 <button
                   className={mode === 'memory' ? 'button selected' : 'button'}
@@ -232,8 +228,23 @@ export function DrillScreen({
                     setMode('memory');
                   }}
                 >
-                  記憶連戦（15本）
+                  記憶連戦
                 </button>
+                <span className="drill-setup-label drill-reps-label">本数</span>
+                {[10, 20].map((count) => (
+                  <button
+                    key={count}
+                    className={reps === count ? 'button selected' : 'button'}
+                    aria-pressed={reps === count}
+                    onClick={() => {
+                      unlockAudio();
+                      play('uiClick');
+                      setReps(count);
+                    }}
+                  >
+                    {count}本
+                  </button>
+                ))}
                 {mode === 'memory' && (
                   <button
                     className={`button drill-cheat-toggle ${showMemoryStrip ? 'selected' : ''}`}
@@ -266,7 +277,7 @@ export function DrillScreen({
                         setSelectedHabits([...p.habitIds]);
                       }}
                     >
-                      {p.label}（{p.habitIds.length}種）
+                      {p.short}（{p.habitIds.length}種）
                     </button>
                   );
                 })}
@@ -327,27 +338,13 @@ export function DrillScreen({
     );
   }
 
-  const pad = (control: Control, label: string, name: string, className: string, extra = '', sub?: string) => {
-    const held = drill.gate.held(control);
-    return (
-      <button
-        className={`pad pad-control-${control} ${className} ${extra} ${held ? 'held' : ''}`}
-        aria-label={name}
-        onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
-          e.preventDefault();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          unlockAudio();
-          drill.press(control, clock.current);
-          drill.drainEvents().forEach(handleEvent);
-        }}
-        onPointerUp={() => drill.release(control)}
-        onPointerCancel={() => drill.release(control)}
-        onLostPointerCapture={() => drill.release(control)}
-      >
-        <span className="pad-main">{label}</span>
-        {sub && <span className="pad-sub">{sub}</span>}
-      </button>
-    );
+  const padInput: PadInput = {
+    held: (control) => drill.gate.held(control),
+    onPress: (control) => {
+      drill.press(control, clock.current);
+      drill.drainEvents().forEach(handleEvent);
+    },
+    onRelease: (control) => drill.release(control),
   };
 
   const now = clock.current;
@@ -462,27 +459,36 @@ export function DrillScreen({
       {phase === 'scout' && mode === 'memory' && (
         <div className="banner with-scout">
           <span className="banner-en">記憶連戦</span>
-          <span className="banner-ja">事前偵察</span>
+          <span className="banner-ja">開始前</span>
           <div className="scout-card" role="status">
-            <span className="scout-title">重ね打撃への初動反応を覚えろ（ボタンで開始）</span>
+            <span className="scout-title">相手の癖</span>
             <div className="scout-rows">
               {drill.slots.map((s) => {
                 const seen = drill.scout[s.id];
-                const rival = seen ? rivalActionLabels[seen.observation] : null;
+                const habit = sf6.habits.find((h) => h.id === seen?.habit);
                 return (
                   <div key={s.id} className="scout-row">
                     <span className="seal small scout-seal" style={{ background: s.color }}>
                       {s.kanji}
                     </span>
                     <span className="scout-slot">{s.label}</span>
-                    <span className="scout-arrow">{seen ? `${optionLabel(seen.option)} →` : ''}</span>
-                    <strong className={`scout-obs tone-${rival?.tone ?? 'guard'}`}>
-                      {rival?.short ?? (seen ? observationLabels[seen.observation] : '')}
-                    </strong>
+                    <strong className="scout-habit">{habit?.label}</strong>
                   </div>
                 );
               })}
             </div>
+            <button
+              className="button primary scout-start"
+              autoFocus
+              onKeyDown={(e) => e.repeat && e.preventDefault()}
+              onClick={() => {
+                unlockAudio();
+                play('uiConfirm');
+                drill.begin(clock.current);
+              }}
+            >
+              開始
+            </button>
           </div>
         </div>
       )}
@@ -507,10 +513,8 @@ export function DrillScreen({
             )}
           </div>
           <div className="drill-timer-bar">
-            <i
-              className={promptRatio < 0.3 ? 'urgent' : ''}
-              style={{ width: `${promptRatio * 100}%` }}
-            />
+            {/* Shrinks while its hue runs from green through yellow to red. */}
+            <i style={{ width: `${promptRatio * 100}%`, background: `hsl(${Math.round(promptRatio * 130)} 75% 52%)` }} />
           </div>
         </div>
       )}
@@ -521,11 +525,16 @@ export function DrillScreen({
           {slotHistory.length === 0 ? (
             <span>初見：まずは反応を見よう</span>
           ) : (
-            <span>
-              前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
-              {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
-                observationLabels[slotHistory.at(-1)!.observation]}
-            </span>
+            slotHistory.at(-1)!.habit ? (
+              // Still only what the briefing said: nothing has been tried yet.
+              <span>相手の癖：{sf6.habits.find((h) => h.id === slotHistory.at(-1)!.habit)?.label}</span>
+            ) : (
+              <span>
+                前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
+                {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
+                  observationLabels[slotHistory.at(-1)!.observation]}
+              </span>
+            )
           )}
         </div>
       )}
@@ -618,88 +627,86 @@ export function DrillScreen({
             />
           ) : (
             <div className="dpad-cluster">
-              {pad(
-                'back',
-                isPrompt ? 'シミー' : '◀',
-                '後ろ',
-                'pad-back',
-                [isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('back') && 'dim']
+              <PadButton
+                control="back"
+                label={isPrompt ? 'シミー' : '◀'}
+                name="後ろ"
+                className="pad-back"
+                extra={[isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('back') && 'dim']
                   .filter(Boolean)
-                  .join(' '),
-                isPrompt ? 'SHIMMY' : undefined,
-              )}
-              {pad(
-                'forward',
-                '▶',
-                '前',
-                'pad-forward',
-                (isPrompt && promptDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
+                  .join(' ')}
+                sub={isPrompt ? 'SHIMMY' : undefined}
+                {...padInput}
+              />
+              <PadButton
+                control="forward"
+                label="▶"
+                name="前"
+                className="pad-forward"
+                extra={(isPrompt && promptDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
                   ? 'dim'
-                  : '',
-              )}
-              {pad(
-                'up',
-                '▲',
-                '上',
-                'pad-up',
-                (isPrompt && promptDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : '',
-              )}
-              {pad(
-                'down',
-                '▼',
-                'しゃがみ',
-                'pad-down',
-                (isPrompt && promptDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down')) ? 'dim' : '',
-              )}
+                  : ''}
+                {...padInput}
+              />
+              <PadButton
+                control="up"
+                label="▲"
+                name="上"
+                className="pad-up"
+                extra={(isPrompt && promptDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : ''}
+                {...padInput}
+              />
+              <PadButton
+                control="down"
+                label="▼"
+                name="しゃがみ"
+                className="pad-down"
+                extra={(isPrompt && promptDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down')) ? 'dim' : ''}
+                {...padInput}
+              />
             </div>
           )}
-          {pad(
-            'heavy',
-            isPrompt && hasDelayed ? '遅らせ' : '強',
-            '強攻撃',
-            positionOf('heavy'),
-            [
-              isPrompt && hasDelayed && 'small-label',
-              shimmyPrompt?.requiredControl === 'heavy' && 'hint glow',
-              ((isPrompt && promptDims.includes('heavy')) || (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
-                'dim',
-            ]
-              .filter(Boolean)
-              .join(' '),
-            shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : isPrompt && hasDelayed ? 'DELAY' : 'HP',
-          )}
-          {pad(
-            'throw',
-            isPrompt ? '投げ' : '投',
-            '投げ',
-            positionOf('throw'),
-            [
-              isPrompt && 'small-label',
-              shimmyPrompt?.requiredControl === 'throw' && 'hint glow',
-              shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
-            ]
-              .filter(Boolean)
-              .join(' '),
-            shimmyPrompt?.requiredControl === 'throw' ? '確反！' : isPrompt ? 'THROW' : 'TH',
-          )}
-          {pad(
-            'light',
-            isPrompt ? (hasDelayed ? '重ね' : '打撃') : '弱',
-            '弱攻撃',
-            positionOf('light'),
-            [isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('light') && 'dim']
-              .filter(Boolean)
-              .join(' '),
-            isPrompt ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
-          )}
-          {pad(
-            'offense',
-            '追',
-            '追撃',
-            positionOf('offense'),
-            (isPrompt && promptDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense')) ? 'dim' : '',
-            'CHASE',
-          )}
+          <AttackPad
+            layout={buttonLayout}
+            faces={{
+              heavy: {
+                label: isPrompt && hasDelayed ? '遅らせ' : '強',
+                extra: [
+                  isPrompt && hasDelayed && 'small-label',
+                  shimmyPrompt?.requiredControl === 'heavy' && 'hint glow',
+                  ((isPrompt && promptDims.includes('heavy')) || (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
+                    'dim',
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+                sub: shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : isPrompt && hasDelayed ? 'DELAY' : 'HP',
+              },
+              throw: {
+                label: isPrompt ? '投げ' : '投',
+                extra: [
+                  isPrompt && 'small-label',
+                  shimmyPrompt?.requiredControl === 'throw' && 'hint glow',
+                  shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+                sub: shimmyPrompt?.requiredControl === 'throw' ? '確反！' : isPrompt ? 'THROW' : 'TH',
+              },
+              light: {
+                label: isPrompt ? (hasDelayed ? '重ね' : '打撃') : '弱',
+                extra: [isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('light') && 'dim']
+                  .filter(Boolean)
+                  .join(' '),
+                sub: isPrompt ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
+              },
+              offense: {
+                label: '追',
+                extra: (isPrompt && promptDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense')) ? 'dim' : '',
+                sub: 'CHASE',
+              },
+            }}
+            {...padInput}
+          />
         </div>
       )}
 

@@ -18,6 +18,7 @@ import {
   type TaskKind,
 } from './neutral';
 import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
+import { judgeShimmyConfirm } from './shimmy';
 import { Spacing } from './spacing';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
 
@@ -26,7 +27,6 @@ export const offenseEmptyLockMs = 520;
 
 export const timing = {
   roundStart: 1500,
-  roundStartScout: 2800,
   round: 90_000,
   cutIn: 760,
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
@@ -45,8 +45,6 @@ export const timing = {
   offenseWindow: 1400,
   /** Extra round length for the intro level, so first-timers aren't rushed. */
   introBonusTime: 0,
-  /** The intro level's first stretch of each round is neutral tasks only, no offense. */
-  introGrace: 15_000,
 };
 
 const forwardSpeed = 55; // distance units / sec
@@ -124,6 +122,8 @@ const optionFor: Partial<Record<Control, OptionId>> = {
 };
 
 /** A whole match, driven by an externally supplied game clock in milliseconds. */
+const briefingHoldMs = 400;
+
 export class Match {
   readonly level: Level;
   readonly slots: Slot[];
@@ -190,7 +190,6 @@ export class Match {
     appearance: number;
   } | null = null;
   private lastKeiseiAt = -Infinity;
-  private roundNeutralStartedAt = -Infinity;
   private shown: string[] = [];
   private history: Record<string, Observed[]> = {};
   private lastSeenAt: Record<string, number> = {};
@@ -209,7 +208,7 @@ export class Match {
     const probe: OptionId = level.optionIds.includes('meaty') ? 'meaty' : level.optionIds[0]!;
     for (const slot of this.slots) {
       const { observation } = cellOf(pack, this.habits[slot.id]!, probe);
-      const seen: Observed = { option: probe, observation, scouted: true };
+      const seen: Observed = { option: probe, observation, scouted: true, habit: this.habits[slot.id]! };
       this.scout[slot.id] = seen;
       this.history[slot.id] = [seen];
     }
@@ -245,9 +244,27 @@ export class Match {
     return this.activeCutInKind;
   }
 
-  /** Duration (ms) for round start banner (Round 1 stays longer for the opening scout briefing). */
-  roundStartDuration(): number {
-    return this.round === 1 ? timing.roundStartScout : timing.roundStart;
+  /** Leaves the opening scout briefing. Later rounds start by themselves. */
+  begin(now: number): void {
+    if (this.phase === 'roundStart' && this.round === 1) this.startRound(now);
+  }
+
+  private startRound(now: number): void {
+    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
+    this.roundEndsAt = now + timing.round + bonus;
+    // Fresh distance curve each round; only this reset carries no memory of the last round.
+    this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
+    this.playerDistanceOffset = 0;
+    this.neutralElapsedMs = 0;
+    this.offenseGauge = maxOffenseGauge;
+    this.offenseWindowCost = 0;
+    this.whiffLockUntil = -Infinity;
+    this.whiffLockDurationMs = 0;
+    this.pendingHeavyPoke = null;
+    this.lastPlayerAction = null;
+    this.shimmyPrompt = null;
+    this.pendingShimmy = null;
+    this.enterNeutral(now);
   }
 
   /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
@@ -359,24 +376,8 @@ export class Match {
     const elapsed = now - this.phaseStartedAt;
     switch (this.phase) {
       case 'roundStart':
-        if (elapsed >= this.roundStartDuration()) {
-          const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
-          this.roundEndsAt = now + timing.round + bonus;
-          this.roundNeutralStartedAt = now;
-          // Fresh distance curve each round; only this reset carries no memory of the last round.
-          this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
-          this.playerDistanceOffset = 0;
-          this.neutralElapsedMs = 0;
-          this.offenseGauge = maxOffenseGauge;
-          this.offenseWindowCost = 0;
-          this.whiffLockUntil = -Infinity;
-          this.whiffLockDurationMs = 0;
-          this.pendingHeavyPoke = null;
-          this.lastPlayerAction = null;
-          this.shimmyPrompt = null;
-          this.pendingShimmy = null;
-          this.enterNeutral(now);
-        }
+        // The first round carries the scout briefing, so it waits for the player.
+        if (this.round > 1 && elapsed >= timing.roundStart) this.startRound(now);
         break;
       case 'neutral':
         this.tickNeutral(now);
@@ -413,6 +414,12 @@ export class Match {
 
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
+    if (this.phase === 'roundStart') {
+      // A short hold-off, so a press carried over from the menu does not skip the briefing.
+      const attack = control === 'light' || control === 'heavy' || control === 'throw';
+      if (attack && now - this.phaseStartedAt >= briefingHoldMs) this.begin(now);
+      return;
+    }
     // Check `offense` before the recovery lock so a hit/guarded heavy poke can cancel straight into offense.
     if (this.phase === 'neutral' && control === 'offense') {
       this.tryOffense(now);
@@ -567,11 +574,6 @@ export class Match {
     }
   }
 
-  /** Whether the intro level's opening stretch of this round should stay task-only, no offense. */
-  private inGrace(now: number): boolean {
-    return this.level.id === 'intro' && now - this.roundNeutralStartedAt < timing.introGrace;
-  }
-
   /** Whether a fresh light press right now would land as a keisei poke. The UI hints off this too. */
   canPokeNow(now: number): boolean {
     return (
@@ -580,7 +582,6 @@ export class Match {
       this.pendingHeavyPoke === null &&
       now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
-      !this.inGrace(now) &&
       !this.inWindup(now) &&
       canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
     );
@@ -594,7 +595,6 @@ export class Match {
       this.pendingHeavyPoke === null &&
       now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
-      !this.inGrace(now) &&
       !this.inWindup(now) &&
       now - (this.lastTask?.at ?? -Infinity) >= keiseiCooldownAfterTask &&
       now - this.lastHeavyPokeAt >= heavyPokeCooldown &&
@@ -627,7 +627,7 @@ export class Match {
     this.lastTask = reason ? { result, at: now, kind, reason } : { result, at: now, kind };
     this.scheduleUpcoming(now);
     // Pushes the next wind-up out past the window too, so it opens after finishTask sets it.
-    if (result === 'hit' && !this.inGrace(now)) {
+    if (result === 'hit') {
       this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
       this.openOffenseWindow(now, routeSlot[kind], 0, routeCutIn[kind]);
     }
@@ -805,7 +805,7 @@ export class Match {
     this.pendingShimmy = null;
 
     const history = (this.history[pending.slot.id] ??= []);
-    const confirmed = control === prompt.requiredControl;
+    const { confirmed, mark } = judgeShimmyConfirm(prompt.requiredControl, control);
     const baseVerdict = judge(this.pack, this.level, history, pending.habitId, 'shimmy');
     const decision: Decision = {
       round: this.round,
@@ -822,7 +822,7 @@ export class Match {
       pressedAtMs: pending.pressedAtMs,
       neutralHits: this.neutralHits,
       neutralMisses: this.neutralMisses,
-      ...(confirmed ? { shimmyConfirmed: true } : { shimmyFailed: control === null ? 'late' : 'wrongButton' }),
+      ...mark,
     };
     this.finalizeDecision(pending.slot, pending.habitId, history, 'shimmy', pending.cell, decision, now, confirmed);
   }

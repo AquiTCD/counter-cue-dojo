@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { Drill, drillPresets, drillTiming } from './drill';
+import { Drill, drillPresets } from './drill';
 import { bestOptions } from './judge';
 import type { Control } from '../input/gate';
 
@@ -145,8 +145,10 @@ describe('Drill (memory mode)', () => {
     expect(drill.slotHistory('A')).toHaveLength(1);
     expect(drill.slotHistory('B')).toHaveLength(1);
 
-    let now = drillTiming.scout + 10;
-    drill.tick(now);
+    drill.tick(600_000);
+    expect(drill.phase).toBe('scout'); // waits for the player
+    let now = 600_000;
+    drill.begin(now);
     expect(drill.phase).toBe('prompt');
 
     let step = 0;
@@ -196,5 +198,21 @@ describe('Drill (memory mode)', () => {
     const basic = new Drill(sf6, 'expert', 'reflex', 12, 0, 4, drillPresets.basic.habitIds);
     expect(basic.level.optionIds).toEqual(['meaty', 'throw', 'shimmy']);
     expect(Object.keys(basic.level.habitWeights).sort()).toEqual([...drillPresets.basic.habitIds].sort());
+  });
+});
+
+describe('Drill (shimmy against parry)', () => {
+  const run = (confirm: Control) => {
+    const drill = new Drill(sf6, 'middle', 'reflex', 1, 0, 4, ['parry']);
+    drill.press('back', 300);
+    drill.release('back');
+    drill.press(confirm, 400);
+    drill.release(confirm);
+    return drill.lastRecord();
+  };
+
+  it('is a correct ◎ only when the whiffed parry is punished', () => {
+    expect(run('throw')).toMatchObject({ correct: true, grade: 'big' });
+    expect(run('heavy')).toMatchObject({ correct: false, grade: 'loss', shimmyFailed: 'wrongButton' });
   });
 });

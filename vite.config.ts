@@ -41,6 +41,8 @@ export default defineConfig({
       // adds one) need to be precached too, or they'd be missing when the installed PWA is offline.
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}'],
+        // The link card is only fetched by crawlers.
+        globIgnores: ['ogp.png'],
       },
       manifest: {
         name: 'COUNTER-CUE',

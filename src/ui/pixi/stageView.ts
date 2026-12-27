@@ -1,7 +1,8 @@
-import type { Drill } from '../../core/drill';
+import type { Drill, DrillRecord } from '../../core/drill';
 import type { Verdict } from '../../core/judge';
-import { timing, type Match } from '../../core/match';
+import { timing, type Decision, type Match } from '../../core/match';
 import { heavyPokeStartupMs, heavyPokeWhiffLockMs, keiseiWhiffLockMs, taskLimits } from '../../core/neutral';
+import type { Slot } from '../../core/types';
 import { scenes, slotPoses, type Pose } from '../scenes';
 
 /** Expanded pose set backed by matched sumi-e silhouette sprite PNGs. */
@@ -198,7 +199,7 @@ interface ObservationResult {
 
 /**
  * Pure projection for all 18 SF6-style observation outcomes (`p` in `0..1`).
- * Shared between live `stageView()` and `QuizScreen` live replay.
+ * Shared between the live match and drill stages.
  */
 export function projectObservation(
   observation: string,
@@ -764,41 +765,6 @@ export function projectShimmyOutcome(
   return { me, foe, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable };
 }
 
-/**
- * Pure projection for `QuizScreen`, reusing the exact same sumi-e sprites and
- * 18-observation choreography as the live battle stage.
- */
-export function quizStageView(
-  slotId: string,
-  observation: string | null,
-  correct: boolean | null,
-  elapsedMs: number,
-  now = elapsedMs,
-): StageView {
-  if (observation !== null) {
-    const p = clamp01(elapsedMs / 950);
-    const res = projectObservation(observation, correct ? 'read' : 'miss', p, now);
-    return { ...res, preview: null };
-  }
-  const foePose = slotPoses[slotId] ?? 'stand';
-  const isGuardSlot = slotId === 'B';
-  const vfx: StageVfx[] = isGuardSlot
-    ? [{ kind: 'shield', x: 404, y: -96, radius: 48, color: guardBlue, progress: ((now % 900) / 900) * 0.35, style: 'guard' }]
-    : [];
-  return {
-    me: breathingStand(280, now),
-    foe: { ...defaultFighter(foePose, 430), rimColor: isGuardSlot ? guardBlue : goldColor },
-    preview: null,
-    vfx,
-    speedlines: 0,
-    darkness: 0.12,
-    meHitFlash: 0,
-    foeHitFlash: 0,
-    foePunishable: false,
-    floorHint: isGuardSlot ? 'guard' : 'down',
-  };
-}
-
 const reflexCueVisuals: Record<string, { pose: StagePose; rimColor: number; shield?: boolean }> = {
   guard: { pose: 'guard', rimColor: guardBlue, shield: true },
   parry: { pose: 'parry', rimColor: parryIce },
@@ -810,11 +776,20 @@ const reflexCueVisuals: Record<string, { pose: StagePose; rimColor: number; shie
   fuzzyJump: { pose: 'jump-windup', rimColor: goldColor },
 };
 
+/** The part of a `Drill` that `drillStageView` reads. */
+export type DrillStageInput = Pick<
+  Drill,
+  'phase' | 'phaseStartedAt' | 'mode' | 'habitId' | 'shimmyPrompt' | 'resultDurationMs'
+> & {
+  slot: Pick<Slot, 'id'>;
+  lastRecord: () => Pick<DrillRecord, 'observation' | 'verdict' | 'shimmyConfirmed' | 'shimmyFailed'> | undefined;
+};
+
 /**
  * Pure projection for `DrillScreen`, sharing the exact sumi-e choreography and bait VFX
  * as live matches so players build true visual + muscle memory on the fighting pad.
  */
-export function drillStageView(drill: Drill, now: number): StageView {
+export function drillStageView(drill: DrillStageInput, now: number): StageView {
   const { phase, slot } = drill;
   const record = phase === 'result' ? drill.lastRecord() : undefined;
 
@@ -917,10 +892,39 @@ export function drillStageView(drill: Drill, now: number): StageView {
   };
 }
 
+/** The part of a `Match` that `stageView` reads. */
+export type MatchStageInput = Pick<
+  Match,
+  | 'phase'
+  | 'phaseStartedAt'
+  | 'task'
+  | 'cutInKind'
+  | 'shimmyPrompt'
+  | 'distance'
+  | 'playerOffset'
+  | 'moveDir'
+  | 'foeMoveDir'
+  | 'isCrouching'
+  | 'playerAction'
+  | 'heavyPokeStartup'
+  | 'lastKeisei'
+  | 'lastTask'
+  | 'upcomingTask'
+  | 'whiffLockedAt'
+  | 'whiffLockDuration'
+  | 'whiffLockEndsAt'
+  | 'offenseSlot'
+  | 'offenseWindowUntil'
+> & {
+  slot: Pick<Slot, 'id'> | null;
+  slots: readonly Pick<Slot, 'id' | 'kanji' | 'color'>[];
+  lastDecision: () => Pick<Decision, 'observation' | 'verdict' | 'shimmyConfirmed' | 'shimmyFailed'> | undefined;
+};
+
 /**
  * Pure projection from `Match` state at time `now` to what the battle stage should show.
  */
-export function stageView(match: Match, now: number): StageView {
+export function stageView(match: MatchStageInput, now: number): StageView {
   const { phase, slot, task } = match;
   const decision = phase === 'result' || phase === 'resume' ? match.lastDecision() : undefined;
   const interrupted =

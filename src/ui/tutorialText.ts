@@ -1,0 +1,89 @@
+import type { tutorialSteps, TutorialStep } from '../core/tutorial';
+import type { Control } from '../input/gate';
+
+type ActionStep = (typeof tutorialSteps)[number];
+
+interface Lines {
+  /** What to do. */
+  task: string;
+  /** Why, in one line. */
+  why: string;
+}
+
+export const stepNames: Record<ActionStep, string> = {
+  task: '返す',
+  chase: '追う',
+  probe: '見る',
+  exploit: '刺す',
+  again: 'もう一度',
+  shimmy: '読み替える',
+  confirm: '確反',
+};
+
+export const stepLines: Record<ActionStep, Lines> = {
+  task: { task: '飛んできた！【▼】を押したまま【強】', why: '飛びは斜め下の強で落とす。返せば攻めるチャンス。' },
+  chase: { task: '落とした！【追】で追撃する', why: '課題を返した直後の追撃はゲージを使わず、起き攻めに持ち込める。' },
+  probe: { task: '起き攻め。まず【打撃】を重ねて反応を見る', why: '相手の癖はまだ分からない。最初の一手で情報を集める。' },
+  exploit: { task: 'さっきは防がれた。今度は【投げ】', why: '投げならガードに勝ち、抜けられても損はない。' },
+  again: { task: 'もう一度【投げ】。相手の反応を見る', why: '通った手を重ねて、相手が変えてくるかを確かめる。' },
+  shimmy: { task: '次も抜けに来る。【◀ シミー】で下がる', why: '同じ投げを続けると抜けに来る。投げが来なければ抜けは空振り。' },
+  confirm: { task: '投げがスカった！【強】で確反', why: '隙には一番大きい強。ここまで決めてシミーの得点になる。' },
+};
+
+/** Shown under the reaction, after the steps that stop to watch it. */
+export const reviewLines: Partial<Record<ActionStep, string>> = {
+  probe: 'ガードか投げ抜けのどちらか。暴れではなさそう。損はしていない。',
+  exploit: '根拠を使って勝てた。これで相手はガードしていたと分かる。',
+  again: '同じ投げを続けると抜けに来る。痛手はないが、相手は変わった。',
+  confirm: '見る → 根拠で勝つ → 相手の次を読む。これが読み合いの回し方。',
+};
+
+const earlyShimmy = '抜けに来る根拠がまだない。投げならガードに勝ち、抜けられても損はない。';
+const punishOnly = '投げスカりの確反は【強】だけ。ほかのボタンは確反ミスになる（中級からのパリィ空振りは【投】）。';
+
+const hints: Record<ActionStep, Partial<Record<Control, string>> & { other: string }> = {
+  task: { heavy: '立ったままでは届かない。【▼】を押したまま【強】', other: '飛びには【▼】＋【強】。' },
+  chase: { other: '追撃は【追】。ほかの攻撃では起き攻めにならない。' },
+  probe: {
+    back: 'シミーは投げ抜けを誘う手。まだ投げていないので、まず打撃。',
+    throw: '投げは反応を見てから。まず打撃で様子を見る。',
+    other: '最初は【打撃】で反応を集める。',
+  },
+  exploit: {
+    light: '打撃はまた防がれそう。今度は投げ。',
+    back: earlyShimmy,
+    other: 'ガードを崩すのは【投げ】。',
+  },
+  again: {
+    light: 'ここはもう一度【投げ】。同じ手への反応を見る。',
+    back: earlyShimmy,
+    other: 'もう一度【投げ】。',
+  },
+  shimmy: {
+    throw: 'もう一度投げると抜けられる。投げるふりで下がる。',
+    light: '打撃はガードされるだけ。抜けを空振りさせたい。',
+    other: '抜けを誘うのは【◀ シミー】。',
+  },
+  confirm: { other: punishOnly },
+};
+
+export const hintFor = (step: ActionStep, miss: Control): string => hints[step][miss] ?? hints[step].other;
+
+/** Extra button classes per step. Execution steps light the input, as the intro match does; reads never do. */
+export function padMarks(step: TutorialStep): Partial<Record<Control, string>> {
+  switch (step) {
+    case 'task':
+      return { down: 'hint', heavy: 'hint' };
+    case 'chase':
+      return { offense: 'glow' };
+    case 'probe':
+    case 'exploit':
+    case 'again':
+    case 'shimmy':
+      return { up: 'dim', down: 'dim', forward: 'dim', heavy: 'dim', offense: 'dim' };
+    case 'confirm':
+      return { heavy: 'hint glow', throw: 'dim', up: 'dim', down: 'dim', back: 'dim', forward: 'dim', light: 'dim', offense: 'dim' };
+    default:
+      return {};
+  }
+}
