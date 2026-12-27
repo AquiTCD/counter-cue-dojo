@@ -1,7 +1,7 @@
 import { InputGate, type Control } from '../input/gate';
 import { cellOf } from './judge';
 import { timing } from './match';
-import { judgeShimmyConfirm } from './shimmy';
+import { answerTask, type NeutralTask, type TaskKind, type TaskResult } from './neutral';
 import type { Grade, OptionId, Pack } from './types';
 
 export type TutorialStep = 'intro' | (typeof tutorialSteps)[number] | 'bridge' | 'bridge2' | 'done';
@@ -15,27 +15,20 @@ export const tutorialParts = [
 
 export const tutorialSteps = [...tutorialParts[0], ...tutorialParts[1], ...tutorialParts[2]] as const;
 
-const following: Record<TutorialStep, TutorialStep> = {
-  intro: 'probe',
-  probe: 'exploit',
-  exploit: 'again',
-  again: 'shimmy',
-  shimmy: 'confirm',
-  confirm: 'bridge',
-  bridge: 'task',
-  task: 'chase',
-  chase: 'rush',
-  rush: 'rushChase',
-  rushChase: 'whiff',
-  whiff: 'whiffChase',
-  whiffChase: 'bridge2',
-  bridge2: 'poke',
-  poke: 'pokeChase',
-  pokeChase: 'heavy',
-  heavy: 'heavyChase',
-  heavyChase: 'done',
-  done: 'done',
-};
+const chain: readonly TutorialStep[] = [
+  'intro',
+  ...tutorialParts[0],
+  'bridge',
+  ...tutorialParts[1],
+  'bridge2',
+  ...tutorialParts[2],
+  'done',
+];
+
+const stepAfter = (step: TutorialStep): TutorialStep => chain[chain.indexOf(step) + 1] ?? 'done';
+
+/** The steps that show a neutral task, judged as a match judges it. */
+const taskOf: Partial<Record<TutorialStep, TaskKind>> = { task: 'jump', rush: 'rush', whiff: 'whiff' };
 
 /**
  * The scripted opponent blocks, takes one throw, then techs the same throw repeated. A real match
@@ -48,6 +41,22 @@ export const tutorialReads = {
   shimmy: { control: 'back', option: 'shimmy', habit: 'delayTech' },
   confirm: { control: 'heavy', option: 'shimmy', habit: 'delayTech' },
 } as const;
+
+/** The one control that is right on each step without a task. */
+const wanted: Partial<Record<TutorialStep, Control>> = {
+  probe: tutorialReads.probe.control,
+  exploit: tutorialReads.exploit.control,
+  again: tutorialReads.again.control,
+  shimmy: tutorialReads.shimmy.control,
+  confirm: tutorialReads.confirm.control,
+  poke: 'light',
+  heavy: 'heavy',
+  chase: 'offense',
+  rushChase: 'offense',
+  whiffChase: 'offense',
+  pokeChase: 'offense',
+  heavyChase: 'offense',
+};
 
 export interface Reaction {
   option: OptionId;
@@ -67,7 +76,7 @@ export class Tutorial {
   /** When the current step, or its review, began. */
   enteredAt = 0;
   readonly gate = new InputGate();
-  /** Stepped back on the whiff step, so the heavy may follow without holding. */
+  /** Stepped back on this step, so the heavy of a whiff punish may follow without holding. */
   private backed = false;
 
   constructor(readonly pack: Pack) {}
@@ -92,7 +101,7 @@ export class Tutorial {
   }
 
   next(now: number): void {
-    if (this.reviewing || this.step === 'bridge' || this.step === 'bridge2') this.enter(following[this.step], now);
+    if (this.reviewing || this.step === 'bridge' || this.step === 'bridge2') this.enter(stepAfter(this.step), now);
   }
 
   press(control: Control, now: number): void {
@@ -100,23 +109,11 @@ export class Tutorial {
     const { step } = this;
     if (step === 'intro' || step === 'bridge' || step === 'bridge2' || step === 'done' || this.reviewing || this.cutting(now)) return;
 
-    const read = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
-    if (step === 'whiff' && control === 'back') this.backed = true;
-    // Back is the shimmy, so it is a choice only while choosing; other movement is free.
-    if (control === 'forward' || control === 'down' || control === 'up' || (control === 'back' && !read)) return;
+    const kind = taskOf[step];
+    const result = kind ? this.answerTaskStep(kind, control) : this.answerStep(control);
+    if (!result) return;
 
-    let right: boolean;
-    if (step === 'rush') right = control === 'light';
-    else if (step === 'whiff') right = control === 'heavy' && (this.backed || this.gate.held('back'));
-    else if (step === 'task') right = control === 'heavy' && this.gate.held('down');
-    else if (step === 'poke') right = control === 'light';
-    else if (step === 'heavy') right = control === 'heavy';
-    else if (step === 'chase' || step === 'rushChase' || step === 'whiffChase' || step === 'pokeChase' || step === 'heavyChase')
-      right = control === 'offense';
-    else if (step === 'confirm') right = judgeShimmyConfirm(tutorialReads.confirm.control, control).confirmed;
-    else right = control === tutorialReads[step].control;
-
-    if (!right) {
+    if (result === 'miss') {
       this.miss = control;
       this.misses += 1;
     } else if (step !== 'task' && step !== 'shimmy') {
@@ -125,8 +122,23 @@ export class Tutorial {
       this.enteredAt = now;
       this.gate.invalidate();
     } else {
-      this.enter(following[step], now);
+      this.enter(stepAfter(step), now);
     }
+  }
+
+  private answerTaskStep(kind: TaskKind, control: Control): TaskResult {
+    const task: NeutralTask = { kind, shownAt: this.enteredAt, backed: this.backed };
+    const result = answerTask(task, control, this.gate.held('down'), this.gate.held('back'));
+    this.backed = task.backed;
+    return result;
+  }
+
+  private answerStep(control: Control): TaskResult {
+    const { step } = this;
+    // Back is the shimmy, so it is a choice only while choosing; other movement is free.
+    const choosing = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
+    if (control === 'forward' || control === 'down' || control === 'up' || (control === 'back' && !choosing)) return null;
+    return control === wanted[step] ? 'hit' : 'miss';
   }
 
   release(control: Control): void {
@@ -135,7 +147,7 @@ export class Tutorial {
 
   private enter(step: TutorialStep, now: number): void {
     // A back already held when the whiff step opens counts, as it would in a match.
-    this.backed = step === 'whiff' && this.gate.held('back');
+    this.backed = this.gate.held('back');
     this.step = step;
     this.reviewing = false;
     this.miss = null;
