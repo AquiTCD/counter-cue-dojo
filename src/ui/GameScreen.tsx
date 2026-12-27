@@ -556,7 +556,7 @@ export function GameScreen({
 
   return (
     <div className="game">
-      {/* === Samurai Fighting-Game Top Battle Bar (Score + 3-Bar Chase Gauge + Clue Board) === */}
+      {/* === Samurai Fighting-Game Top Battle Bar (Score + Chase Gauge + Clue Board) === */}
       <header className="battle-bar">
         <div className="bar-wing left">
           <div className="bar-meta">

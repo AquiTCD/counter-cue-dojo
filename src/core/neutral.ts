@@ -38,7 +38,7 @@ export const keiseiReach = 24;
 /** Recovery lock (ms) when a light poke whiffs from beyond `keiseiReach`. */
 export const keiseiWhiffLockMs = 550;
 
-/** Heavy neutral poke: slow startup, reaches mid-to-far range, heavy whiff commitment. */
+/** Heavy neutral poke: slow startup, reaches a little farther, heavy whiff commitment. */
 export const heavyPokeReach = 47;
 export const heavyPokeStartupMs = 280;
 export const heavyPokeWhiffLockMs = 950;

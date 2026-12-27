@@ -251,7 +251,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
                 <span className="mini-seal danger">振</span> は空振り後に <kbd className="keycap">◀</kbd> → <kbd className="keycap heavy">強</kbd>
               </li>
               <li>
-                平時は <kbd className="keycap light">弱</kbd> が近距離牽制、<kbd className="keycap heavy">強</kbd> は中〜遠距離
+                平時は <kbd className="keycap light">弱</kbd> が近距離牽制、<kbd className="keycap heavy">強</kbd> は少し遠くまで（どちらも踏み込んで届く距離だけ当たる）
               </li>
             </ul>
           </section>

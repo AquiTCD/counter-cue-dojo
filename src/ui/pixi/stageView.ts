@@ -1,7 +1,7 @@
 import type { Drill, DrillRecord } from '../../core/drill';
 import type { Verdict } from '../../core/judge';
 import { timing, type Decision, type Match } from '../../core/match';
-import { heavyPokeStartupMs, heavyPokeWhiffLockMs, keiseiWhiffLockMs, taskLimits, type TaskKind } from '../../core/neutral';
+import { heavyPokeStartupMs, heavyPokeWhiffLockMs, keiseiWhiffLockMs, taskLimits } from '../../core/neutral';
 import type { Slot } from '../../core/types';
 import { scenes, slotPoses, type Pose } from '../scenes';
 
@@ -141,22 +141,36 @@ const foeMaxX = 620;
 /*
  * Attacks step in, so that the drawn fist meets the drawn body exactly where the core says a poke
  * lands (`keiseiReach`, `heavyPokeReach`). Change these together: pokeReach.test.ts holds them.
+ * `contact` is the gap at which fist and body touch; a blow that lands steps in no further than
+ * that, and a whiff takes a shorter step so that it visibly falls short.
  */
-const lightLunge = 56;
-const heavyLunge = 100;
+const lightStep = { whiff: 56, max: 76, contact: 106 } as const;
+const heavyStep = { whiff: 100, max: 124, contact: 120 } as const;
 /** How much of the heavy step is already taken while it starts up. */
 const heavyStartupShare = 0.7;
-/** Fist to own centre plus the foe's half body, minus a little overlap. */
-const counterContact = { jump: 105, rush: 120, whiff: 138 } as const;
+const counterContact = { jump: 105, rush: 106, whiff: 120 } as const;
+/** How long each blow animates before only the held pose is left. */
+const blowMs = { poke: 260, heavyHit: 340, counter: 380 } as const;
+/** The walk back at the end of the chase window. */
+const stepBackMs = 180;
+
+type PlayerAction = NonNullable<Match['playerAction']>;
 
 /** Steps in fast, stays planted while the blow is out, then steps back. */
 function stepIn(p: number): number {
   return Math.min(1, p / 0.15, Math.max(0, 1 - (p - 0.75) / 0.25));
 }
 
-/** How far a counter steps in: at least a short step, and as far as it takes to touch the foe. */
-function counterLunge(kind: TaskKind, meX: number, foeX: number): number {
-  return Math.max(kind === 'jump' ? 22 : 34, foeX - meX - counterContact[kind]);
+function stepTowards(step: { max: number; contact: number }, gap: number): number {
+  return Math.max(0, Math.min(step.max, gap - step.contact));
+}
+
+/** How far a blow that landed steps in. A counter goes as far as it takes to touch the foe. */
+function hitLunge(action: PlayerAction, gap: number): number {
+  if (action.kind === 'poke') return stepTowards(lightStep, gap);
+  if (action.kind === 'heavyHit') return stepTowards(heavyStep, gap);
+  if (action.kind === 'counter') return Math.max(0, gap - counterContact[action.taskKind ?? 'whiff']);
+  return 0;
 }
 
 const cyanColor = 0x5ea8e6; // steel indigo blade glint
@@ -956,8 +970,21 @@ export function stageView(match: MatchStageInput, now: number): StageView {
   // Decoupled positioning: player stays planted unless player walks; opponent moves relative to player.
   // The gap is what reach is judged on, so at the right edge it is the player that gives way.
   const gap = minGapPx + Math.max(0, match.distance) * pixelPerDist;
-  const baseMeX = Math.max(128, Math.min(420, foeMaxX - gap, meBaseAnchorX - match.playerOffset * pixelPerDist));
-  const baseFoeX = baseMeX + gap;
+  const standX = Math.max(128, Math.min(420, foeMaxX - gap, meBaseAnchorX - match.playerOffset * pixelPerDist));
+  const baseFoeX = standX + gap;
+
+  // A blow that opened the chase window stays planted until the window is about to close.
+  const action = match.playerAction;
+  const windowUntil = match.offenseWindowUntil;
+  const chaseOpen = windowUntil !== null && now <= windowUntil;
+  const lunge = action ? hitLunge(action, gap) : 0;
+  const planted = (p: number) => (chaseOpen ? Math.min(1, p / 0.15) : stepIn(p));
+  // The cut-in sets off from wherever the blow had left the player.
+  let carried = 0;
+  if (phase === 'cutIn' && action && match.phaseStartedAt - action.at < timing.offenseWindow) {
+    carried = lunge * clamp01((action.at + timing.offenseWindow - match.phaseStartedAt) / stepBackMs);
+  }
+  const baseMeX = standX + carried;
 
   let me = breathingStand(baseMeX, now);
   let foe = breathingStand(baseFoeX, now, 1.8);
@@ -1262,7 +1289,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     }
     darkness = 0.18;
   } else if (phase === 'neutral') {
-    const action = match.playerAction;
     const startup = match.heavyPokeStartup;
     const lastKeisei = match.lastKeisei;
     const lastTask = match.lastTask;
@@ -1271,7 +1297,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     if (startup) {
       const q = clamp01((now - startup.startedAt) / heavyPokeStartupMs);
       me = {
-        ...defaultFighter('heavy-windup', baseMeX + heavyLunge * heavyStartupShare * easeOutCubic(q)),
+        ...defaultFighter('heavy-windup', baseMeX + stepTowards(heavyStep, gap) * heavyStartupShare * easeOutCubic(q)),
         aura: 0.45 + 0.48 * q,
         auraColor: crimsonColor,
         progress: q,
@@ -1279,9 +1305,10 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       if (q > 0.35) vfx.push({ kind: 'dust', x: baseMeX - 10, y: 0, dir: -1, progress: (q - 0.35) / 0.65 });
     } else if (action && action.kind === 'heavyHit' && now >= action.at && now - action.at < 340) {
       const p = clamp01((now - action.at) / 340);
-      const step = p < 0.75 ? Math.min(1, heavyStartupShare + p / 0.3) : stepIn(p);
+      const step = chaseOpen || p < 0.75 ? Math.min(1, heavyStartupShare + p / 0.3) : stepIn(p);
       me = {
-        ...defaultFighter(p < 0.14 ? 'heavy-windup' : p < 0.82 ? 'heavy' : 'stand', baseMeX + heavyLunge * step),
+        // The wind-up already played during the startup, so the hit is out at once.
+        ...defaultFighter(chaseOpen || p < 0.82 ? 'heavy' : 'stand', baseMeX + lunge * step),
         aura: 0.5 * (1 - p),
         auraColor: crimsonColor,
         progress: p,
@@ -1313,7 +1340,10 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       const p = clamp01(1 - (match.whiffLockEndsAt - now) / dur);
       me = {
         // Already stepped in by the startup; recovery walks it back.
-        ...defaultFighter(p < 0.2 ? 'heavy' : p < 0.9 ? 'whiff' : 'stand', baseMeX + heavyLunge * Math.min(1, 1.25 - p)),
+        ...defaultFighter(
+          p < 0.2 ? 'heavy' : p < 0.9 ? 'whiff' : 'stand',
+          baseMeX + Math.min(heavyStep.whiff, stepTowards(heavyStep, gap)) * Math.min(1, heavyStartupShare + p, 1.25 - p),
+        ),
         progress: p,
         whiffLockRatio: clamp01(1 - p),
       };
@@ -1322,7 +1352,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
           kind: 'slash',
           x: me.x + 26,
           y: -98,
-          radius: 94,
+          // No wider than the fist: a whiff's trail must not touch the foe either.
+          radius: 56,
           dir: 1,
           color: 0x5c6880,
           progress: clamp01((now - action.at) / 300),
@@ -1336,7 +1367,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       const dur = match.whiffLockDuration || keiseiWhiffLockMs;
       const p = clamp01(1 - (match.whiffLockEndsAt - now) / dur);
       me = {
-        ...defaultFighter(p < 0.26 ? 'light' : p < 0.85 ? 'whiff' : 'stand', baseMeX + lightLunge * stepIn(p)),
+        ...defaultFighter(p < 0.26 ? 'light' : p < 0.85 ? 'whiff' : 'stand', baseMeX + Math.min(lightStep.whiff, stepTowards(lightStep, gap)) * stepIn(p)),
         progress: p,
         whiffLockRatio: clamp01(1 - p),
       };
@@ -1345,7 +1376,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
           kind: 'thrust',
           x: me.x + 24,
           y: -102,
-          length: 78,
+          length: 40,
           dir: 1,
           color: 0x6b7894,
           progress: clamp01((now - action.at) / 210),
@@ -1361,20 +1392,20 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       const counterPose: StagePose = isAntiAir
         ? p < 0.14
           ? 'crouch'
-          : p < 0.86
+          : chaseOpen || p < 0.86
             ? 'antiair'
             : 'stand'
         : isRushStop
-          ? p < 0.84
+          ? chaseOpen || p < 0.84
             ? 'light'
             : 'stand'
           : p < 0.14
             ? 'heavy-windup'
-            : p < 0.86
+            : chaseOpen || p < 0.86
               ? 'heavy'
               : 'stand';
       me = {
-        ...defaultFighter(counterPose, baseMeX + counterLunge(action.taskKind ?? 'whiff', baseMeX, baseFoeX) * stepIn(p)),
+        ...defaultFighter(counterPose, baseMeX + lunge * planted(p)),
         y: isAntiAir ? -28 * Math.sin(p * Math.PI) : 0,
         aura: 0.72 * (1 - p),
         auraColor: cyanColor,
@@ -1400,7 +1431,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       }
     } else if (action && action.kind === 'poke' && now >= action.at && now - action.at < 260) {
       const p = clamp01((now - action.at) / 260);
-      me = defaultFighter(p < 0.8 ? 'light' : 'stand', baseMeX + lightLunge * stepIn(p));
+      me = defaultFighter(chaseOpen || p < 0.8 ? 'light' : 'stand', baseMeX + lunge * planted(p));
       if (lastKeisei?.result === 'hit' && p < 0.36) foeHitFlash = Math.max(foeHitFlash, 1 - p / 0.36);
       if (p < 0.8) {
         vfx.push({
@@ -1607,21 +1638,27 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     }
   }
 
-  const offenseWindowOpen = phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil;
-  if (offenseWindowOpen && match.playerAction) {
-    const a = match.playerAction;
-    if (a.kind === 'counter') {
-      const holdPose: StagePose = a.taskKind === 'jump' ? 'antiair' : a.taskKind === 'rush' ? 'light' : 'heavy';
-      // The blow stays where it landed while the chase window is open.
-      const x = baseMeX + counterLunge(a.taskKind ?? 'whiff', baseMeX, baseFoeX);
-      me = { ...defaultFighter(holdPose, x), aura: 0.42, auraColor: goldColor };
-      foe = defaultFighter(a.taskKind === 'jump' ? 'down' : 'reel', foe.x);
-    } else if (a.kind === 'poke') {
-      me = { ...defaultFighter('light', baseMeX + lightLunge), aura: 0.42, auraColor: goldColor };
-      foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
-    } else if (a.kind === 'heavyHit') {
-      me = { ...defaultFighter('heavy', baseMeX + heavyLunge), aura: 0.42, auraColor: goldColor };
-      foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
+  if (phase === 'neutral' && windowUntil !== null && chaseOpen && action) {
+    if (action.kind === 'counter' || action.kind === 'poke' || action.kind === 'heavyHit') {
+      // Once the blow has played out, hold it where it landed, then walk back as the window closes.
+      if (now - action.at >= blowMs[action.kind]) {
+        const share = clamp01((windowUntil - now) / stepBackMs);
+        const held: StagePose =
+          action.kind === 'poke' || action.taskKind === 'rush'
+            ? 'light'
+            : action.taskKind === 'jump'
+              ? 'antiair'
+              : 'heavy';
+        me = { ...defaultFighter(share < 1 ? 'stand' : held, baseMeX + lunge * share), aura: 0.42, auraColor: goldColor };
+      }
+      if (action.kind === 'counter') {
+        const jumped = action.taskKind === 'jump';
+        // A rush or a big miss stays knocked back instead of sliding home between poses.
+        const knocked = jumped ? 0 : 48 * easeOutCubic(clamp01((now - action.at) / 360));
+        foe = defaultFighter(jumped ? 'down' : 'reel', jumped ? foe.x : baseFoeX + knocked);
+      } else {
+        foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
+      }
     }
   }
 

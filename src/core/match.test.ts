@@ -943,3 +943,21 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
     expect(match.lastDecision()).toMatchObject({ verdict: 'miss', grade: 'none', shimmyFailed: 'wrongButton' });
   });
 });
+
+test('the player stays planted while the chase window is open', () => {
+  const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
+  let now = 0;
+  match.begin(now);
+  while (match.phase !== 'neutral') match.tick((now += 10));
+  match.press('forward', now);
+  while (match.distance > keiseiReach - 4 && now < 5000) match.tick((now += 10));
+  match.release('forward');
+  match.press('light', now);
+  match.release('light');
+  expect(match.offenseWindowUntil).not.toBeNull();
+  const from = match.distance;
+  match.press('back', now);
+  for (let i = 0; i < 100; i += 1) match.tick((now += 10));
+  expect(match.moveDir).toBe(0);
+  expect(match.distance).toBe(from);
+});

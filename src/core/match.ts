@@ -308,7 +308,8 @@ export class Match {
 
   /** Player walk direction during neutral: -1 forward (closing), 1 back (retreating), 0 still. */
   get moveDir(): -1 | 0 | 1 {
-    if (this.phase !== 'neutral' || this.isCrouching) return 0;
+    // Planted while the chase window is open: walking off would chase from out of reach.
+    if (this.phase !== 'neutral' || this.isCrouching || this.offenseWindowUntil !== null) return 0;
     const forward = this.gate.held('forward');
     const back = this.gate.held('back');
     if (forward && !back) return -1;
@@ -562,7 +563,8 @@ export class Match {
     } else {
       if (this.task) {
         if (now - this.task.shownAt >= this.taskLimitFor(this.task.kind)) this.finishTask('miss', now, 'late');
-      } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at) {
+      } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at && this.pendingHeavyPoke === null) {
+        // Held until a heavy poke has landed, so the two bodies never cross mid-step.
         this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
         this.taskShownAt = now;
         this.upcomingTaskInfo = null;
@@ -587,7 +589,7 @@ export class Match {
     );
   }
 
-  /** Whether a fresh heavy press right now can start a long-range heavy poke. */
+  /** Whether a fresh heavy press right now can start a heavy poke. */
   canHeavyPokeNow(now: number): boolean {
     return (
       this.phase === 'neutral' &&

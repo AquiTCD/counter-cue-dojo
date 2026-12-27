@@ -215,3 +215,12 @@ test('the whiff punish takes a step back and then heavy, held or one after the o
   tap(inTurn, 'heavy', 20);
   expect(inTurn.reviewing).toBe(true);
 });
+
+test('a back held over from the step before counts for the whiff punish', () => {
+  const t = at('rush');
+  tap(t, 'light', 10);
+  t.press('back', 20);
+  t.next(30);
+  tap(t, 'heavy', 40);
+  expect([t.step, t.reviewing, t.miss]).toEqual(['whiff', true, null]);
+});

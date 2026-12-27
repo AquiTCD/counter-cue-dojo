@@ -117,10 +117,11 @@ export class Tutorial {
   }
 
   private enter(step: TutorialStep, now: number): void {
+    // A back already held when the whiff step opens counts, as it would in a match.
+    this.backed = step === 'whiff' && this.gate.held('back');
     this.step = step;
     this.reviewing = false;
     this.miss = null;
-    this.backed = false;
     this.enteredAt = now;
     this.gate.invalidate();
   }

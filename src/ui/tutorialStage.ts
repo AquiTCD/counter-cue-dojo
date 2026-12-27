@@ -57,7 +57,8 @@ export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageI
       ...apart,
       playerAction: { kind: 'counter', at: enteredAt, taskKind: step },
       lastTask: { result: 'hit', at: enteredAt, kind: step },
-      offenseWindowUntil: Math.max(now + 1, enteredAt + timing.offenseWindow),
+      // Never close enough to its end for the player to walk back.
+      offenseWindowUntil: Math.max(now + 200, enteredAt + timing.offenseWindow),
     };
   }
   if (step === 'task') {
@@ -74,7 +75,7 @@ export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageI
       lastTask: { result: 'hit', at: enteredAt, kind: 'jump' },
       offenseSlot: slot.id,
       // Stays open: there is no window to miss here.
-      offenseWindowUntil: Math.max(now + 1, enteredAt + timing.offenseWindow),
+      offenseWindowUntil: Math.max(now + 200, enteredAt + timing.offenseWindow),
     };
   }
   if (step === 'intro' || step === 'done') return input;
