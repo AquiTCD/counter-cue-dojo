@@ -83,6 +83,16 @@ function isSameLayout(a: ButtonLayout, b: ButtonLayout): boolean {
   return a.tl === b.tl && a.tr === b.tr && a.bl === b.bl && a.br === b.br;
 }
 
+const isKnownLevel = (value: unknown): boolean => sf6.levels.some((level) => level.id === value);
+
+/** Every attack control in exactly one corner, or one of them could never be pressed. */
+function isButtonLayout(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const layout = value as Fields;
+  const assigned = Object.keys(defaultButtonLayout).map((position) => layout[position]);
+  return Object.values(defaultButtonLayout).every((control) => assigned.includes(control));
+}
+
 const customRoundMs = [30_000, 60_000, 90_000, 180_000];
 
 /** Drops unknown habits and task kinds; rules left unplayable are dropped as a whole. */
@@ -109,6 +119,11 @@ export function loadSettings(store: Store): Settings {
   }
   if (![1, 2, 3].includes(merged.rounds)) merged.rounds = defaultSettings.rounds;
   if (merged.tempo !== 'slow' && merged.tempo !== 'fast') merged.tempo = defaultSettings.tempo;
+  if (!isKnownLevel(merged.levelId)) merged.levelId = defaultSettings.levelId;
+  if (merged.controlScheme !== 'lever' && merged.controlScheme !== 'stick') {
+    merged.controlScheme = defaultSettings.controlScheme;
+  }
+  if (!isButtonLayout(merged.buttonLayout)) merged.buttonLayout = { ...defaultButtonLayout };
   merged.customRules = cleanCustomRules(merged.customRules);
   return merged;
 }
