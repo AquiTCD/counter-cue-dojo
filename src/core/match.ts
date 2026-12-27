@@ -111,6 +111,36 @@ export type MatchEvent =
   | { type: 'keisei'; result: 'guard' | 'hit' | 'whiff'; strength: 'light' | 'heavy' }
   | { type: 'decided'; decision: Decision };
 
+type PokeStrength = 'light' | 'heavy';
+
+type PlayerActionKind = 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
+
+interface PokeRules {
+  reach: number;
+  whiffLockMs: number;
+  /** Recovery after a hit or a block; null leaves none. */
+  landLockMs: number | null;
+  landAction: PlayerActionKind;
+  whiffAction: PlayerActionKind;
+}
+
+const pokes: Record<PokeStrength, PokeRules> = {
+  light: {
+    reach: keiseiReach,
+    whiffLockMs: keiseiWhiffLockMs,
+    landLockMs: null,
+    landAction: 'poke',
+    whiffAction: 'pokeWhiff',
+  },
+  heavy: {
+    reach: heavyPokeReach,
+    whiffLockMs: heavyPokeWhiffLockMs,
+    landLockMs: heavyPokeHitRecoveryMs,
+    landAction: 'heavyHit',
+    whiffAction: 'heavyWhiff',
+  },
+};
+
 /** A whole match, driven by an externally supplied game clock in milliseconds. */
 export class Match {
   readonly level: Level;
@@ -154,11 +184,7 @@ export class Match {
   private whiffLockDurationMs = 0;
   private pendingHeavyPoke: { startedAt: number; landsAt: number } | null = null;
   private lastHeavyPokeAt = -Infinity;
-  private lastPlayerAction: {
-    kind: 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
-    at: number;
-    taskKind?: TaskKind;
-  } | null = null;
+  private lastPlayerAction: { kind: PlayerActionKind; at: number; taskKind?: TaskKind } | null = null;
   /** The next task's kind and timing, drawn before the task exists, so its wind-up can be a real tell. */
   private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number; eased?: boolean } | null = null;
   /** When a chase window dropped by a pause would have closed: no new poke before then, as if it were still open. */
@@ -336,11 +362,7 @@ export class Match {
   }
 
   /** Most recent player neutral action, for responsive attack animation. */
-  get playerAction(): Readonly<{
-    kind: 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
-    at: number;
-    taskKind?: TaskKind;
-  }> | null {
+  get playerAction(): Readonly<{ kind: PlayerActionKind; at: number; taskKind?: TaskKind }> | null {
     return this.lastPlayerAction ? { ...this.lastPlayerAction } : null;
   }
 
@@ -590,8 +612,8 @@ export class Match {
     }
   }
 
-  /** Whether a fresh light press right now would land as a keisei poke. The UI hints off this too. */
-  canPokeNow(now: number): boolean {
+  /** Whether nothing is going on in neutral that a new poke would have to wait for. */
+  private neutralFreeAt(now: number): boolean {
     return (
       this.phase === 'neutral' &&
       this.task === null &&
@@ -599,21 +621,19 @@ export class Match {
       now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
       now > this.droppedWindowUntil &&
-      !this.inWindup(now) &&
-      canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
+      !this.inWindup(now)
     );
+  }
+
+  /** Whether a fresh light press right now would land as a keisei poke. The UI hints off this too. */
+  canPokeNow(now: number): boolean {
+    return this.neutralFreeAt(now) && canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt);
   }
 
   /** Whether a fresh heavy press right now can start a heavy poke. */
   canHeavyPokeNow(now: number): boolean {
     return (
-      this.phase === 'neutral' &&
-      this.task === null &&
-      this.pendingHeavyPoke === null &&
-      now >= this.whiffLockUntil &&
-      (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
-      now > this.droppedWindowUntil &&
-      !this.inWindup(now) &&
+      this.neutralFreeAt(now) &&
       now - (this.lastTask?.at ?? -Infinity) >= keiseiCooldownAfterTask &&
       now - this.lastHeavyPokeAt >= heavyPokeCooldown &&
       now - this.lastKeiseiAt >= keiseiCooldownAfterTask
@@ -652,28 +672,9 @@ export class Match {
     this.events.push({ type: 'task', result });
   }
 
-  /**
-   * A poke thrown into empty neutral: whiffs with a long recovery lock if thrown beyond
-   * `keiseiReach`, or opens an offense window on the slot `pickSlot` draws (A reads as a hit, B as blocked).
-   */
   private keisei(now: number): void {
     this.lastKeiseiAt = now;
-    if (this.distance > keiseiReach) {
-      this.whiffLockUntil = now + keiseiWhiffLockMs;
-      this.whiffLockDurationMs = keiseiWhiffLockMs;
-      this.lastKeisei = { result: 'whiff', at: now, strength: 'light' };
-      this.lastPlayerAction = { kind: 'pokeWhiff', at: now };
-      this.events.push({ type: 'keisei', result: 'whiff', strength: 'light' });
-      return;
-    }
-    const slot = this.slots.length > 1 ? pickSlot(this.slots, this.shown, this.rng) : this.slots[0]!;
-    const result = slot.id === 'A' ? 'hit' : 'guard';
-    const cutInKind: CutInKind = result === 'hit' ? 'sweepCombo' : 'guardString';
-    if (result === 'hit') this.keiseiHits += 1;
-    this.lastKeisei = { result, at: now, strength: 'light' };
-    this.lastPlayerAction = { kind: 'poke', at: now };
-    this.openOffenseWindow(now, slot.id, 1, cutInKind);
-    this.events.push({ type: 'keisei', result, strength: 'light' });
+    this.landPoke('light', now);
   }
 
   private startHeavyPoke(now: number): void {
@@ -685,24 +686,34 @@ export class Match {
 
   private resolveHeavyPoke(now: number): void {
     this.pendingHeavyPoke = null;
-    if (this.distance > heavyPokeReach) {
-      this.whiffLockUntil = now + heavyPokeWhiffLockMs;
-      this.whiffLockDurationMs = heavyPokeWhiffLockMs;
-      this.lastKeisei = { result: 'whiff', at: now, strength: 'heavy' };
-      this.lastPlayerAction = { kind: 'heavyWhiff', at: now };
-      this.events.push({ type: 'keisei', result: 'whiff', strength: 'heavy' });
+    this.landPoke('heavy', now);
+  }
+
+  /**
+   * A poke thrown into empty neutral reaches its end: it whiffs with a long recovery lock from beyond
+   * its reach, or opens an offense window on the slot `pickSlot` draws (A reads as a hit, B as blocked).
+   */
+  private landPoke(strength: PokeStrength, now: number): void {
+    const poke = pokes[strength];
+    if (this.distance > poke.reach) {
+      this.whiffLockUntil = now + poke.whiffLockMs;
+      this.whiffLockDurationMs = poke.whiffLockMs;
+      this.lastKeisei = { result: 'whiff', at: now, strength };
+      this.lastPlayerAction = { kind: poke.whiffAction, at: now };
+      this.events.push({ type: 'keisei', result: 'whiff', strength });
       return;
     }
     const slot = this.slots.length > 1 ? pickSlot(this.slots, this.shown, this.rng) : this.slots[0]!;
     const result = slot.id === 'A' ? 'hit' : 'guard';
-    const cutInKind: CutInKind = result === 'hit' ? 'sweepCombo' : 'guardString';
     if (result === 'hit') this.keiseiHits += 1;
-    this.lastKeisei = { result, at: now, strength: 'heavy' };
-    this.lastPlayerAction = { kind: 'heavyHit', at: now };
-    this.whiffLockUntil = now + heavyPokeHitRecoveryMs;
-    this.whiffLockDurationMs = heavyPokeHitRecoveryMs;
-    this.openOffenseWindow(now, slot.id, 1, cutInKind);
-    this.events.push({ type: 'keisei', result, strength: 'heavy' });
+    this.lastKeisei = { result, at: now, strength };
+    this.lastPlayerAction = { kind: poke.landAction, at: now };
+    if (poke.landLockMs !== null) {
+      this.whiffLockUntil = now + poke.landLockMs;
+      this.whiffLockDurationMs = poke.landLockMs;
+    }
+    this.openOffenseWindow(now, slot.id, 1, result === 'hit' ? 'sweepCombo' : 'guardString');
+    this.events.push({ type: 'keisei', result, strength });
   }
 
   /**
