@@ -80,11 +80,13 @@ export function taskWeights(distance: number): TaskWeights {
   };
 }
 
-const taskKinds: TaskKind[] = ['jump', 'rush', 'whiff'];
+export const taskKinds: readonly TaskKind[] = ['jump', 'rush', 'whiff'];
 
-export function pickTaskKind(rng: Rng, distance = 50): TaskKind {
+/** `allowed` narrows the kinds that can come up; an empty or unknown-only list means all of them. */
+export function pickTaskKind(rng: Rng, distance = 50, allowed?: readonly TaskKind[]): TaskKind {
   const weights = taskWeights(distance);
-  return weightedPick(taskKinds, (kind) => weights[kind], rng);
+  const narrowed = taskKinds.filter((kind) => allowed?.includes(kind));
+  return weightedPick(narrowed.length > 0 ? narrowed : taskKinds, (kind) => weights[kind], rng);
 }
 
 export function makeTask(now: number, rng: Rng, distance = 50): NeutralTask {

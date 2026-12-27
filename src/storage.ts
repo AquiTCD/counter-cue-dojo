@@ -1,8 +1,11 @@
 import type { DrillMode, DrillPresetId, DrillSummary } from './core/drill';
 import type { Decision, MatchConfig } from './core/match';
+import { taskKinds } from './core/neutral';
+import type { CustomRules } from './core/presets';
 import type { Tempo } from './core/scheduler';
 import type { Summary } from './core/summary';
 import type { Control } from './input/gate';
+import { sf6 } from './packs/sf6';
 
 export const schemaVersion = 1;
 export const currentLayoutVersion = 2;
@@ -35,6 +38,8 @@ export interface Settings {
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
   layoutVersion: number;
+  /** The custom practice screen's choices; null follows the selected level. */
+  customRules: CustomRules | null;
 }
 
 export const defaultSettings: Settings = {
@@ -48,6 +53,7 @@ export const defaultSettings: Settings = {
   controlScheme: 'lever',
   buttonLayout: defaultButtonLayout,
   layoutVersion: currentLayoutVersion,
+  customRules: null,
 };
 
 export interface MatchLog extends MatchConfig {
@@ -88,6 +94,21 @@ function isSameLayout(a: ButtonLayout, b: ButtonLayout): boolean {
   return a.tl === b.tl && a.tr === b.tr && a.bl === b.bl && a.br === b.br;
 }
 
+const customRoundMs = [30_000, 60_000, 90_000, 180_000];
+
+/** Drops unknown habits and task kinds; rules left unplayable are dropped as a whole. */
+function cleanCustomRules(value: unknown): CustomRules | null {
+  if (!isObject(value)) return null;
+  const { roundMs, habits, taskKinds: kinds } = value as Fields;
+  if (typeof roundMs !== 'number' || !customRoundMs.includes(roundMs)) return null;
+  if (!Array.isArray(habits) || !Array.isArray(kinds)) return null;
+  const knownHabits = sf6.habits.map((h) => h.id).filter((id) => habits.includes(id));
+  const knownKinds = taskKinds.filter((kind) => kinds.includes(kind));
+  return knownHabits.length > 0 && knownKinds.length > 0
+    ? { roundMs, habits: knownHabits, taskKinds: knownKinds }
+    : null;
+}
+
 export function loadSettings(store: Store): Settings {
   const saved = read<Partial<Settings>>(store, 'settings', {}, isObject);
   const merged: Settings = { ...defaultSettings, ...saved };
@@ -97,6 +118,9 @@ export function loadSettings(store: Store): Settings {
     }
     merged.layoutVersion = currentLayoutVersion;
   }
+  if (![1, 2, 3].includes(merged.rounds)) merged.rounds = defaultSettings.rounds;
+  if (merged.tempo !== 'slow' && merged.tempo !== 'fast') merged.tempo = defaultSettings.tempo;
+  merged.customRules = cleanCustomRules(merged.customRules);
   return merged;
 }
 
@@ -104,8 +128,10 @@ export const saveSettings = (store: Store, settings: Settings): void => write(st
 
 export const loadLogs = (store: Store): MatchLog[] => read(store, 'logs', [], Array.isArray);
 
-export const appendLog = (store: Store, log: MatchLog): void =>
+export function appendLog(store: Store, log: MatchLog): void {
+  if (log.custom) return;
   write(store, 'logs', [...loadLogs(store), log].slice(-logLimit));
+}
 
 /** Runs are only comparable within one condition, so each has its own series. */
 export interface MatchCondition {
@@ -247,7 +273,7 @@ export function recordMatch(
   run: Run & { config: MatchConfig; packVersion: number; hintsUsed: boolean; summary: Summary },
 ): boolean {
   const { readRate, neutralRate, official } = run.summary;
-  if (!official || readRate === null) return false;
+  if (run.config.custom || !official || readRate === null) return false;
   addEntry(
     store,
     matchCondition(run.config, run.packVersion, run.hintsUsed),

@@ -11,7 +11,7 @@ const row = (meaty: Cell, delayed: Cell, throwCell: Cell, shimmy: Cell): Record<
 
 export const sf6: Pack = {
   id: 'sf6-offense',
-  version: 4,
+  version: 5,
   adaptations: [
     { option: 'throw', from: ['guard', 'mash', 'fuzzyMash'], to: ['delayTech'], trigger: 'repeat' },
     { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'], trigger: 'big' },

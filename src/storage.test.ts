@@ -2,9 +2,11 @@ import { expect, test } from 'vitest';
 import type { DrillSummary } from './core/drill';
 import type { Summary } from './core/summary';
 import {
+  appendLog,
   defaultSettings,
   listConditions,
   loadHistory,
+  loadLogs,
   loadSettings,
   matchCondition as toCondition,
   newRunId,
@@ -279,4 +281,52 @@ test('10 and 20 rep drills are separate series', () => {
   recordDrill(store, drill('a', { summary: { ...drillSummary, targetReps: 10 } }));
   recordDrill(store, drill('b', { summary: { ...drillSummary, targetReps: 20 } }));
   expect(listConditions(store).map((c) => (c.kind === 'drill' ? c.reps : null))).toEqual([10, 20]);
+});
+
+const customRules = { roundMs: 60_000, habits: ['guard', 'parry'], taskKinds: ['jump' as const] };
+
+test('custom matches are never recorded or logged', () => {
+  const store = memory();
+  const config = { levelId: 'intro', rounds: 2, tempo: 'slow' as const, seed: 1, custom: customRules };
+  expect(recordMatch(store, match('a', { config }))).toBe(false);
+  expect(listConditions(store)).toEqual([]);
+  const log = { ...config, packId: 'sf6-offense', packVersion: 5, playedAt: 'x', neutralHits: 0, neutralMisses: 0, voided: false, decisions: [] };
+  appendLog(store, log);
+  expect(loadLogs(store)).toEqual([]);
+  appendLog(store, { ...log, custom: undefined });
+  expect(loadLogs(store)).toHaveLength(1);
+});
+
+test('custom rules default to none and survive a round trip', () => {
+  expect(loadSettings(memory()).customRules).toBeNull();
+  const store = memory();
+  saveSettings(store, { ...defaultSettings, customRules });
+  expect(loadSettings(store).customRules).toEqual(customRules);
+});
+
+test('broken custom rules are cleaned or dropped', () => {
+  const load = (value: unknown) =>
+    loadSettings(memory({ 'ccd.v1.settings': JSON.stringify({ customRules: value, layoutVersion: 2 }) })).customRules;
+  expect(load({ roundMs: 30_000, habits: ['x', 'guard', 'guard'], taskKinds: ['rush', 'fly'] })).toEqual({
+    roundMs: 30_000,
+    habits: ['guard'],
+    taskKinds: ['rush'],
+  });
+  for (const value of [
+    'x',
+    5,
+    [],
+    {},
+    { ...customRules, roundMs: 45_000 },
+    { ...customRules, habits: 'guard' },
+    { ...customRules, habits: ['x'] },
+    { ...customRules, taskKinds: [] },
+  ]) {
+    expect(load(value)).toBeNull();
+  }
+});
+
+test('broken rounds and tempo fall back to the defaults', () => {
+  const store = memory({ 'ccd.v1.settings': JSON.stringify({ rounds: 9, tempo: 'warp' }) });
+  expect(loadSettings(store)).toMatchObject({ rounds: defaultSettings.rounds, tempo: defaultSettings.tempo });
 });

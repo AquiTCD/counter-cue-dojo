@@ -17,6 +17,7 @@ import {
   type NeutralTask,
   type TaskKind,
 } from './neutral';
+import { levelFor, type CustomRules } from './presets';
 import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
 import { judgeShimmyConfirm } from './shimmy';
 import { Spacing } from './spacing';
@@ -83,6 +84,8 @@ export interface MatchConfig {
   rounds: number;
   tempo: Tempo;
   seed: number;
+  /** Free-form practice rules; a match with them is never recorded. */
+  custom?: CustomRules;
 }
 
 export interface Decision {
@@ -199,8 +202,7 @@ export class Match {
     readonly config: MatchConfig,
     now: number,
   ) {
-    const level = pack.levels.find((l) => l.id === config.levelId);
-    if (!level) throw new Error(`unknown level: ${config.levelId}`);
+    const level = levelFor(pack, config);
     this.level = level;
     this.rng = mulberry32(config.seed);
     this.slots = slotsFor(pack, config.rounds);
@@ -250,8 +252,7 @@ export class Match {
   }
 
   private startRound(now: number): void {
-    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
-    this.roundEndsAt = now + timing.round + bonus;
+    this.roundEndsAt = now + this.roundLengthMs;
     // Fresh distance curve each round; only this reset carries no memory of the last round.
     this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
     this.playerDistanceOffset = 0;
@@ -265,6 +266,12 @@ export class Match {
     this.shimmyPrompt = null;
     this.pendingShimmy = null;
     this.enterNeutral(now);
+  }
+
+  /** How long each round lasts, in ms. */
+  get roundLengthMs(): number {
+    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
+    return (this.config.custom?.roundMs ?? timing.round) + bonus;
   }
 
   /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
@@ -519,7 +526,7 @@ export class Match {
 
   /** Draws the next task's kind and wind-up length now, before it's shown, and schedules it. */
   private scheduleUpcoming(now: number, gapOverride?: number): void {
-    const kind = pickTaskKind(this.rng, this.distance);
+    const kind = pickTaskKind(this.rng, this.distance, this.config.custom?.taskKinds);
     const windupMs = drawWindupMs(kind, this.rng);
     const gap = gapOverride ?? nextTaskGap(this.rng, this.config.tempo);
     this.upcomingTaskInfo = { kind, at: now + gap, windupMs };
