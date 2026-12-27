@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { percents, Quiz, type Mix } from '../core/quiz';
 import type { OptionId } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { observationFeedback, playScheduled } from './feedback';
 import { QuizTable } from './QuizTable';
-import { choiceNote, habitLabel, reasonSteps, reasonText, takeaways } from './quizText';
+import { comparison, habitLabel, nextText, reasonSteps, type Comparison } from './quizText';
 import { gradeMarks } from './text';
 
 /** The table and what it says about the last choice. */
@@ -21,7 +21,7 @@ export function QuizLesson({
   const { level, mix, turn } = quiz;
   return (
     <div className="quiz-learn">
-      {/* Once answered, the room goes to the takeaway; the reason for these odds has been read. */}
+      {/* Once answered, the room goes to the comparison; the reason for these odds has been read. */}
       {!turn && (
         <ol className="quiz-why">
           {reasonSteps(sf6, quiz.cause).map((step) => (
@@ -33,25 +33,23 @@ export function QuizLesson({
       {turn ? (
         <div className="quiz-feedback">
           <div className="quiz-answer" role="status">
-            <p className="quiz-result">
-              <strong className={turn.grade}>{gradeMarks[turn.grade]}</strong> {observationLabels[turn.observation]}
-              （相手は{habitLabel(sf6, turn.habit)}）
+            <p className="quiz-line">
+              <em>今回</em>
+              <span className="quiz-wide">
+                <strong className={turn.grade}>{gradeMarks[turn.grade]}</strong> {observationLabels[turn.observation]}
+                （相手は{habitLabel(sf6, turn.habit)}）
+              </span>
             </p>
-            <ul className="quiz-takeaway">
-              {takeaways(sf6, level, turn.before).map(({ when, then }) => (
-                <li key={then}>
-                  <span>{when}なら</span>
-                  <i aria-hidden="true">→</i>
-                  <b>{then}</b>
-                </li>
-              ))}
-            </ul>
-            <p className="quiz-note">{choiceNote(sf6, level, turn)}</p>
-            <p className="quiz-note">
+            {comparison(sf6, level, turn).map((row) => (
+              <CompareRow key={row.label} row={row} />
+            ))}
+            <p className="quiz-line">
               <em>相手の次</em>
-              {/* After a △ the table above already shows these odds. */}
-              {turn.grade !== 'none' && <NextMix mix={turn.after} />}
-              {reasonText(sf6, turn)}
+              <span className="quiz-wide">
+                {/* After a △ the table above already shows these odds. */}
+                {turn.grade !== 'none' && <NextMix mix={turn.after} />}
+                <span className="quiz-chunk">{nextText(sf6, turn)}</span>
+              </span>
             </p>
           </div>
           <button className="button primary" onClick={onNext}>
@@ -60,12 +58,48 @@ export function QuizLesson({
         </div>
       ) : (
         <p className="quiz-legend">
-          出したい行を押す。期待値は目安（◎=2 ○=1 △=0 ×=-1 を相手の割合で平均、★が最大）
+          ◎大きく勝つ(2点) ○勝つ(1点) △五分(0点) ×負ける(-1点)
           <br />
-          ※簡略版。実戦の相手は同じ手を重ねると変えてくる。シミーは何か見てから出すほど高く評価される
+          ★＝いまの相手の割合なら、平均でいちばん点が高い手
         </p>
       )}
     </div>
+  );
+}
+
+function CompareRow({ row }: { row: Comparison }) {
+  const wins = row.groups.filter((group) => group.mark !== gradeMarks.loss);
+  const losses = row.groups.filter((group) => group.mark === gradeMarks.loss);
+  const group = ({ mark, names, share }: Comparison['groups'][number]) => (
+    <span key={mark} className="quiz-group">
+      <b className={mark === gradeMarks.big ? 'big' : mark === gradeMarks.gain ? 'gain' : 'loss'}>{mark}</b>{' '}
+      {names.map((name, i) => (
+        // A long row breaks between habits, never inside a name.
+        <Fragment key={name}>
+          <span className="quiz-chunk">{i < names.length - 1 ? `${name}・` : `${name} ${share}%`}</span>
+          <wbr />
+        </Fragment>
+      ))}
+    </span>
+  );
+
+  return (
+    <p className={row.best ? 'quiz-line best' : 'quiz-line'}>
+      <em>{row.label}</em>
+      <span className="quiz-pick">
+        <span className="quiz-chunk">{row.option}</span>
+        <span className="quiz-pick-value">
+          {row.best && '★'}
+          {row.value}
+        </span>
+      </span>
+      <span className="quiz-groups">
+        {wins.map(group)}
+        {row.noWin && <span className="quiz-group">勝てる癖なし</span>}
+        {losses.map(group)}
+        {row.tie && <span className="quiz-group quiz-chunk">{row.tie}</span>}
+      </span>
+    </p>
   );
 }
 
@@ -181,7 +215,7 @@ export function QuizScreen({
             <div className="tutorial-grid cols-3">
               <div className="tutorial-box">
                 <strong>STEP 1：座学クイズ</strong>
-                <p>相手の手の割合と期待値を見ながら、読み合いの回し方を時間無制限で学ぶ。</p>
+                <p>相手の手の割合と得点の目安を見ながら、読み合いの回し方を時間無制限で学ぶ。</p>
               </div>
               <div className="tutorial-box">
                 <strong>STEP 2：打ち込みドリル</strong>
