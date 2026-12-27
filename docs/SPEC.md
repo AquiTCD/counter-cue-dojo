@@ -314,7 +314,7 @@ roundStart
 ### 5.3 オーディオ（`src/ui/audio.ts`, `src/ui/feedback.ts`）
 
 - Web Audio API ＋ `DynamicsCompressorNode` マスターバス（`-10dB`, knee `12`, ratio `6`）。
-- **`public/sfx/` MP3 26種**（Mac ComfyUI / Stable Audio 3 Small-SFX にて生成）:
+- **`public/sfx/` MP3 26種**（Mac ComfyUI / Stable Audio 3 Small-SFX にて生成。長さは `1.0` 秒を基本にする。`1.1`〜`1.8` 秒で生成した8本は無音になった）:
   `clapper`, `taiko`, `hit`, `bad`, `soft`, `poke`, `bright`, `heavyWindup`, `rushTell`, `parry`, `shatter`, `throwSlam`, `tech`, `reversal`, `antiair`, `damage`, `jumpWhoosh`, `whiffSwing`, `offenseReady`, `gong`, `uiClick`, `uiConfirm`, `readSuccess`, `readFail`, `gradeGain`, `gradeNone`
 - デコード時に先頭無音オフセット自動検出＆ピーク正規化（`max 2.5x`）。未ロード/失敗時はオシレータフォールバック。
 - 連撃に応じたピッチ上昇（`streakPitch`、最大6段）。
