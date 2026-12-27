@@ -21,8 +21,13 @@ function setStatus(next: PwaUpdateStatus): void {
 }
 
 function watchInstalling(reg: ServiceWorkerRegistration, sw: ServiceWorker | null): void {
-  // Without a controller this is the first install, not an update: nothing to tell the player.
-  if (!sw || !navigator.serviceWorker?.controller) return;
+  if (!sw) return;
+  // With no active worker yet this is the first install, not an update: nothing to tell the player.
+  // (`controller` cannot tell: it stays null for the whole first visit, even once a new build ships.)
+  if (!reg.active) {
+    if (status === 'checking') setStatus('upToDate');
+    return;
+  }
   setStatus('downloading');
   if (watchedWorkers.has(sw)) return;
   watchedWorkers.add(sw);

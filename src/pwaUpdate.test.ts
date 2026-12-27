@@ -67,7 +67,7 @@ describe('pwaUpdate', () => {
         onState = cb;
       },
     } as unknown as ServiceWorker;
-    const reg = makeMockReg({ installing: sw });
+    const reg = makeMockReg({ installing: sw, active: {} as ServiceWorker });
     vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: {} } });
     setSwRegistration(reg as unknown as ServiceWorkerRegistration);
 
@@ -85,6 +85,33 @@ describe('pwaUpdate', () => {
     reg.emit('updatefound');
 
     expect(getPwaUpdateStatus()).toBe('idle');
+  });
+
+  it('does not stay on checking when a new build arrives during the first visit', async () => {
+    const sw = { state: 'installing', addEventListener: () => {} } as unknown as ServiceWorker;
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: null } });
+    const reg = makeMockReg({ active: {} as ServiceWorker });
+    reg.update = vi.fn().mockImplementation(async () => {
+      (reg as { installing: ServiceWorker | null }).installing = sw;
+    });
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
+
+    await checkForPwaUpdate({ force: true });
+    // A page without a controller can still be on an older build: this is a real update.
+    expect(getPwaUpdateStatus()).toBe('downloading');
+  });
+
+  it('settles a forced check that only finds the first install', async () => {
+    const sw = { state: 'installing', addEventListener: () => {} } as unknown as ServiceWorker;
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: null } });
+    const reg = makeMockReg();
+    reg.update = vi.fn().mockImplementation(async () => {
+      (reg as { installing: ServiceWorker | null }).installing = sw;
+    });
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
+
+    await checkForPwaUpdate({ force: true });
+    expect(getPwaUpdateStatus()).toBe('upToDate');
   });
 
   it('swallows rejected update() calls and reports error', async () => {
