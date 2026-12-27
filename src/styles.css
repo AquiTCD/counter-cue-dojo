@@ -3921,7 +3921,8 @@ button.quiz-row:active:enabled > .quiz-option {
   display: block;
   height: 100%;
   border-radius: 99px;
-  transition: width 40ms linear;
+  /* Scaled rather than resized, with no transition: restarting one every frame can stall on phones. */
+  transform-origin: left center;
 }
 
 .drill-delay-chip {

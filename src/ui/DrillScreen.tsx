@@ -514,7 +514,7 @@ export function DrillScreen({
           </div>
           <div className="drill-timer-bar">
             {/* Shrinks while its hue runs from green through yellow to red. */}
-            <i style={{ width: `${promptRatio * 100}%`, background: `hsl(${Math.round(promptRatio * 130)} 75% 52%)` }} />
+            <i style={{ transform: `scaleX(${promptRatio})`, background: `hsl(${Math.round(promptRatio * 130)} 75% 52%)` }} />
           </div>
         </div>
       )}
