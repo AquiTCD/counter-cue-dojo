@@ -327,8 +327,7 @@ export function GameScreen({
           }
           prevOffenseOpenRef.current = offenseOpen;
 
-          const roundLen = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
-          const leftMs = match.roundEndsAt === 0 ? roundLen : match.roundEndsAt - nowMs;
+          const leftMs = match.roundEndsAt === 0 ? match.roundLengthMs : match.roundEndsAt - nowMs;
           const sec = Math.max(0, Math.ceil(leftMs / 1000));
           if (sec !== prevCountdownSecRef.current) {
             if (prevCountdownSecRef.current !== null && sec >= 1 && sec <= 5) {
@@ -398,8 +397,7 @@ export function GameScreen({
     slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
   const hasDelayed = match.level.optionIds.includes('delayed');
   const read = decision?.verdict === 'read';
-  const roundLength = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
-  const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? roundLength : match.roundEndsAt - now;
+  const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? match.roundLengthMs : match.roundEndsAt - now;
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
 
   const rawView = stageView(match, visualNow);

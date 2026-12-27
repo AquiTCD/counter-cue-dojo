@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { presetFor } from '../core/presets';
 import type { Summary } from '../core/summary';
 import { neutralFloor } from '../core/summary';
 import { sf6 } from '../packs/sf6';
@@ -305,7 +306,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Choice<T extends string | number>(props: {
+export function Choice<T extends string | number>(props: {
   name: string;
   value: T;
   options: [T, string][];
@@ -385,9 +386,11 @@ export function Setup(props: {
   settings: Settings;
   onChange: (settings: Settings) => void;
   onStart: () => void;
+  onCustom: () => void;
   onBack: () => void;
 }) {
   const { settings, onChange } = props;
+  const { rounds, tempo } = presetFor(settings.levelId);
   return (
     <div className="screen arena-backdrop setup">
       <div className="arcade-panel setup-panel">
@@ -411,26 +414,9 @@ export function Setup(props: {
                   : settings.levelId === 'advanced'
                     ? '上級：+ジャンプ2種 / 敵文字0.5秒遅延・コーチOFF'
                     : '達人：全8手癖 / 敵文字OFF（動きと音のみ）'}
+              <br />
+              {rounds}本・{tempo === 'slow' ? 'ゆっくり' : '速い'}
             </p>
-            <Choice
-              name="本数"
-              value={settings.rounds}
-              options={[
-                [1, '1本(お試し)'],
-                [2, '2本'],
-                [3, '3本'],
-              ]}
-              onChange={(rounds) => onChange({ ...settings, rounds })}
-            />
-            <Choice
-              name="展開"
-              value={settings.tempo}
-              options={[
-                ['slow', '遅い'],
-                ['fast', '速い'],
-              ]}
-              onChange={(tempo) => onChange({ ...settings, tempo })}
-            />
             <Choice
               name="移動"
               value={settings.controlScheme}
@@ -458,6 +444,16 @@ export function Setup(props: {
             戻る
           </button>
           <button
+            className="button"
+            onClick={() => {
+              unlockAudio();
+              play('uiClick');
+              props.onCustom();
+            }}
+          >
+            カスタム
+          </button>
+          <button
             className="button primary large"
             onClick={() => {
               unlockAudio();
@@ -477,22 +473,28 @@ export function Result(props: {
   summary: Summary;
   previousBest: number | null;
   share: Share | null;
+  /** A custom match: nothing was recorded, so there is no best, history or share to show. */
+  custom: boolean;
   /** Coming back from another screen: show the figures without counting them up again. */
   revisit: boolean;
   onAgain: () => void;
   onTitle: () => void;
   onRecords: () => void;
 }) {
-  const { summary, previousBest, share } = props;
+  const { summary, previousBest, custom } = props;
+  const share = custom ? null : props.share;
   const online = useOnline();
   const readRate = useCountUp(summary.readRate, !props.revisit, true);
   const neutralRate = useCountUp(summary.neutralRate, !props.revisit);
 
-  const statusText = summary.voided
-    ? '無効試合'
-    : summary.official
-      ? `自己最高 ${percent(previousBest)}`
-      : `参考記録 (差し合い ${percent(neutralFloor)} 未満)`;
+  const statusText = custom
+    ? 'カスタム：記録に残りません'
+    : summary.voided
+      ? '無効試合'
+      : summary.official
+        ? `自己最高 ${percent(previousBest)}`
+        : `参考記録 (差し合い ${percent(neutralFloor)} 未満)`;
+  const badgeKind = custom ? 'ref' : summary.voided ? 'void' : summary.official ? 'official' : 'ref';
 
   const missedSlot = summary.slots.find((s) => s.firstRead === null && s.decisions.length > 0);
   const readSlot = summary.slots.find((s) => s.firstRead !== null);
@@ -516,7 +518,7 @@ export function Result(props: {
             <span className="result-stat-label">差し合い</span>
             <strong>{percent(neutralRate)}</strong>
           </div>
-          <div className={`result-badge ${summary.voided ? 'void' : summary.official ? 'official' : 'ref'}`}>
+          <div className={`result-badge ${badgeKind}`}>
             {statusText}
           </div>
         </div>
@@ -584,16 +586,18 @@ export function Result(props: {
             >
               タイトルへ
             </button>
-            <button
-              className="button"
-              onClick={() => {
-                unlockAudio();
-                play('uiClick');
-                props.onRecords();
-              }}
-            >
-              推移を見る
-            </button>
+            {!custom && (
+              <button
+                className="button"
+                onClick={() => {
+                  unlockAudio();
+                  play('uiClick');
+                  props.onRecords();
+                }}
+              >
+                推移を見る
+              </button>
+            )}
             {share && online && (
               <a
                 className="button share-button"
