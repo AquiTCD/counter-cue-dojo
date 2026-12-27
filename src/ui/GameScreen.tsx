@@ -5,7 +5,7 @@ import { keiseiReach, type TaskKind } from '../core/neutral';
 import { assistFor, type OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
-import type { ButtonLayout, ControlScheme } from '../storage';
+import { newRunId, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
 import {
@@ -53,9 +53,15 @@ const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.labe
 const portraitQuery = '(orientation: portrait)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
+export interface MatchRun {
+  runId: string;
+  /** Whether hints were on at any time during the match. */
+  hintsUsed: boolean;
+}
+
 interface Props {
   config: MatchConfig;
-  onFinish: (match: Match) => void;
+  onFinish: (match: Match, run: MatchRun) => void;
   onQuit: () => void;
   scale: number;
   controlScheme: ControlScheme;
@@ -75,6 +81,9 @@ export function GameScreen({
   onToggleHints,
 }: Props) {
   const [match] = useState(() => new Match(sf6, config, 0));
+  const [runId] = useState(newRunId);
+  const hintsUsed = useRef(false);
+  if (hintsOn) hintsUsed.current = true;
   const clock = useRef(0);
   const paused = useRef(false);
   const finished = useRef(false);
@@ -321,7 +330,7 @@ export function GameScreen({
 
         if (match.phase === 'matchResult' && !finished.current) {
           finished.current = true;
-          finish.current(match);
+          finish.current(match, { runId, hintsUsed: hintsUsed.current });
         }
       }
       setFrame((n) => n + 1);
@@ -356,7 +365,7 @@ export function GameScreen({
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [match]);
+  }, [match, runId]);
 
   const padInput: PadInput = {
     held: (control) => match.gate.held(control),

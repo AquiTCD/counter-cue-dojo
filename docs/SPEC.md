@@ -42,13 +42,16 @@
 | `quiz` | `基本ガイド`（入口） / `座学クイズ` の2タブ画面 | `体験チュートリアルを始める` → `tutorial` / `打ち込みドリルへ` → `drill` / `終わる` → `title` |
 | `drill` | `DRILL SETUP` → `型打ち` / `記憶連戦` → `苦手カルテ` | `実戦へ（稽古）` → `game` / `やめる` → `title` |
 | `game` | 実戦モード（`Match` エンジン駆動） | 終了 → `result` / `やめる` → `title` |
-| `result` | 試合結果（読み率・差し合い率・スロット別履歴・JSONコピー） | `もう一度` → `game` / `タイトルへ` → `title` |
-| `about` | このアプリについて（保存・アクセス解析・フォントの告知） | タイトル右上の `i` → `もどる` |
+| `result` | 試合結果（読み率・差し合い率・スロット別履歴） | `もう一度` → `game` / `推移を見る` → `records` / `タイトルへ` → `title` |
+| `records` | 成績の推移（5.6） | タイトルの `成績` か結果画面の `推移を見る` → `もどる` で元の画面 |
+| `about` | このアプリについて（保存・アクセス解析・フォントの告知、対戦ログのコピー） | タイトル右上の `i` → `もどる` |
 
 ### タイトル画面のUI階層
-- **縦4段メニュー（`.title-menu`、上から順）**: `遊び方` → `チュートリアル/座学` → `稽古を始める` → `打ち込みドリル`。初回は上から辿り、慣れたら主 CTA を直接押せる並び。
-  - 4つは同じ幅・形・書体・枠の1系統で、優先度は塗りと高さだけで表す（主 CTA: 朱の塗り / 学習・ドリル: 同一の枠ボタン / 遊び方: 薄い枠ボタン）。
-- **右上（`.title-utils`）**: `ver. MM/DD HH:MM`（タップで更新確認、更新があると `更新する`）、効果音のオン/オフ、`このアプリについて` のアイコン。
+- **縦4段メニュー（`.title-menu`、上から順）**: `遊び方`・`成績`（半分ずつ） → `チュートリアル/座学` → `稽古を始める` → `打ち込みドリル`。初回は上から辿り、慣れたら主 CTA を直接押せる並び。
+  - 4つは同じ幅・形・書体・枠の1系統で、優先度は塗りと高さだけで表す（主 CTA: 朱の塗り / 学習・ドリル: 同一の枠ボタン / 遊び方・成績: 薄い枠ボタン）。
+- **左上（`.title-utils.left`）**: `ver. MM/DD HH:MM`（タップで更新確認、更新があると `更新する`）。
+- **右上（`.title-utils`）**: 効果音のオン/オフ、`このアプリについて` のアイコン。
+- **右下**: `ご意見・不具合報告` の下線リンク（5.7）。
 - **常駐オーバーレイ**: 縦画面案内（`.rotate`）、PWA更新トースト（`UpdateToast`）
 
 ---
@@ -299,18 +302,32 @@ roundStart
 
 - `vite-plugin-pwa`: `registerType: 'prompt'`, `injectRegister: false`。
 - Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`。外部への実行時キャッシュはありません。
-- ビルド識別子: `vite.config.ts` の `define.__BUILD_STAMP__` で `MM/DD HH:MM` を注入し、タイトル画面右上に `ver. MM/DD HH:MM` 表示。
+- ビルド識別子: `vite.config.ts` の `define.__BUILD_STAMP__` で `MM/DD HH:MM` を注入し、タイトル画面左上に `ver. MM/DD HH:MM` 表示。
 - `src/pwaUpdate.ts` リアクティブ状態ストア（`idle` / `checking` / `downloading` / `ready` / `upToDate` / `offline` / `error`）:
   - 自動更新チェック: 起動時・`visibilitychange`（visible）・`focus`・`pageshow`・`online`・試合開始時（クールダウン `10_000ms`）。
-  - 手動強制チェック: タイトル右上の版表示ボタンから `{ force: true }` で実行。
+  - 手動強制チェック: タイトル左上の版表示ボタンから `{ force: true }` で実行。
   - 更新適用（`applyPwaUpdate`）: `SKIP_WAITING` 送信 ＋ `controllerchange` 監視 ＋ iOS Safari PWA の停止対策として `1500ms` フォールバックリロード。
 
 ### 5.5 永続化（`src/storage.ts`）
 
-- `localStorage` キープレフィックス: `ccd.v1.`（`settings`, `bests`, `logs`）
-- `logs` は最新 `50` 試合を保持。結果画面の「記録をコピー」で JSON クリップボード出力が可能。
+- `localStorage` キープレフィックス: `ccd.v1.`（`settings`, `bests`, `logs`, `history`）
+- `logs` は最新 `50` 試合を保持。「このアプリについて」の「対戦ログをコピー」で JSON クリップボード出力が可能。
 - `settings.seenTutorial` は体験チュートリアルを修了かスキップすると `true`。
 - `settings.layoutVersion` によるボタン配置マイグレーション（現行 `2`、旧既定配置のみ新既定へ自動移行）。
+
+### 5.6 成績の推移（`history`, `src/ui/RecordsScreen.tsx`）
+
+- 条件ごとに直近 `100` 件。実行ごとの `runId` で同じ回は1度だけ保存する。
+  - 実戦: レベル・本数・展開・パックの版・ヒントの有無（入門のみ。試合中に一度でも ON なら「あり」）。公式記録で読み率がある試合だけ。
+  - ドリル: モード・セット・レベル・パックの版・カンペの有無（記憶連戦のみ）。最後まで終えた用意済みセットだけで、自由に組んだセットは保存しない。
+- 記録のある条件だけを選べる。初期表示は直近に遊んだ条件。`推移を見る` から開くと今の試合の条件を選ぶ（記録がなければ直近の条件を出し、その旨を表示する）。
+- グラフは自前の SVG。実戦は読み率と差し合い率、ドリルは正答率（平均速度は数値表示）。0件と1件はそれぞれ専用の表示。
+
+### 5.7 外部リンク（`src/links.ts`）
+
+- ご意見フォーム（Google フォーム）とアフィリエイトの URL を定数で持つ。空の間は何も表示しない（アフィリエイトは未設定）。フォームへの入力が Google に送られることは「このアプリについて」に書く。
+- ご意見はタイトル右下と結果画面の下段右。PR は結果画面の下段左で、オフライン時は出さない。
+- どちらも新しいタブで開く（`rel="noopener"`、PR は `sponsored` を付ける）。
 
 ---
 
@@ -330,9 +347,10 @@ roundStart
 | `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `summary`, `types`, `balance.sim.test`） |
 | `src/input/` | 押しっぱなし無効化付き入力ゲート（`gate.ts`） |
 | `src/packs/` | タイトル別読み合いパック（現行: `sf6.ts`） |
-| `src/ui/` | React画面（`GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `screens`, `UpdateToast`, `VirtualStick`, `Fighter`）、音声/演出（`audio`, `feedback`, `scenes`, `text`） |
+| `src/ui/` | React画面（`GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `RecordsScreen`, `AboutScreen`, `screens`, `links`, `UpdateToast`, `VirtualStick`, `Fighter`）、音声/演出（`audio`, `feedback`, `scenes`, `text`） |
 | `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`, `stageView.test.ts`） |
 | `src/storage.ts` | `localStorage` 永続化・マイグレーション |
+| `src/links.ts` | 外部リンクの定数 |
 | `src/pwaUpdate.ts` | Service Worker 更新監視・適用ストア |
 | `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、PWAアイコン |
 | `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路） |

@@ -36,6 +36,11 @@ async function skipPath() {
   const page = await firstVisit();
   await click(page, 'スキップ');
   await click(page, 'わかった');
+  await click(page, '戻る');
+  await click(page, '成績'); // nothing recorded yet
+  await page.getByText('まだ記録がありません。').waitFor();
+  await click(page, 'もどる');
+  await page.getByText('稽古を始める').click();
   await click(page, '始め');
   await page.waitForTimeout(3000); // well into neutral, several task cycles
   const canvasCount = await page.locator('.pixi-stage canvas').count();

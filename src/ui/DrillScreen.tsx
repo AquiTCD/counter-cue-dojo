@@ -4,7 +4,7 @@ import { bestOptions } from '../core/judge';
 import type { OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
-import type { ButtonLayout, ControlScheme } from '../storage';
+import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
 import { observationFeedback, playScheduled, shimmyOutcomeFeedback, type HitStopTarget, type JuiceBurst } from './feedback';
@@ -68,8 +68,13 @@ export function DrillScreen({
   const [showMemoryStrip, setShowMemoryStrip] = useState(hintsOn);
   const [runKey, setRunKey] = useState(0);
 
-  const drill = useMemo(
-    () => new Drill(sf6, levelId, mode, (Date.now() ^ (runKey * 0x9e3779b1)) >>> 0, 0, undefined, selectedHabits),
+  // One id per run, fixed with the set it was started with.
+  const { drill, runId, preset } = useMemo(
+    () => ({
+      drill: new Drill(sf6, levelId, mode, (Date.now() ^ (runKey * 0x9e3779b1)) >>> 0, 0, undefined, selectedHabits),
+      runId: newRunId(),
+      preset: detectPreset(selectedHabits),
+    }),
     [levelId, mode, runKey, selectedHabits],
   );
   const clock = useRef(0);
@@ -171,6 +176,21 @@ export function DrillScreen({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drill, stage]);
+
+  // Only a finished run is a record; the summary is recomputed on every frame, the save happens once.
+  const done = stage === 'running' && drill.phase === 'done';
+  useEffect(() => {
+    if (!done) return;
+    recordDrill(window.localStorage, {
+      runId,
+      playedAt: new Date().toISOString(),
+      summary: drill.summarize(),
+      packVersion: sf6.version,
+      preset,
+      cheatSheet: showMemoryStrip,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, drill]);
 
   const toggleHabit = (id: string) => {
     setSelectedHabits((prev) => {

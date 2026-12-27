@@ -1,13 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Match, MatchConfig } from './core/match';
 import { summarize, type Summary } from './core/summary';
-import { appendLog, loadSettings, modeKey, recordBest, saveSettings, type Settings } from './storage';
+import {
+  appendLog,
+  loadSettings,
+  matchCondition,
+  modeKey,
+  recordBest,
+  recordMatch,
+  saveSettings,
+  type HistoryCondition,
+  type Settings,
+} from './storage';
 import { checkForPwaUpdate } from './pwaUpdate';
 import { AboutScreen } from './ui/AboutScreen';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { DrillScreen } from './ui/DrillScreen';
-import { GameScreen } from './ui/GameScreen';
+import { GameScreen, type MatchRun } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
+import { RecordsScreen } from './ui/RecordsScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
 import { TutorialScreen } from './ui/TutorialScreen';
 import { UpdateToast } from './ui/UpdateToast';
@@ -20,7 +31,16 @@ type View =
   | { name: 'howTo'; next: 'title' | 'setup' }
   | { name: 'tutorial'; from: 'setup' | 'quiz' }
   | { name: 'game'; config: MatchConfig }
-  | { name: 'result'; config: MatchConfig; summary: Summary; previousBest: number | null };
+  | ResultView
+  | { name: 'records'; back: ResultView | { name: 'title' }; preferred?: HistoryCondition };
+
+interface ResultView {
+  name: 'result';
+  config: MatchConfig;
+  summary: Summary;
+  previousBest: number | null;
+  condition: HistoryCondition;
+}
 
 /** Scales the fixed-size stage into whatever safe area the device offers. */
 function useStageScale() {
@@ -74,14 +94,16 @@ export function App() {
     setView({ name: 'game', config: { levelId, rounds, tempo, seed: Date.now() >>> 0 } });
   };
 
-  const finish = (match: Match) => {
+  const finish = (match: Match, { runId, hintsUsed }: MatchRun) => {
     const summary = summarize(match);
     const store = window.localStorage;
+    const playedAt = new Date().toISOString();
+    const packVersion = match.pack.version;
     appendLog(store, {
       ...match.config,
       packId: match.pack.id,
-      packVersion: match.pack.version,
-      playedAt: new Date().toISOString(),
+      packVersion,
+      playedAt,
       neutralHits: match.neutralHits,
       neutralMisses: match.neutralMisses,
       voided: match.voided,
@@ -91,7 +113,9 @@ export function App() {
       summary.official && summary.readRate !== null
         ? recordBest(store, modeKey(match.config), summary.readRate)
         : null;
-    setView({ name: 'result', config: match.config, summary, previousBest });
+    recordMatch(store, { runId, playedAt, config: match.config, packVersion, hintsUsed, summary });
+    const condition = matchCondition(match.config, packVersion, hintsUsed);
+    setView({ name: 'result', config: match.config, summary, previousBest, condition });
   };
 
   const setupView = (s: Settings): View => (s.seenHowTo ? { name: 'setup' } : { name: 'howTo', next: 'setup' });
@@ -117,8 +141,10 @@ export function App() {
             onHowTo={() => setView({ name: 'howTo', next: 'title' })}
             onToggleSound={() => update({ ...settings, sound: !settings.sound })}
             onAbout={() => setView({ name: 'about' })}
+            onRecords={() => setView({ name: 'records', back: { name: 'title' } })}
           />
         )}
+        {view.name === 'records' && <RecordsScreen preferred={view.preferred} onClose={() => setView(view.back)} />}
         {view.name === 'about' && <AboutScreen onClose={() => setView({ name: 'title' })} />}
         {view.name === 'howTo' && (
           <HowTo
@@ -179,6 +205,7 @@ export function App() {
             previousBest={view.previousBest}
             onAgain={start}
             onTitle={() => setView({ name: 'title' })}
+            onRecords={() => setView({ name: 'records', back: view, preferred: view.condition })}
           />
         )}
       </div>

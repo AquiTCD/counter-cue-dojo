@@ -20,7 +20,7 @@ mise tasks          # コマンド一覧
 | 方法 | コマンド | 備考 |
 |---|---|---|
 | Linux ホストから LAN に HTTPS 公開 | `mise run expose` / `mise run expose:stop` | `dev-expose` が必要。PWA として確認できる |
-| 手元の端末から HTTP 公開 | `mise run dev:lan` | オフライン起動と記録のコピーは使えない |
+| 手元の端末から HTTP 公開 | `mise run dev:lan` | オフライン起動と対戦ログのコピーは使えない |
 
 ## 配信 (Cloudflare Workers)
 

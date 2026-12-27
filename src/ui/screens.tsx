@@ -10,8 +10,10 @@ import {
   subscribePwaUpdate,
   type PwaUpdateStatus,
 } from '../pwaUpdate';
-import { loadLogs, type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
+import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, unlockAudio } from './audio';
+import { FeedbackLink, PrLink } from './links';
+import { habitTrail } from './records';
 import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
@@ -63,11 +65,12 @@ export function Title(props: {
   onHowTo: () => void;
   onToggleSound: () => void;
   onAbout: () => void;
+  onRecords: () => void;
 }) {
   const updateStatus = useSyncExternalStore(subscribePwaUpdate, getPwaUpdateStatus);
   return (
     <div className="screen title-screen">
-      <div className="title-utils">
+      <div className="title-utils left">
         <button
           className={`title-util ${updateStatus === 'ready' ? 'ready' : ''}`}
           aria-label={updateStatus === 'ready' ? '新しいバージョンに更新' : `バージョン ${buildStamp}・更新を確認`}
@@ -90,6 +93,8 @@ export function Title(props: {
             </svg>
           )}
         </button>
+      </div>
+      <div className="title-utils">
         <button
           className="title-util title-util-sound"
           aria-label="効果音"
@@ -156,16 +161,28 @@ export function Title(props: {
         </div>
         <p className="lead">見る・判別する・次に活かす</p>
         <nav className="title-menu" aria-label="メインメニュー">
-          <button
-            className="button subtle title-menu-item tertiary"
-            onClick={() => {
-              unlockAudio();
-              play('uiClick');
-              props.onHowTo();
-            }}
-          >
-            遊び方
-          </button>
+          <div className="title-menu-row">
+            <button
+              className="button subtle title-menu-item tertiary"
+              onClick={() => {
+                unlockAudio();
+                play('uiClick');
+                props.onHowTo();
+              }}
+            >
+              遊び方
+            </button>
+            <button
+              className="button subtle title-menu-item tertiary"
+              onClick={() => {
+                unlockAudio();
+                play('uiClick');
+                props.onRecords();
+              }}
+            >
+              成績
+            </button>
+          </div>
           <button
             className="button subtle title-menu-item"
             onClick={() => {
@@ -198,6 +215,7 @@ export function Title(props: {
           </button>
         </nav>
       </div>
+      <FeedbackLink className="title-feedback" />
     </div>
   );
 }
@@ -456,22 +474,11 @@ export function Result(props: {
   previousBest: number | null;
   onAgain: () => void;
   onTitle: () => void;
+  onRecords: () => void;
 }) {
   const { summary, previousBest } = props;
-  const [copied, setCopied] = useState('');
   const readRate = useCountUp(summary.readRate, 700, true);
   const neutralRate = useCountUp(summary.neutralRate);
-
-  const copy = async () => {
-    unlockAudio();
-    play('uiClick');
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(loadLogs(window.localStorage)));
-      setCopied('コピーしました');
-    } catch {
-      setCopied('コピーできませんでした');
-    }
-  };
 
   const statusText = summary.voided
     ? '無効試合'
@@ -521,7 +528,11 @@ export function Result(props: {
                 <dl className="slot-card-stats">
                   <div>
                     <dt>相手の癖</dt>
-                    <dd>{s.habitIds.map((id) => labelOf(sf6.habits, id)).join(' → ')}</dd>
+                    <dd title={s.habitIds.map((id) => labelOf(sf6.habits, id)).join(' → ')}>
+                      {habitTrail(s.habitIds)
+                        .map((id) => labelOf(sf6.habits, id))
+                        .join(' → ')}
+                    </dd>
                   </div>
                   <div>
                     <dt>最善</dt>
@@ -565,8 +576,15 @@ export function Result(props: {
             >
               タイトルへ
             </button>
-            <button className="button" onClick={copy}>
-              記録をコピー
+            <button
+              className="button"
+              onClick={() => {
+                unlockAudio();
+                play('uiClick');
+                props.onRecords();
+              }}
+            >
+              推移を見る
             </button>
             <button
               className="button primary large"
@@ -578,12 +596,12 @@ export function Result(props: {
             >
               もう一度
             </button>
-            {copied && (
-              <span className="copy-status" role="status">
-                {copied}
-              </span>
-            )}
           </div>
+        </div>
+
+        <div className="result-links">
+          <PrLink />
+          <FeedbackLink />
         </div>
       </div>
     </div>
