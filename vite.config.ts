@@ -55,8 +55,8 @@ export default defineConfig({
         ],
       },
       manifest: {
-        name: 'カンキュー道場',
-        short_name: 'カンキュー道場',
+        name: 'COUNTER-CUE',
+        short_name: 'COUNTER-CUE',
         description: '相手の行動を見る・判別する・次に活かす格闘ゲーム向けトレーニング',
         lang: 'ja',
         display: 'fullscreen',
@@ -66,7 +66,7 @@ export default defineConfig({
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
