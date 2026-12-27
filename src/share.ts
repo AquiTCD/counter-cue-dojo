@@ -24,8 +24,13 @@ export interface ShareResult {
   official: boolean;
 }
 
+export interface Share {
+  text: string;
+  url: string;
+}
+
 /** The X post for a finished match, or null when there is nothing worth posting. */
-export function buildShare(result: ShareResult, rng: () => number): { text: string; url: string } | null {
+export function buildShare(result: ShareResult, rng: () => number): Share | null {
   if (result.voided || result.readRate === null) return null;
   const percent = Math.round(result.readRate * 100);
   const lines = shareLines[percent >= 80 ? 'high' : percent >= 50 ? 'middle' : 'low'];

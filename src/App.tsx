@@ -10,7 +10,9 @@ import {
   saveSettings,
   type Settings,
 } from './storage';
+import { sf6 } from './packs/sf6';
 import { checkForPwaUpdate } from './pwaUpdate';
+import { buildShare, type Share } from './share';
 import { AboutScreen } from './ui/AboutScreen';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { DrillScreen } from './ui/DrillScreen';
@@ -39,6 +41,9 @@ interface ResultView {
   summary: Summary;
   previousBest: number | null;
   justPlayed: JustPlayed;
+  /** Drawn when the match ends, so the line survives leaving the screen. */
+  share: Share | null;
+  revisit: boolean;
 }
 
 /** Scales the fixed-size stage into whatever safe area the device offers. */
@@ -112,7 +117,10 @@ export function App() {
     const condition = matchCondition(match.config, packVersion, hintsUsed);
     const previousBest = saved ? recordBest(store, condition, summary.readRate!) : null;
     const unsaved = saved ? null : summary.official ? 'noReadRate' : 'unofficial';
-    setView({ name: 'result', config: match.config, summary, previousBest, justPlayed: { condition, unsaved } });
+    const levelLabel = sf6.levels.find((l) => l.id === match.config.levelId)?.label ?? match.config.levelId;
+    const share = buildShare({ ...summary, levelLabel }, Math.random);
+    const justPlayed: JustPlayed = { condition, unsaved };
+    setView({ name: 'result', config: match.config, summary, previousBest, justPlayed, share, revisit: false });
   };
 
   const setupView = (s: Settings): View => (s.seenHowTo ? { name: 'setup' } : { name: 'howTo', next: 'setup' });
@@ -199,11 +207,14 @@ export function App() {
         {view.name === 'result' && (
           <Result
             summary={view.summary}
-            levelId={view.config.levelId}
             previousBest={view.previousBest}
+            share={view.share}
+            revisit={view.revisit}
             onAgain={start}
             onTitle={() => setView({ name: 'title' })}
-            onRecords={() => setView({ name: 'records', back: view, justPlayed: view.justPlayed })}
+            onRecords={() =>
+              setView({ name: 'records', back: { ...view, revisit: true }, justPlayed: view.justPlayed })
+            }
           />
         )}
       </div>

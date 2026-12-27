@@ -43,7 +43,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
   const redraw = () => setFrame((n) => n + 1);
 
   const press = (control: Control) => {
-    const { step, reviewing, miss } = tutorial;
+    const { step, reviewing, misses } = tutorial;
     tutorial.press(control, clock.current);
     const moved = tutorial.step !== step;
     const reaction = tutorial.reaction;
@@ -56,7 +56,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
           ? shimmyOutcomeFeedback(reaction.observation, true, 'read', reaction.grade)
           : observationFeedback(reaction.observation, step === 'exploit' ? 'read' : 'probe', reaction.grade);
       playScheduled(fb.sounds);
-    } else if (tutorial.miss !== miss) play('soft');
+    } else if (tutorial.misses !== misses) play('soft');
     redraw();
   };
 

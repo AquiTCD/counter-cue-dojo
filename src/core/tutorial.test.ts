@@ -88,6 +88,13 @@ for (const [step, controls] of Object.entries(wrongInputs) as [TutorialStep, Con
   });
 }
 
+test('the same wrong input again counts as another miss', () => {
+  const t = at('task');
+  tap(t, 'light', 9_100);
+  tap(t, 'light', 9_200);
+  expect([t.miss, t.misses]).toEqual(['light', 2]);
+});
+
 test('moving is never a miss outside the read choices', () => {
   for (const step of ['task', 'chase', 'confirm'] as const) {
     const t = at(step);

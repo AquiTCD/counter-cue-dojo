@@ -46,6 +46,8 @@ export class Tutorial {
   reviewing = false;
   /** The last wrong input on this step. */
   miss: Control | null = null;
+  /** Counts every wrong input, so that repeating one can still be answered. */
+  misses = 0;
   /** When the current step, or its review, began. */
   enteredAt = 0;
   readonly gate = new InputGate();
@@ -92,6 +94,7 @@ export class Tutorial {
 
     if (!right) {
       this.miss = control;
+      this.misses += 1;
     } else if (step !== 'task' && step !== 'chase' && step !== 'shimmy') {
       this.reviewing = true;
       this.miss = null;

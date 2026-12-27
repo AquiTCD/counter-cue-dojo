@@ -10,7 +10,7 @@ import {
   subscribePwaUpdate,
   type PwaUpdateStatus,
 } from '../pwaUpdate';
-import { buildShare } from '../share';
+import { type Share } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, unlockAudio } from './audio';
 import { FeedbackLink, PrLink, useOnline } from './links';
@@ -19,11 +19,12 @@ import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
 
-function useCountUp(target: number | null, durationMs = 700, withTicks = false): number | null {
-  const [value, setValue] = useState<number | null>(target === null ? null : 0);
+function useCountUp(target: number | null, animate: boolean, withTicks = false): number | null {
+  const durationMs = 700;
+  const [value, setValue] = useState<number | null>(target === null || !animate ? target : 0);
   useEffect(() => {
-    if (target === null) {
-      setValue(null);
+    if (target === null || !animate) {
+      setValue(target);
       return;
     }
     let frame = 0;
@@ -43,7 +44,7 @@ function useCountUp(target: number | null, durationMs = 700, withTicks = false):
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [target, durationMs, withTicks]);
+  }, [target, animate, withTicks]);
   return value;
 }
 
@@ -472,20 +473,18 @@ export function Setup(props: {
 
 export function Result(props: {
   summary: Summary;
-  levelId: string;
   previousBest: number | null;
+  share: Share | null;
+  /** Coming back from another screen: show the figures without counting them up again. */
+  revisit: boolean;
   onAgain: () => void;
   onTitle: () => void;
   onRecords: () => void;
 }) {
-  const { summary, previousBest } = props;
+  const { summary, previousBest, share } = props;
   const online = useOnline();
-  const readRate = useCountUp(summary.readRate, 700, true);
-  const neutralRate = useCountUp(summary.neutralRate);
-  // Drawn once, so the line does not change while the screen re-renders.
-  const [share] = useState(() =>
-    buildShare({ ...summary, levelLabel: labelOf(sf6.levels, props.levelId) }, Math.random),
-  );
+  const readRate = useCountUp(summary.readRate, !props.revisit, true);
+  const neutralRate = useCountUp(summary.neutralRate, !props.revisit);
 
   const statusText = summary.voided
     ? '無効試合'

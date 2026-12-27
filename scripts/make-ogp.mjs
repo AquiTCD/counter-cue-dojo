@@ -5,6 +5,7 @@
 // Usage: node scripts/make-ogp.mjs
 
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const publicDir = new URL('../public/', import.meta.url);
@@ -49,7 +50,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await page.setContent(html, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: new URL('ogp.png', publicDir).pathname });
+  await page.screenshot({ path: fileURLToPath(new URL('ogp.png', publicDir)) });
 } finally {
   await browser.close();
 }
