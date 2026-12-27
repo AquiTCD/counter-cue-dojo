@@ -1,4 +1,4 @@
-/** ◎ ○ △ ✕ */
+/** ◎ ○ △ × */
 export type Grade = 'big' | 'gain' | 'none' | 'loss';
 
 export type OptionId = 'meaty' | 'delayed' | 'throw' | 'shimmy';

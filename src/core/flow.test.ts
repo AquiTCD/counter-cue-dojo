@@ -118,7 +118,7 @@ describe('agreed numbers', () => {
   });
 
   test('matrix and likelihoods match the plan', () => {
-    const marks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '✕' };
+    const marks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '×' };
     const order: OptionId[] = ['meaty', 'delayed', 'throw', 'shimmy'];
     const rows = Object.fromEntries(
       sf6.habits.map((h) => [h.id, order.map((o) => marks[sf6.matrix[h.id]![o].grade]).join('')]),
@@ -126,12 +126,12 @@ describe('agreed numbers', () => {
     expect(rows).toEqual({
       guard: '△△○△',
       delayTech: '△◎△◎',
-      mash: '◎✕○✕',
+      mash: '◎×○×',
       fuzzyMash: '△◎○△',
-      reversal: '✕✕✕◎',
-      fastJump: '○△✕△',
-      fuzzyJump: '△○✕△',
-      parry: '✕△◎○',
+      reversal: '×××◎',
+      fastJump: '○△×△',
+      fuzzyJump: '△○×△',
+      parry: '×△◎○',
     });
     expect(sf6.levels[0]!.habitWeights).toEqual({ guard: 28, delayTech: 28, mash: 29, reversal: 15 });
   });

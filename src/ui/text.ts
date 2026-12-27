@@ -1,7 +1,7 @@
 import type { Verdict } from '../core/judge';
 import type { Grade } from '../core/types';
 
-export const gradeMarks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '✕' };
+export const gradeMarks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '×' };
 
 export const verdictLabels: Record<Verdict, string> = {
   read: '読み切り！',

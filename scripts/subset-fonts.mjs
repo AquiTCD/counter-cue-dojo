@@ -8,6 +8,7 @@
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { create } from 'fontkit';
 import subsetFont from 'subset-font';
 
 const sourceDir = process.argv[2];
@@ -26,6 +27,11 @@ sources.push(readFileSync(join(root, 'index.html'), 'utf8'));
 const always = [...range(0x20, 0x7e), ...range(0x3000, 0x30ff), ...range(0xff01, 0xff5e)];
 const used = sources.join('').match(/[^\x00-\x7f]/gu) ?? [];
 const charset = [...new Set([...always, ...used])].sort().join('');
+
+// The body face must really hold every character the UI uses: subsetting silently drops unknown ones.
+const body = create(readFileSync(join(sourceDir, 'NotoSansJP-var.ttf')));
+const absent = [...new Set(used)].filter((char) => !body.hasGlyphForCodePoint(char.codePointAt(0)));
+if (absent.length > 0) throw new Error(`Noto Sans JP has no glyph for: ${absent.join(' ')}`);
 
 const faces = [
   ['YujiSyuku-Regular.ttf', 'yuji-syuku.woff2'],

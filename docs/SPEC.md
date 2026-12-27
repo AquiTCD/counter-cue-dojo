@@ -146,18 +146,18 @@ roundStart
 
 ### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v3）
 
-`◎`=`big`（2点）、`○`=`gain`（1点）、`△`=`none`（0点）、`✕`=`loss`（-1点）。括弧内は観察キー（全18種）。
+`◎`=`big`（2点）、`○`=`gain`（1点）、`△`=`none`（0点）、`×`=`loss`（-1点）。括弧内は観察キー（全18種）。
 
 | 相手の手癖 \ 自分の択 | 重ね打撃 (`meaty`) | 遅らせ打撃 (`delayed`) | 投げ (`throw`) | シミー (`shimmy`) |
 | --- | --- | --- | --- | --- |
 | ガード (`guard`) | △ (`blocked`) | △ (`blocked`) | ○ (`thrown`) | △ (`guarding`) |
 | 投げ抜け (`delayTech`) | △ (`blocked`) | ◎ (`counterHit`) | △ (`teched`) | ◎ (`techWhiff`) |
-| 最速暴れ (`mash`) | ◎ (`counterHit`) | ✕ (`gotHit`) | ○ (`thrown`) | ✕ (`jabHit`) |
+| 最速暴れ (`mash`) | ◎ (`counterHit`) | × (`gotHit`) | ○ (`thrown`) | × (`jabHit`) |
 | 遅らせ暴れ (`fuzzyMash`) | △ (`blocked`) | ◎ (`counterHit`) | ○ (`thrown`) | △ (`lateJab`) |
-| 無敵暴れ (`reversal`) | ✕ (`reversal`) | ✕ (`reversal`) | ✕ (`reversal`) | ◎ (`reversalWhiff`) |
-| 最速ジャンプ (`fastJump`) | ○ (`jumpCaught`) | △ (`jumped`) | ✕ (`throwJumped`) | △ (`jumpedAway`) |
-| 遅らせジャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | ✕ (`throwJumped`) | △ (`jumpedAway`) |
-| パリィ (`parry`) | ✕ (`parried`) | △ (`parried`) | ◎ (`parryThrown`) | ○ (`parryWhiff`) |
+| 無敵暴れ (`reversal`) | × (`reversal`) | × (`reversal`) | × (`reversal`) | ◎ (`reversalWhiff`) |
+| 最速ジャンプ (`fastJump`) | ○ (`jumpCaught`) | △ (`jumped`) | × (`throwJumped`) | △ (`jumpedAway`) |
+| 遅らせジャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | × (`throwJumped`) | △ (`jumpedAway`) |
+| パリィ (`parry`) | × (`parried`) | △ (`parried`) | ◎ (`parryThrown`) | ○ (`parryWhiff`) |
 
 ### 3.7 判定・評価・スコア（`src/core/judge.ts`, `src/core/summary.ts`）
 
@@ -244,7 +244,7 @@ roundStart
 
 ### 5.2 決着演出＆PixiJSステージ（`src/ui/pixi/stageView.ts`, `FighterSprite.tsx`）
 
-- **対戦カード演出**: `己` / `敵` を縦積み階層で並べ、枠なしの **74px `◎○△✕`** を **`+160ms`** 遅延ポップ＆4種等級SE同期で表示。右サイドに `COUNTER`（橙）/ `PUNISH`（赤）タグ。
+- **対戦カード演出**: `己` / `敵` を縦積み階層で並べ、枠なしの **74px `◎○△×`** を **`+160ms`** 遅延ポップ＆4種等級SE同期で表示。右サイドに `COUNTER`（橙）/ `PUNISH`（赤）タグ。
 - **スプライト資産（計31枚）**:
   - `public/sprites/ink/`（自キャラ 15枚）: `stand`, `attack`, `reel`, `jump`, `crouch`, `light`, `heavy-windup`, `heavy`, `antiair`, `sweep`, `throw`, `whiff`, `walk-1`, `walk-2`, `guard`
   - `public/sprites/foe/`（敵キャラ 16枚）: `stand`, `jump-windup`, `rush-windup`, `whiff-windup`, `jump`, `rush`, `windup`, `down`, `guard`, `reel`, `attack`, `parry`, `reversal`, `throw-whiff`, `walk-1`, `walk-2`
@@ -342,7 +342,7 @@ mise run expose:stop
 
 ### 8.1 ブランチ
 
-- `main` が基点。作業は論理単位ごとのブランチで行います（Git リモートは未設定）。
+- `main` が基点。作業は論理単位ごとのブランチで行います（リモートは `origin` = GitHub の `AquiTCD/counter-cue-dojo`。Cloudflare Pages と連携した後は、`main` への push がそのまま本番に反映されます）。
 - `tokon` / `tekken` パックは `feature/tokon-tekken-packs` にあり、`main` には未統合です。設計メモは `.scratch/fighting-genres/notes.md` を参照。
 
 ### 8.2 既知の検討事項・未着手タスク

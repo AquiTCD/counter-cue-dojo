@@ -46,7 +46,7 @@ function useCountUp(target: number | null, durationMs = 700, withTicks = false):
 
 /** Shown beside the version in the title's corner; `idle` shows the version alone. */
 const updateStatusLabels: Record<PwaUpdateStatus, string> = {
-  idle: '⟳',
+  idle: '',
   checking: '確認中…',
   downloading: 'DL中…',
   ready: '更新する',
@@ -84,6 +84,11 @@ export function Title(props: {
         >
           <span className="title-util-version">ver. {buildStamp}</span>
           <span role="status">{updateStatusLabels[updateStatus]}</span>
+          {updateStatus === 'idle' && (
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 12a8 8 0 1 1-2.6-5.9M19 3v4h-4" />
+            </svg>
+          )}
         </button>
         <button
           className="title-util title-util-sound"
