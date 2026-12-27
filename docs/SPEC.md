@@ -80,18 +80,15 @@ roundStart
 | --- | --- | --- |
 | `timing.roundStart` | `1500ms` | 2本目以降の開始演出時間 |
 | 1本目の開始 | 時間制限なし | 事前偵察カードを表示し、`開始` ボタンか攻撃ボタン（表示から400ms以降）で始める |
-| `timing.round` | `90_000ms` | 1本の制限時間（`introBonusTime: 0`） |
-| `timing.cutIn` | `760ms` | 移行カットイン演出時間 |
+| `timing.round` | `90_000ms` | 1本の制限時間（全級共通） |
+| `timing.cutIn` | `760ms` | 移行カットイン演出時間。課題への入力が読み合いの選択に化けないための間も兼ねる |
 | `timing.sweepCutIn` | `1200ms` | ダウンを取る追撃（`sweepCombo`）の演出時間 |
-| `timing.afterTask` | `700ms` | 課題応答直後の誤爆防止ウェイト（`decideFrom` 算出用） |
 | `timing.decide` | `1800ms` | 読み合い選択の制限時間 |
-| `timing.delayedFrom` | `900ms` | 互換維持用定数（`flow.test.ts`）。現行の `delayed` は `heavy` 専用 |
 | `timing.shimmyConfirm` | `950ms` | シミー誘発後の確反受付時間（入門は `introShimmyConfirm: 1200ms`） |
 | `timing.result` | `1400ms` | 決着表示時間（入門は `introResult: 2400ms`） |
 | `timing.resume` | `300ms` | 決着から差し合い復帰までの間合い時間 |
 | `timing.roundBreak` | `4000ms` | ラウンド間の休憩表示時間 |
 | `timing.offenseWindow` | `1400ms` | 追撃ボタン（`追`）の受付猶予時間 |
-| `timing.taskGap` | `[500, 1100]ms` | 旧定数（現行の課題間隔は `scheduler.ts` の `taskGapByTempo` を使用） |
 | `maxOffenseGauge` | `2` | 追撃ゲージ最大本数 |
 | `offenseEmptyLockMs` | `520ms` | ゲージ0本で自牽制→追撃を押した際の硬直時間。追撃窓が閉じるはずだった時刻までは次の牽制も出せない |
 
@@ -345,7 +342,7 @@ roundStart
 ### 5.4 PWA & 更新フロー（`vite.config.ts`, `src/pwaUpdate.ts`, `src/ui/UpdateToast.tsx`）
 
 - `vite-plugin-pwa`: `registerType: 'prompt'`, `injectRegister: false`。
-- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`（リンクカード用の `ogp.png` は除外）。外部への実行時キャッシュはありません。
+- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`（リンクカード用の `ogp.png` と、OS だけが使うアイコン `icon-512.png` / `icon-maskable-512.png` / `apple-touch-icon.png` は除外。`includeManifestIcons: false`）。外部への実行時キャッシュはありません。
 - ビルド識別子: `vite.config.ts` の `define.__BUILD_STAMP__` で `MM/DD HH:MM` を注入し、タイトル画面左上に `ver. MM/DD HH:MM` 表示。
 - `src/pwaUpdate.ts` リアクティブ状態ストア（`idle` / `checking` / `downloading` / `ready` / `upToDate` / `offline` / `error`）:
   - 自動更新チェック: 起動時・`visibilitychange`（visible）・`focus`・`pageshow`・`online`・試合開始時（クールダウン `10_000ms`）。
@@ -398,23 +395,31 @@ roundStart
 - **ランタイム / ビルド**: Node `22.19.0`, pnpm `11.25.0`, Vite `8.4.5`, TypeScript `7.1.2`（`strict`, `noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`）
 - **UI / 描画**: React `19.3.1`, PixiJS `8.24.0`, `@pixi/react` `9.0.1`
 - **PWA / 検証**: `vite-plugin-pwa` `2.0.0`, `workbox-window` `7.4.1`, Vitest `5.1.2`, `playwright-core` `1.66.1`
-- **バージョン同期ルール**: Node / pnpm の版を変更する場合は **`mise.toml` / `.node-version` / `package.json`（`packageManager`）** の3箇所を揃えること。
+- **バージョン同期ルール**: Node / pnpm の版を変更する場合は **`mise.toml` / `.node-version`（Node）/ `package.json` の `packageManager`（pnpm）/ Workers Builds の環境変数 `PNPM_VERSION`（pnpm。`README.md` の表も）** の4箇所を揃えること。
 
 ### 6.2 ディレクトリ構成
 
 | パス | 責務 |
 | --- | --- |
-| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `summary`, `types`, `balance.sim.test`） |
+| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `shimmy`, `presets`, `summary`, `types`, `testSupport`, `balance.sim.test`） |
 | `src/input/` | 押しっぱなし無効化付き入力ゲート（`gate.ts`） |
 | `src/packs/` | タイトル別読み合いパック（現行: `sf6.ts`） |
-| `src/ui/` | React画面（`GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `RecordsScreen`, `AboutScreen`, `screens`, `links`, `UpdateToast`, `VirtualStick`, `Fighter`）、音声/演出（`audio`, `feedback`, `scenes`, `text`） |
-| `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`, `stageView.test.ts`） |
+| `src/main.tsx`, `src/App.tsx` | 起動、画面遷移（`View`）と全体レイアウト |
+| `src/ui/` 画面 | `screens`（タイトル・遊び方・設定・結果）, `CustomScreen`, `GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `RecordsScreen`, `AboutScreen` |
+| `src/ui/` 部品 | `AttackPad`, `VirtualStick`, `ShimmyConfirmBar`, `QuizTable`, `InstallButton`, `UpdateToast`, `links`, `Fighter`（SVG の代替表示） |
+| `src/ui/` 音声・文言・画面用の純粋関数 | `audio`, `feedback`, `scenes`, `text`, `quizText`, `tutorialText`, `tutorialStage`, `customRules`, `records`, `keyboard` |
+| `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`）。`pokeReach.test.ts` は絵と判定のリーチの一致を検査 |
+| `src/styles.css` | 全画面のスタイル |
 | `src/storage.ts` | `localStorage` 永続化・マイグレーション |
 | `src/links.ts` | 外部リンクの定数 |
+| `src/share.ts` | X 共有の本文と URL |
+| `src/install.ts` | ホーム画面への追加 |
 | `src/pwaUpdate.ts` | Service Worker 更新監視・適用ストア |
-| `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、PWAアイコン |
-| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路） |
-| `.scratch/` | 過去の設計メモ・作業ログ（`fighting-genres/notes.md` 等） |
+| `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、フォント `fonts/`、PWAアイコン、リンクカード `ogp.png` |
+| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路、カスタム稽古の結果まで） |
+| `scripts/offline-check.mjs` | 初回表示の後に通信を切り、再読み込みで画面と3フォントが出ることの検証 |
+| `scripts/subset-fonts.mjs`, `scripts/make-ogp.mjs` | 和文フォントのサブセット生成、`ogp.png` の生成 |
+| `docs/licenses.md` | 同梱素材の利用条件 |
 
 ---
 
@@ -426,12 +431,10 @@ roundStart
 # テスト・型チェック・ビルドの一括検証（コミット前必須）
 mise run check
 
-# より厳格な未使用シンボル検査付き型チェック
-npx tsc --noEmit --noUnusedLocals --noUnusedParameters
-
-# ビルド済み dist を配信してヘッドレススモークテスト
+# ビルド済み dist を配信してヘッドレス検証（URL を省くと http://127.0.0.1:4173/）
 npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
-node scripts/smoke.mjs http://127.0.0.1:4173/
+node scripts/smoke.mjs
+node scripts/offline-check.mjs
 
 # Linux ホストでの LAN HTTPS 実機確認（PWA Service Worker・クリップボード確認用）
 mise run expose
@@ -449,7 +452,7 @@ mise run expose:stop
 ### 8.1 ブランチ
 
 - `main` が基点。作業は論理単位ごとのブランチで行います（リモートは `origin` = GitHub の公開リポジトリ `AquiTCD/counter-cue-dojo`。`main` への push は Cloudflare Workers の本番に反映されます）。
-- `tokon` / `tekken` パックは `feature/tokon-tekken-packs` にあり、`main` には未統合です。設計メモは `.scratch/fighting-genres/notes.md` を参照。
+- `tokon` / `tekken` パックは `feature/tokon-tekken-packs` にあり、`main` には未統合です。
 
 ### 8.2 既知の検討事項・未着手タスク
 

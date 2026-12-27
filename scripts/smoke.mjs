@@ -6,11 +6,11 @@
 // the check mise run check can't do on its own (tsc/vitest/vite build never execute in a browser).
 //
 // Needs a Chromium build cached locally: `pnpm exec playwright install chromium` once.
-// Usage: node scripts/smoke.mjs <preview-url>
+// Usage: node scripts/smoke.mjs [preview-url]
 
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:4321/';
+const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
 
 const consoleErrors = [];
 const pageErrors = [];

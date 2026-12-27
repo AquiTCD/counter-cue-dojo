@@ -673,7 +673,7 @@ export class Match {
 
   /**
    * A poke thrown into empty neutral: whiffs with a long recovery lock if thrown beyond
-   * `keiseiReach`, or opens an offense window on whichever of B/C hasn't been visited lately.
+   * `keiseiReach`, or opens an offense window on the slot `pickSlot` draws (A reads as a hit, B as blocked).
    */
   private keisei(now: number): void {
     this.lastKeiseiAt = now;

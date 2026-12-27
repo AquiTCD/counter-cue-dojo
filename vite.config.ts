@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 /** The LAN domain stays on the host that runs dev-expose, never in the repository. */
 function previewHosts(): string[] {
@@ -30,6 +30,8 @@ export default defineConfig({
   define: { __BUILD_STAMP__: JSON.stringify(makeBuildStamp()) },
   server: { allowedHosts: previewHosts() },
   preview: { allowedHosts: previewHosts() },
+  // Agent worktrees under .claude/ hold copies of these same tests.
+  test: { exclude: [...configDefaults.exclude, '.claude/**'] },
   plugins: [
     react(),
     VitePWA({

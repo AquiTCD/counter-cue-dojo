@@ -75,7 +75,7 @@ export interface TaskGapConfig {
   readonly long: readonly [number, number];
 }
 
-/** Replaces the old fixed taskGap: realistic neutral breathing room (3s-10s), tempo-dependent, wide variance. */
+/** Realistic neutral breathing room (about 3s-10s), tempo-dependent, wide variance. */
 export const taskGapByTempo: Record<Tempo, TaskGapConfig> = {
   fast: { base: [2600, 5200], long: [5500, 8500], longChance: 0.2 },
   slow: { base: [3200, 6800], long: [7000, 10000], longChance: 0.25 },

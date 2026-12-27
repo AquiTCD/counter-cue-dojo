@@ -123,10 +123,10 @@ describe('match flow', () => {
 });
 
 describe('offense window', () => {
-  test('a keisei poke can land on C and raises keiseiHits', () => {
-    let sawC = false;
-    for (let seed = 0; seed < 50 && !sawC; seed++) {
-      // A fresh match's 'shown' history is empty, so the first poke is an even B/C pick.
+  test('a keisei poke can land on A and raises keiseiHits', () => {
+    let sawA = false;
+    for (let seed = 0; seed < 50 && !sawA; seed++) {
+      // A fresh match's 'shown' history is empty, so the first poke is an even A/B pick.
       const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
       let now = 0;
       match.begin(now);
@@ -150,7 +150,7 @@ describe('offense window', () => {
       if (match.offenseWindowUntil === null) continue;
       match.press('offense', now);
       if (match.slot?.id === 'A') {
-        sawC = true;
+        sawA = true;
         expect(match.cutInKind).toBe('sweepCombo');
         expect(match.keiseiHits).toBe(1);
       } else {
@@ -159,7 +159,7 @@ describe('offense window', () => {
         expect(match.keiseiHits).toBe(0);
       }
     }
-    expect(sawC).toBe(true);
+    expect(sawA).toBe(true);
   });
 
   test('all neutral task counters route to slot A with distinct cut-in kinds', () => {
@@ -348,7 +348,7 @@ describe('player movement, crouch and whiff recovery', () => {
     let now = 0;
     match.begin(now);
     while (match.phase !== 'neutral') match.tick((now += 10));
-    // Ensure distance sits strictly between light reach (38) and heavy reach (74).
+    // Ensure distance sits strictly between light reach and heavy reach.
     const startTarget = keiseiReach + 12;
     if (match.distance < startTarget) {
       match.press('back', now);
@@ -632,7 +632,7 @@ describe('neutral tasks', () => {
   });
 });
 
-describe('the upcoming task lookahead (Unit C)', () => {
+describe('the upcoming task lookahead', () => {
   test('upcomingTask.kind matches the kind that actually goes live', () => {
     for (let seed = 0; seed < 20; seed++) {
       const match = new Match(sf6, { ...config, seed }, 0);
@@ -766,7 +766,7 @@ describe('the upcoming task lookahead (Unit C)', () => {
   });
 });
 
-describe('distance-driven task selection (Unit C)', () => {
+describe('distance-driven task selection', () => {
   test('over many autoplayed matches, every task kind still appears at least 15% of the time, and slot B is at least 20% of routed slots', () => {
     const kindCounts = { jump: 0, rush: 0, whiff: 0 };
     const slotCounts: Record<string, number> = {};

@@ -28,8 +28,8 @@ interface ReactionProfile {
   meanMs: number;
   sdMs: number;
   floorMs: number;
-  /** How often the tell is read wrong and the wrong button comes out (0-1). taskLimits (1.2-2s)
-   *  is generous enough that raw reaction speed alone almost never causes a miss on its own — the
+  /** How often the tell is read wrong and the wrong button comes out (0-1). taskLimits
+   *  (0.85-1.05s) is generous enough that raw reaction speed alone almost never causes a miss on its own — the
    *  actual skill this minigame tests is converting the tell to the right button, not speed. */
   wrongButtonRate: number;
 }
@@ -214,7 +214,7 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
         const r = aggregate(levelId, tempo, reasonable, seeds);
         console.log(`[balance] ${levelId}/${tempo} reasonable:`, r);
         // The wind-up is a tell, not the whole reaction budget (the live task stays answerable for
-        // 1.2-2s afterwards per taskLimits), so a trained bot should clear the large majority of
+        // 0.85-1.05s afterwards per taskLimits), so a trained bot should clear the large majority of
         // neutral tasks regardless of level or tempo: level/tempo should only reshape *what* shows
         // up and *when*, never make the basic reaction check itself unfair.
         expect(r.neutralRate).not.toBeNull();
