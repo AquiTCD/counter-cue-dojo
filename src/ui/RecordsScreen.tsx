@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sf6 } from '../packs/sf6';
 import {
   conditionKey,
@@ -9,7 +9,15 @@ import {
   type MatchEntry,
 } from '../storage';
 import { play, unlockAudio } from './audio';
-import { chartX, chartY, conditionLabel, pickCondition } from './records';
+import {
+  chartX,
+  chartY,
+  conditionLabel,
+  newestFirst,
+  pickCondition,
+  runNotices,
+  type JustPlayed,
+} from './records';
 import { percent } from './text';
 
 const width = 520;
@@ -29,10 +37,11 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function loadRecords() {
-  return listConditions(window.localStorage).map((condition) => {
+  const records = listConditions(window.localStorage).map((condition) => {
     const entries = loadHistory(window.localStorage, condition) as (MatchEntry | DrillEntry)[];
     return { condition, entries, lastPlayedAt: entries.at(-1)?.playedAt ?? '' };
   });
+  return newestFirst(records);
 }
 
 function linesOf(condition: HistoryCondition, entries: (MatchEntry | DrillEntry)[]): Line[] {
@@ -85,7 +94,8 @@ function Chart({ lines, selected, onSelect }: { lines: Line[]; selected: number;
           y={0}
           width={step}
           height={height}
-          onPointerEnter={() => onSelect(i)}
+          // Only real movement: a chart appearing under a still cursor must not pick a run.
+          onPointerMove={() => onSelect(i)}
           onPointerDown={() => onSelect(i)}
         />
       ))}
@@ -93,16 +103,28 @@ function Chart({ lines, selected, onSelect }: { lines: Line[]; selected: number;
   );
 }
 
-export function RecordsScreen({ preferred, onClose }: { preferred?: HistoryCondition; onClose: () => void }) {
+export function RecordsScreen({ justPlayed, onClose }: { justPlayed?: JustPlayed; onClose: () => void }) {
   const [records] = useState(loadRecords);
-  const [current, setCurrent] = useState(() => pickCondition(records, preferred));
+  const [current, setCurrent] = useState(() => pickCondition(records, justPlayed?.condition));
   const [picked, setPicked] = useState<number | null>(null);
+  const [switched, setSwitched] = useState(false);
+  const list = useRef<HTMLElement>(null);
+
+  // The condition opened from a result can sit below the fold of the list.
+  useEffect(() => {
+    const box = list.current;
+    const item = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!box || !item) return;
+    const bottom = item.offsetTop - box.offsetTop + item.offsetHeight + 4;
+    if (bottom > box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+  }, []);
 
   const record = current && records.find((r) => conditionKey(r.condition) === conditionKey(current));
   const lines = record ? linesOf(record.condition, record.entries) : [];
   const selected = record ? Math.min(picked ?? record.entries.length - 1, record.entries.length - 1) : 0;
   const entry = record?.entries[selected];
-  const missed = preferred && record && conditionKey(preferred) !== conditionKey(record.condition);
+  const notices = runNotices(justPlayed, records, switched);
+  const shown = record && conditionLabel(record.condition, sf6.version);
 
   return (
     <div className="screen arena-backdrop">
@@ -112,9 +134,9 @@ export function RecordsScreen({ preferred, onClose }: { preferred?: HistoryCondi
           <span className="panel-en">RECORDS</span>
         </div>
 
-        {record && entry ? (
+        {record && shown && entry ? (
           <div className="records-body">
-            <nav className="records-list" aria-label="記録のある条件">
+            <nav className="records-list" aria-label="記録のある条件" ref={list}>
               {records.map((r) => {
                 const label = conditionLabel(r.condition, sf6.version);
                 const on = r === record;
@@ -128,6 +150,7 @@ export function RecordsScreen({ preferred, onClose }: { preferred?: HistoryCondi
                       play('uiClick');
                       setCurrent(r.condition);
                       setPicked(null);
+                      setSwitched(true);
                     }}
                   >
                     <strong>{label.title}</strong>
@@ -137,6 +160,10 @@ export function RecordsScreen({ preferred, onClose }: { preferred?: HistoryCondi
               })}
             </nav>
             <div className="records-view">
+              <h3 className="records-title">
+                {shown.title}
+                <span>{shown.detail}</span>
+              </h3>
               <div className="records-legend">
                 {lines.map((line) => (
                   <span key={line.id}>
@@ -161,14 +188,23 @@ export function RecordsScreen({ preferred, onClose }: { preferred?: HistoryCondi
                 {record.entries.length === 1
                   ? 'まだ1回です。2回目から線でつながります。'
                   : 'グラフをタップすると、その回の数字が見られます。'}
-                {missed && ' 今回の条件はまだ記録がないため、別の条件を表示しています。'}
               </p>
+              {notices.map((notice) => (
+                <p key={notice} className="records-notice" role="status">
+                  {notice}
+                </p>
+              ))}
             </div>
           </div>
         ) : (
           <div className="records-empty">
             <p>まだ記録がありません。</p>
             <p>公式記録の試合か、用意されたセットのドリルを最後まで終えると、ここに推移が出ます。</p>
+            {notices.map((notice) => (
+              <p key={notice} className="records-notice" role="status">
+                {notice}
+              </p>
+            ))}
           </div>
         )}
 

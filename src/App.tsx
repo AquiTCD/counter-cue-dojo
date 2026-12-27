@@ -5,11 +5,9 @@ import {
   appendLog,
   loadSettings,
   matchCondition,
-  modeKey,
   recordBest,
   recordMatch,
   saveSettings,
-  type HistoryCondition,
   type Settings,
 } from './storage';
 import { checkForPwaUpdate } from './pwaUpdate';
@@ -18,6 +16,7 @@ import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { DrillScreen } from './ui/DrillScreen';
 import { GameScreen, type MatchRun } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
+import type { JustPlayed } from './ui/records';
 import { RecordsScreen } from './ui/RecordsScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
 import { TutorialScreen } from './ui/TutorialScreen';
@@ -32,14 +31,14 @@ type View =
   | { name: 'tutorial'; from: 'setup' | 'quiz' }
   | { name: 'game'; config: MatchConfig }
   | ResultView
-  | { name: 'records'; back: ResultView | { name: 'title' }; preferred?: HistoryCondition };
+  | { name: 'records'; back: ResultView | { name: 'title' }; justPlayed?: JustPlayed };
 
 interface ResultView {
   name: 'result';
   config: MatchConfig;
   summary: Summary;
   previousBest: number | null;
-  condition: HistoryCondition;
+  justPlayed: JustPlayed;
 }
 
 /** Scales the fixed-size stage into whatever safe area the device offers. */
@@ -109,13 +108,11 @@ export function App() {
       voided: match.voided,
       decisions: match.decisions,
     });
-    const previousBest =
-      summary.official && summary.readRate !== null
-        ? recordBest(store, modeKey(match.config), summary.readRate)
-        : null;
-    recordMatch(store, { runId, playedAt, config: match.config, packVersion, hintsUsed, summary });
+    const saved = recordMatch(store, { runId, playedAt, config: match.config, packVersion, hintsUsed, summary });
     const condition = matchCondition(match.config, packVersion, hintsUsed);
-    setView({ name: 'result', config: match.config, summary, previousBest, condition });
+    const previousBest = saved ? recordBest(store, condition, summary.readRate!) : null;
+    const unsaved = saved ? null : summary.official ? 'noReadRate' : 'unofficial';
+    setView({ name: 'result', config: match.config, summary, previousBest, justPlayed: { condition, unsaved } });
   };
 
   const setupView = (s: Settings): View => (s.seenHowTo ? { name: 'setup' } : { name: 'howTo', next: 'setup' });
@@ -144,7 +141,7 @@ export function App() {
             onRecords={() => setView({ name: 'records', back: { name: 'title' } })}
           />
         )}
-        {view.name === 'records' && <RecordsScreen preferred={view.preferred} onClose={() => setView(view.back)} />}
+        {view.name === 'records' && <RecordsScreen justPlayed={view.justPlayed} onClose={() => setView(view.back)} />}
         {view.name === 'about' && <AboutScreen onClose={() => setView({ name: 'title' })} />}
         {view.name === 'howTo' && (
           <HowTo
@@ -205,7 +202,7 @@ export function App() {
             previousBest={view.previousBest}
             onAgain={start}
             onTitle={() => setView({ name: 'title' })}
-            onRecords={() => setView({ name: 'records', back: view, preferred: view.condition })}
+            onRecords={() => setView({ name: 'records', back: view, justPlayed: view.justPlayed })}
           />
         )}
       </div>

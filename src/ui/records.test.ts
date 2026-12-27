@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { DrillCondition, MatchCondition } from '../storage';
-import { chartX, chartY, conditionLabel, habitTrail, pickCondition } from './records';
+import { chartX, chartY, conditionLabel, habitTrail, newestFirst, pickCondition, runNotices } from './records';
 
 const intro: MatchCondition = { kind: 'match', levelId: 'intro', rounds: 2, tempo: 'slow', packVersion: 3, hints: true };
 const drill: DrillCondition = {
@@ -42,4 +42,28 @@ test('a single run sits in the middle and a series spans the width', () => {
 test('a long chain of habits keeps only the latest ones', () => {
   expect(habitTrail(['a', 'b', 'c'])).toEqual(['a', 'b', 'c']);
   expect(habitTrail(['a', 'b', 'c', 'd', 'e'])).toEqual(['…', 'c', 'd', 'e']);
+});
+
+test('the list runs from the condition played last', () => {
+  expect(newestFirst(series).map((s) => s.condition)).toEqual([drill, intro]);
+});
+
+test('a run that was not saved is not passed off as part of the chart', () => {
+  const run = { condition: intro, unsaved: 'unofficial' as const };
+  const unsaved = '今回は参考記録（または無効試合）のため、推移に含まれません。';
+  // Older records of the same condition are on screen, so it has to be said even then.
+  expect(runNotices(run, series, false)).toEqual([unsaved]);
+  expect(runNotices({ condition: intro, unsaved: 'noReadRate' }, series, false)).toEqual([
+    '今回は読み率が出ていないため、推移に含まれません。',
+  ]);
+  expect(runNotices(run, [], false)).toEqual([unsaved]);
+});
+
+test('another condition shown in place of this one is announced until the player switches', () => {
+  const run = { condition: { ...intro, rounds: 3 }, unsaved: null };
+  expect(runNotices(run, series, false)).toEqual(['今回の条件はまだ記録がないため、別の条件を表示しています。']);
+  expect(runNotices(run, series, true)).toEqual([]);
+  // Picking some other condition by hand says nothing about this one.
+  expect(runNotices({ condition: intro, unsaved: null }, series, true)).toEqual([]);
+  expect(runNotices(undefined, series, false)).toEqual([]);
 });

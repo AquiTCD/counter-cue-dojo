@@ -29,14 +29,6 @@ test('settings survive a round trip and broken data falls back', () => {
   expect(loadSettings(memory({ 'ccd.v1.settings': '{oops' }))).toEqual(defaultSettings);
 });
 
-test('best rate only goes up, per mode', () => {
-  const store = memory();
-  expect(recordBest(store, 'intro-2-slow', 0.5)).toBeNull();
-  expect(recordBest(store, 'intro-2-slow', 0.25)).toBe(0.5);
-  expect(recordBest(store, 'intro-2-slow', 0.75)).toBe(0.5);
-  expect(recordBest(store, 'intro-3-slow', 0.1)).toBeNull();
-});
-
 test('a storage that throws does not break the game', () => {
   const broken: Store = {
     getItem: () => {
@@ -260,4 +252,23 @@ test('the condition of a run just played is the one it was saved under', () => {
 
 test('each run gets its own id', () => {
   expect(new Set(Array.from({ length: 100 }, newRunId)).size).toBe(100);
+});
+
+test('the best rate only goes up, split like the history', () => {
+  const store = memory({ 'ccd.v1.bests': JSON.stringify({ 'intro-2-slow': 0.9 }) });
+  // Bests saved before they were split by pack version and hints are not carried over.
+  expect(recordBest(store, matchCondition, 0.5)).toBeNull();
+  expect(recordBest(store, matchCondition, 0.25)).toBe(0.5);
+  expect(recordBest(store, matchCondition, 0.75)).toBe(0.5);
+  expect(recordBest(store, matchCondition, 0.1)).toBe(0.75);
+  expect(recordBest(store, { ...matchCondition, hints: true }, 0.1)).toBeNull();
+  expect(recordBest(store, { ...matchCondition, packVersion: 4 }, 0.1)).toBeNull();
+  expect(recordBest(store, { ...matchCondition, rounds: 3 }, 0.1)).toBeNull();
+});
+
+test('saving a match reports whether it counts as a record', () => {
+  const store = memory();
+  expect(recordMatch(store, match('ok'))).toBe(true);
+  expect(recordMatch(store, match('reference', { summary: summary({ official: false }) }))).toBe(false);
+  expect(recordMatch(store, match('unread', { summary: summary({ readRate: null }) }))).toBe(false);
 });

@@ -20,6 +20,34 @@ export function conditionLabel(c: HistoryCondition, packVersion: number): { titl
   return { title, detail: detail.join('・') };
 }
 
+export const newestFirst = <S extends { lastPlayedAt: string }>(series: S[]): S[] =>
+  [...series].sort((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt));
+
+/** The match the screen was opened from, and why it is not in the records, if it is not. */
+export interface JustPlayed {
+  condition: HistoryCondition;
+  unsaved: 'unofficial' | 'noReadRate' | null;
+}
+
+/** What to say about that match, so older records are not taken for it. */
+export function runNotices(
+  run: JustPlayed | undefined,
+  series: { condition: HistoryCondition }[],
+  switched: boolean,
+): string[] {
+  if (!run) return [];
+  const notices: string[] = [];
+  if (run.unsaved) {
+    const reason = run.unsaved === 'unofficial' ? '参考記録（または無効試合）の' : '読み率が出ていない';
+    notices.push(`今回は${reason}ため、推移に含まれません。`);
+  }
+  const key = conditionKey(run.condition);
+  if (!switched && series.length > 0 && !series.some((s) => conditionKey(s.condition) === key)) {
+    notices.push('今回の条件はまだ記録がないため、別の条件を表示しています。');
+  }
+  return notices;
+}
+
 /** The preferred condition if it has records, otherwise the one played last. */
 export function pickCondition(
   series: { condition: HistoryCondition; lastPlayedAt: string }[],
@@ -27,8 +55,7 @@ export function pickCondition(
 ): HistoryCondition | null {
   const wanted = preferred && series.find((s) => conditionKey(s.condition) === conditionKey(preferred));
   if (wanted) return wanted.condition;
-  const latest = [...series].sort((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt))[0];
-  return latest?.condition ?? null;
+  return newestFirst(series)[0]?.condition ?? null;
 }
 
 export const chartX = (index: number, count: number, left: number, right: number): number =>

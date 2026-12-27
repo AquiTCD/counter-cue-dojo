@@ -102,19 +102,6 @@ export function loadSettings(store: Store): Settings {
 
 export const saveSettings = (store: Store, settings: Settings): void => write(store, 'settings', settings);
 
-export const modeKey = (c: Pick<MatchConfig, 'levelId' | 'rounds' | 'tempo'>): string =>
-  `${c.levelId}-${c.rounds}-${c.tempo}`;
-
-export const loadBests = (store: Store): Record<string, number> => read(store, 'bests', {}, isObject);
-
-/** Saves the rate if it beats the mode's best, and returns the previous best. */
-export function recordBest(store: Store, mode: string, rate: number): number | null {
-  const bests = loadBests(store);
-  const previous = bests[mode] ?? null;
-  if (previous === null || rate > previous) write(store, 'bests', { ...bests, [mode]: rate });
-  return previous;
-}
-
 export const loadLogs = (store: Store): MatchLog[] => read(store, 'logs', [], Array.isArray);
 
 export const appendLog = (store: Store, log: MatchLog): void =>
@@ -240,18 +227,31 @@ export function matchCondition(
   return { kind: 'match', levelId, rounds, tempo, packVersion, hints: levelId === 'intro' && hintsUsed };
 }
 
-/** Adds an official match with a read rate; anything else is not a record. */
+/** Bests are split like the history. The older `bests` key, keyed without pack version or hints, is left unread. */
+const bestsKey = 'bestsByCondition';
+
+/** Saves the rate if it beats the condition's best, and returns the previous best. */
+export function recordBest(store: Store, condition: MatchCondition, rate: number): number | null {
+  const bests = read<Record<string, number>>(store, bestsKey, {}, isObject);
+  const key = conditionKey(condition);
+  const previous = bests[key] ?? null;
+  if (previous === null || rate > previous) write(store, bestsKey, { ...bests, [key]: rate });
+  return previous;
+}
+
+/** Adds an official match with a read rate, and says whether it was one; anything else is not a record. */
 export function recordMatch(
   store: Store,
   run: Run & { config: MatchConfig; packVersion: number; hintsUsed: boolean; summary: Summary },
-): void {
+): boolean {
   const { readRate, neutralRate, official } = run.summary;
-  if (!official || readRate === null) return;
+  if (!official || readRate === null) return false;
   addEntry(
     store,
     matchCondition(run.config, run.packVersion, run.hintsUsed),
     { runId: run.runId, playedAt: run.playedAt, readRate, neutralRate },
   );
+  return true;
 }
 
 /** Adds a finished drill. `preset` is null for a custom set, which is not saved. */
