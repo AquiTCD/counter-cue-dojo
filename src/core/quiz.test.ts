@@ -163,6 +163,14 @@ describe('quiz', () => {
 
   test('never lets one option stay the single best', () => {
     for (const l of sf6.levels) {
+      // A level only ever reaches a handful of mixes, so each is weighed once.
+      const known = new Map<string, OptionId[]>();
+      const bestOf = (mix: Mix): OptionId[] => {
+        const key = Object.values(mix).join();
+        const best = known.get(key) ?? bestChoices(sf6, l, mix);
+        known.set(key, best);
+        return best;
+      };
       for (const seed of seeds) {
         const quiz = new Quiz(sf6, l.id, seed);
         const seen = new Set<string>();
@@ -171,7 +179,7 @@ describe('quiz', () => {
         let longest = 0;
         // Always taking the recommended option is the strongest way to try to hold the opponent still.
         for (let step = 0; step < 300; step++) {
-          const best = bestChoices(sf6, l, quiz.mix);
+          const best = bestOf(quiz.mix);
           const single = best.length === 1 ? best[0]! : null;
           run = single && single === previous ? run + 1 : single ? 1 : 0;
           longest = Math.max(longest, run);
