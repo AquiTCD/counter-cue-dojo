@@ -11,7 +11,7 @@ const row = (meaty: Cell, delayed: Cell, throwCell: Cell, shimmy: Cell): Record<
 
 export const sf6: Pack = {
   id: 'sf6-offense',
-  version: 3,
+  version: 4,
   adaptations: [
     { option: 'throw', from: ['guard', 'mash', 'fuzzyMash'], to: ['delayTech'], trigger: 'repeat' },
     { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'], trigger: 'big' },
@@ -50,7 +50,7 @@ export const sf6: Pack = {
     reversal: row(c('loss', 'reversal'), c('loss', 'reversal'), c('loss', 'reversal'), c('big', 'reversalWhiff')),
     fastJump: row(c('gain', 'jumpCaught'), c('none', 'jumped'), c('loss', 'throwJumped'), c('none', 'jumpedAway')),
     fuzzyJump: row(c('none', 'blocked'), c('gain', 'jumpCaught'), c('loss', 'throwJumped'), c('none', 'jumpedAway')),
-    parry: row(c('loss', 'parried'), c('none', 'parried'), c('big', 'parryThrown'), c('gain', 'parryWhiff')),
+    parry: row(c('loss', 'parried'), c('none', 'parried'), c('big', 'parryThrown'), c('big', 'parryWhiff')),
   },
   levels: [
     {

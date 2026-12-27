@@ -95,9 +95,9 @@ describe('feedback', () => {
     expect(revHit.sounds.some((s) => s.sound === 'readSuccess')).toBe(true);
     expect(revHit.sounds.some((s) => s.sound === 'reversal')).toBe(false);
 
-    const parryHit = shimmyOutcomeFeedback('parryWhiff', true, 'read', 'gain');
+    const parryHit = shimmyOutcomeFeedback('parryWhiff', true, 'read');
     expect(parryHit.sounds.some((s) => s.sound === 'shatter')).toBe(true);
-    expect(parryHit.sounds.some((s) => s.sound === 'gradeGain')).toBe(true);
+    expect(parryHit.sounds.some((s) => s.sound === 'readSuccess')).toBe(true);
     expect(parryHit.sounds.some((s) => s.sound === 'parry')).toBe(false);
 
     const techFail = shimmyOutcomeFeedback('techWhiff', false, 'miss', 'none');

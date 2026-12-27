@@ -312,7 +312,7 @@ export function shimmyOutcomeFeedback(
       juice: { trauma: 0.28, stopMs: 0, stopTarget: 'me', flashColor: 0xd92b1e, flashAlpha: 0.2 },
     };
   }
-  const effectiveGrade: Grade = grade ?? (observation === 'parryWhiff' ? 'gain' : 'big');
+  const effectiveGrade: Grade = grade ?? 'big';
   const gradeCue: ScheduledSound = { sound: gradeSoundMap[effectiveGrade], delaySec: gradeCueDelaySec, gain: 1.08 };
   if (observation === 'parryWhiff') {
     return {

@@ -198,3 +198,19 @@ describe('Drill (memory mode)', () => {
     expect(Object.keys(basic.level.habitWeights).sort()).toEqual([...drillPresets.basic.habitIds].sort());
   });
 });
+
+describe('Drill (shimmy against parry)', () => {
+  const run = (confirm: Control) => {
+    const drill = new Drill(sf6, 'middle', 'reflex', 1, 0, 4, ['parry']);
+    drill.press('back', 300);
+    drill.release('back');
+    drill.press(confirm, 400);
+    drill.release(confirm);
+    return drill.lastRecord();
+  };
+
+  it('is a correct ◎ only when the whiffed parry is punished', () => {
+    expect(run('throw')).toMatchObject({ correct: true, grade: 'big' });
+    expect(run('heavy')).toMatchObject({ correct: false, grade: 'loss', shimmyFailed: 'wrongButton' });
+  });
+});

@@ -864,5 +864,22 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
     const dec = match.lastDecision()!;
     expect(dec.shimmyConfirmed).toBe(true);
     expect(dec.observation).toBe('parryWhiff');
+    expect(dec.grade).toBe('big');
+  });
+
+  test('a shimmy on parry without the punish does not score ◎', () => {
+    const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 19 }, 0);
+    let now = 0;
+    while (match.phase !== 'decide') {
+      now += 10;
+      autoplayStep(match, now);
+      if (now > 1_000_000) throw new Error('match stalled');
+    }
+    match.habits[match.slot!.id] = 'parry';
+    match.press('back', now);
+    match.release('back');
+    match.press('heavy', now + 60);
+    match.release('heavy');
+    expect(match.lastDecision()).toMatchObject({ verdict: 'miss', grade: 'none', shimmyFailed: 'wrongButton' });
   });
 });

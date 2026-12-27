@@ -147,7 +147,7 @@ roundStart
   - 攻撃ボタン配置入替: 既定 `{ tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' }`（`layoutVersion: 2`、旧配置からの自動移行あり）
   - キーボード対応: `A`/`D`/`S`/`W`（移動）、`J`（弱）、`K`（強）、`L`（投）、`I`（追）
 
-### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v3）
+### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v4）
 
 `◎`=`big`（2点）、`○`=`gain`（1点）、`△`=`none`（0点）、`×`=`loss`（-1点）。括弧内は観察キー（全18種）。
 
@@ -160,7 +160,7 @@ roundStart
 | 無敵暴れ (`reversal`) | × (`reversal`) | × (`reversal`) | × (`reversal`) | ◎ (`reversalWhiff`) |
 | 最速ジャンプ (`fastJump`) | ○ (`jumpCaught`) | △ (`jumped`) | × (`throwJumped`) | △ (`jumpedAway`) |
 | 遅らせジャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | × (`throwJumped`) | △ (`jumpedAway`) |
-| パリィ (`parry`) | × (`parried`) | △ (`parried`) | ◎ (`parryThrown`) | ○ (`parryWhiff`) |
+| パリィ (`parry`) | × (`parried`) | △ (`parried`) | ◎ (`parryThrown`) | ◎ (`parryWhiff`) |
 
 ### 3.7 判定・評価・スコア（`src/core/judge.ts`, `src/core/summary.ts`）
 

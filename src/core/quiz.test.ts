@@ -186,3 +186,11 @@ describe('quiz', () => {
     }
   });
 });
+
+test('a shimmy that punishes a parry is a ◎: the opponent drops the parry', () => {
+  const middle = level('middle');
+  const after = nextMix(sf6, middle, only(middle, 'parry'), 'parry', 'shimmy');
+  expect(after.parry).toBe(0);
+  expect(live(after).sort()).toEqual(['guard', 'mash']);
+  expect(expectedValues(sf6, middle, only(middle, 'parry')).shimmy).toBe(2);
+});
