@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Match, MatchConfig } from './core/match';
+import { presetFor } from './core/presets';
 import { summarize, type Summary } from './core/summary';
 import {
-  appendLog,
   loadSettings,
   matchCondition,
   recordBest,
@@ -14,7 +14,10 @@ import { sf6 } from './packs/sf6';
 import { checkForPwaUpdate } from './pwaUpdate';
 import { buildShare, type Share } from './share';
 import { AboutScreen } from './ui/AboutScreen';
+import { withLevel } from './ui/customRules';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
+import { CustomScreen } from './ui/CustomScreen';
+import { customMatch } from './ui/customRules';
 import { DrillScreen } from './ui/DrillScreen';
 import { GameScreen, type MatchRun } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
@@ -28,7 +31,7 @@ const WIDTH = 844;
 const HEIGHT = 390;
 
 type View =
-  | { name: 'title' | 'setup' | 'drill' | 'quiz' | 'about' }
+  | { name: 'title' | 'setup' | 'custom' | 'drill' | 'quiz' | 'about' }
   | { name: 'howTo'; next: 'title' | 'setup' }
   | { name: 'tutorial'; from: 'setup' | 'quiz' }
   | { name: 'game'; config: MatchConfig }
@@ -40,7 +43,8 @@ interface ResultView {
   config: MatchConfig;
   summary: Summary;
   previousBest: number | null;
-  justPlayed: JustPlayed;
+  /** Null for a custom match, which has no records to open. */
+  justPlayed: JustPlayed | null;
   /** Drawn when the match ends, so the line survives leaving the screen. */
   share: Share | null;
   revisit: boolean;
@@ -91,28 +95,35 @@ export function App() {
     saveSettings(window.localStorage, next);
   };
 
-  const start = () => {
+  const play = (config: MatchConfig) => {
     unlockAudio();
     void checkForPwaUpdate();
-    const { levelId, rounds, tempo } = settings;
-    setView({ name: 'game', config: { levelId, rounds, tempo, seed: Date.now() >>> 0 } });
+    setView({ name: 'game', config });
+  };
+  const newSeed = () => Date.now() >>> 0;
+  const start = () => {
+    const { levelId } = settings;
+    play({ levelId, ...presetFor(levelId), seed: newSeed() });
   };
 
   const finish = (match: Match, { runId, hintsUsed }: MatchRun) => {
     const summary = summarize(match);
+    // A custom match leaves no trace: no log, record, best or share.
+    if (match.config.custom) {
+      setView({
+        name: 'result',
+        config: match.config,
+        summary,
+        previousBest: null,
+        justPlayed: null,
+        share: null,
+        revisit: false,
+      });
+      return;
+    }
     const store = window.localStorage;
     const playedAt = new Date().toISOString();
     const packVersion = match.pack.version;
-    appendLog(store, {
-      ...match.config,
-      packId: match.pack.id,
-      packVersion,
-      playedAt,
-      neutralHits: match.neutralHits,
-      neutralMisses: match.neutralMisses,
-      voided: match.voided,
-      decisions: match.decisions,
-    });
     const saved = recordMatch(store, { runId, playedAt, config: match.config, packVersion, hintsUsed, summary });
     const condition = matchCondition(match.config, packVersion, hintsUsed);
     const previousBest = saved ? recordBest(store, condition, summary.readRate!) : null;
@@ -160,7 +171,21 @@ export function App() {
           />
         )}
         {view.name === 'setup' && (
-          <Setup settings={settings} onChange={update} onStart={start} onBack={() => setView({ name: 'title' })} />
+          <Setup
+            settings={settings}
+            onChange={update}
+            onStart={start}
+            onCustom={() => setView({ name: 'custom' })}
+            onBack={() => setView({ name: 'title' })}
+          />
+        )}
+        {view.name === 'custom' && (
+          <CustomScreen
+            settings={settings}
+            onChange={update}
+            onStart={() => play(customMatch(settings, newSeed()))}
+            onBack={() => setView({ name: 'setup' })}
+          />
         )}
         {view.name === 'drill' && (
           <DrillScreen
@@ -169,7 +194,7 @@ export function App() {
             controlScheme={settings.controlScheme}
             buttonLayout={settings.buttonLayout}
             hints={settings.hints}
-            onChangeLevel={(levelId) => update({ ...settings, levelId })}
+            onChangeLevel={(levelId) => update(withLevel(settings, levelId))}
             onPlayMatch={start}
             onQuit={() => setView({ name: 'title' })}
           />
@@ -209,11 +234,12 @@ export function App() {
             summary={view.summary}
             previousBest={view.previousBest}
             share={view.share}
+            custom={view.config.custom !== undefined}
             revisit={view.revisit}
-            onAgain={start}
+            onAgain={() => play({ ...view.config, seed: newSeed() })}
             onTitle={() => setView({ name: 'title' })}
             onRecords={() =>
-              setView({ name: 'records', back: { ...view, revisit: true }, justPlayed: view.justPlayed })
+              setView({ name: 'records', back: { ...view, revisit: true }, justPlayed: view.justPlayed ?? undefined })
             }
           />
         )}

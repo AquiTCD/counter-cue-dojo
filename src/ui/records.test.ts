@@ -17,12 +17,14 @@ const series = [
 ];
 
 test('conditions that split a series are told apart in words', () => {
-  expect(conditionLabel(intro, 3)).toEqual({ title: '実戦・入門', detail: '2戦・遅い・ヒントあり' });
-  expect(conditionLabel({ ...intro, hints: false }, 3).detail).toBe('2戦・遅い・ヒントなし');
-  expect(conditionLabel({ ...intro, levelId: 'middle', hints: false }, 3).detail).toBe('2戦・遅い');
+  // The level fixes the length and tempo of current records, so they are not repeated.
+  expect(conditionLabel(intro, 3)).toEqual({ title: '実戦・入門', detail: 'ヒントあり' });
+  expect(conditionLabel({ ...intro, hints: false }, 3).detail).toBe('ヒントなし');
+  expect(conditionLabel({ ...intro, levelId: 'middle', hints: false }, 3).detail).toBe('');
   expect(conditionLabel(drill, 3)).toEqual({ title: '記憶連戦・中級', detail: '初級セット・カンペなし' });
   expect(conditionLabel({ ...drill, mode: 'reflex' }, 3)).toEqual({ title: '型打ち・中級', detail: '初級セット' });
-  expect(conditionLabel(intro, 4).detail).toBe('2戦・遅い・ヒントあり・旧版');
+  expect(conditionLabel(intro, 4).detail).toBe('2本・ゆっくり・ヒントあり・旧版');
+  expect(conditionLabel({ ...intro, levelId: 'expert', rounds: 3, tempo: 'fast' }, 4).detail).toBe('3本・速い・旧版');
 });
 
 test('the preferred condition wins, otherwise the one played last', () => {

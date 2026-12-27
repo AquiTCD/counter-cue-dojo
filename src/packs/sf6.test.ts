@@ -10,5 +10,5 @@ test('waiting out a parry is as good as throwing it', () => {
   // A blocked delayed strike could be a parry or a jump-free miss; the shimmy covers both.
   expect(advise(sf6, middle, [{ option: 'delayed', observation: 'parried' }])).toEqual(['throw', 'shimmy']);
   // A changed matrix is a new series in the records.
-  expect(sf6.version).toBe(4);
+  expect(sf6.version).toBe(5);
 });

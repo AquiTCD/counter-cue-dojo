@@ -34,12 +34,12 @@ export type TaskResult = 'hit' | 'miss' | null;
 export const keiseiCooldownAfterTask = 150;
 export const keiseiCooldown = 1000;
 /** Max distance (0 = close, 100 = far) at which a light poke reaches the opponent. */
-export const keiseiReach = 38;
+export const keiseiReach = 24;
 /** Recovery lock (ms) when a light poke whiffs from beyond `keiseiReach`. */
 export const keiseiWhiffLockMs = 550;
 
-/** Heavy neutral poke: slow startup, reaches mid-to-far range, heavy whiff commitment. */
-export const heavyPokeReach = 64;
+/** Heavy neutral poke: slow startup, reaches a little farther, heavy whiff commitment. */
+export const heavyPokeReach = 47;
 export const heavyPokeStartupMs = 280;
 export const heavyPokeWhiffLockMs = 950;
 export const heavyPokeHitRecoveryMs = 160;
@@ -80,11 +80,13 @@ export function taskWeights(distance: number): TaskWeights {
   };
 }
 
-const taskKinds: TaskKind[] = ['jump', 'rush', 'whiff'];
+export const taskKinds: readonly TaskKind[] = ['jump', 'rush', 'whiff'];
 
-export function pickTaskKind(rng: Rng, distance = 50): TaskKind {
+/** `allowed` narrows the kinds that can come up; an empty or unknown-only list means all of them. */
+export function pickTaskKind(rng: Rng, distance = 50, allowed?: readonly TaskKind[]): TaskKind {
   const weights = taskWeights(distance);
-  return weightedPick(taskKinds, (kind) => weights[kind], rng);
+  const narrowed = taskKinds.filter((kind) => allowed?.includes(kind));
+  return weightedPick(narrowed.length > 0 ? narrowed : taskKinds, (kind) => weights[kind], rng);
 }
 
 export function makeTask(now: number, rng: Rng, distance = 50): NeutralTask {

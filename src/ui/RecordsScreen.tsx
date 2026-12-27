@@ -154,7 +154,7 @@ export function RecordsScreen({ justPlayed, onClose }: { justPlayed?: JustPlayed
                     }}
                   >
                     <strong>{label.title}</strong>
-                    <span>{label.detail}</span>
+                    {label.detail && <span>{label.detail}</span>}
                   </button>
                 );
               })}
@@ -162,7 +162,7 @@ export function RecordsScreen({ justPlayed, onClose }: { justPlayed?: JustPlayed
             <div className="records-view">
               <h3 className="records-title">
                 {shown.title}
-                <span>{shown.detail}</span>
+                {shown.detail && <span>{shown.detail}</span>}
               </h3>
               <div className="records-legend">
                 {lines.map((line) => (

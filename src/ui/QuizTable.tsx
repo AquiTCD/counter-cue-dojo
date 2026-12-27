@@ -34,7 +34,7 @@ export function QuizTable({
             <b>{shares[habit]}%</b>
           </span>
         ))}
-        <span>期待値</span>
+        <span>得点の目安</span>
       </div>
       {level.optionIds.map((option) => (
         <button

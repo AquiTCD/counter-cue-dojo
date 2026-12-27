@@ -25,6 +25,27 @@ describe('canKeisei', () => {
   });
 });
 
+describe('pickTaskKind with allowed kinds', () => {
+  it('only picks allowed kinds, with one draw either way', () => {
+    const rng = mulberry32(5);
+    const picked = new Set(Array.from({ length: 500 }, () => pickTaskKind(rng, 50, ['jump', 'whiff'])));
+    expect([...picked].sort()).toEqual(['jump', 'whiff']);
+    const a = mulberry32(9);
+    const b = mulberry32(9);
+    pickTaskKind(a, 50, ['rush']);
+    pickTaskKind(b, 50);
+    expect(a()).toBe(b());
+  });
+
+  it('treats an empty or invalid list as all kinds', () => {
+    for (const allowed of [[], ['nope' as never]]) {
+      const a = mulberry32(3);
+      const b = mulberry32(3);
+      for (let i = 0; i < 50; i++) expect(pickTaskKind(a, 50, allowed)).toBe(pickTaskKind(b, 50));
+    }
+  });
+});
+
 describe('taskWeights', () => {
   it('fixes known values at distance 0, 50 and 100 (regression)', () => {
     const expectClose = (actual: ReturnType<typeof taskWeights>, expected: ReturnType<typeof taskWeights>) => {

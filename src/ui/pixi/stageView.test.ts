@@ -188,7 +188,7 @@ describe('stageView', () => {
     match.release('heavy');
     const windup = stageView(match, now + heavyPokeStartupMs * 0.6);
     expect(windup.me.pose).toBe('heavy-windup');
-    expect(windup.me.x).toBeLessThan(baseMeX);
+    expect(windup.me.x).toBeGreaterThan(baseMeX);
     expect(windup.me.aura).toBeGreaterThan(0.3);
 
     now += heavyPokeStartupMs;
@@ -239,24 +239,28 @@ describe('stageView', () => {
     rushMatch.press('offense', rnow);
     rushMatch.release('offense');
     expect(rushMatch.cutInKind).toBe('sweepCombo');
-    const hit1 = stageView(rushMatch, rnow + timing.cutIn * 0.2);
+    const at = (frac: number) => stageView(rushMatch, rnow + timing.sweepCutIn * frac);
+    const hit1 = at(0.12);
     expect(hit1.me.pose).toBe('light');
     expect(hit1.vfx.some((fx) => fx.kind === 'thrust')).toBe(true);
-    const hit2 = stageView(rushMatch, rnow + timing.cutIn * 0.4);
-    const launch = stageView(rushMatch, rnow + timing.cutIn * 0.56);
-    expect(launch.foe.pose).toBe('down');
+    const hit2 = at(0.2);
+    const launch = at(0.31);
+    // Still tumbling, not yet lying down.
+    expect(launch.foe.pose).toBe('reel');
     expect(launch.foe.y).toBeLessThan(-20);
-    const hit3 = stageView(rushMatch, rnow + timing.cutIn * 0.7);
+    expect(launch.vfx.some((fx) => fx.kind === 'screenSlash')).toBe(true);
+    expect(launch.vfx.some((fx) => fx.kind === 'impact' && fx.big)).toBe(true);
+    const hit3 = at(0.45);
     expect(hit3.me.pose).toBe('sweep');
-    expect(hit3.foe.y).toBeLessThan(-10);
+    expect(hit3.foe.y).toBeLessThan(-100);
     expect(hit3.speedlines).toBeGreaterThan(0.5);
     expect(hit3.darkness).toBeGreaterThan(0.4);
-    expect(hit3.vfx.some((fx) => fx.kind === 'screenSlash')).toBe(true);
-    expect(hit3.vfx.some((fx) => fx.kind === 'impact' && fx.big)).toBe(true);
-    const bounce = stageView(rushMatch, rnow + timing.cutIn * 0.72);
-    const oki = stageView(rushMatch, rnow + timing.cutIn * 0.9);
-    const end = stageView(rushMatch, rnow + timing.cutIn);
-
+    // Half a second in the air before the landing.
+    expect(at(0.6).foe.y).toBeLessThan(-40);
+    const bounce = at(0.72);
+    expect(bounce.foe.pose).toBe('down');
+    const oki = at(0.92);
+    const end = at(1);
     // Foe launches and skids monotonically rightward, never reversing left.
     expect(launch.foe.x).toBeGreaterThan(hit2.foe.x);
     expect(bounce.foe.x).toBeGreaterThan(launch.foe.x);
@@ -365,6 +369,10 @@ describe('stageView', () => {
     expect(at('reversal', false, 350).foe.pose).toBe('reversal');
     expect(at('reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
     expect(at('reversalWhiff', true, 780).foePunishable).toBe(true);
+    const dpBlock = at('reversalWhiff', true, 400);
+    expect(dpBlock.me.pose).toBe('guard');
+    expect(dpBlock.meHitFlash).toBe(0);
+    expect(dpBlock.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
     expect(at('jumpCaught', true, 400).me.pose).toBe('heavy');
     expect(at('teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
     const jabBlock = at('jabHit', false, 400);
@@ -479,4 +487,12 @@ describe('stageView', () => {
     expect(hit.foe.pose).toBe('reel');
     expect(hit.foe.y).toBeLessThan(0);
   });
+});
+
+it('keeps the foe where a blocked reversal put it, whether or not the punish lands', () => {
+  const held = 358;
+  for (const confirmed of [true, false]) {
+    expect(projectShimmyOutcome('reversalWhiff', confirmed, confirmed ? 'read' : 'miss', 0, 100).foe.x).toBeCloseTo(held, 0);
+  }
+  expect(projectShimmyOutcome('reversalWhiff', false, 'miss', 1, 100).foe.x).toBeCloseTo(420, 0);
 });

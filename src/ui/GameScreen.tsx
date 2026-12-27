@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
-import { keiseiReach, type TaskKind } from '../core/neutral';
+import type { TaskKind } from '../core/neutral';
 import { assistFor, type OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
@@ -58,6 +58,29 @@ interface Props {
   buttonLayout: ButtonLayout;
   hints: boolean;
   onToggleHints: () => void;
+}
+
+/** What can be done before anyone is knocked down, one situation per line. */
+const neutralMoves: readonly [string, string][] = [
+  ['飛んできた', '▼＋強で落とす'],
+  ['突っ込んできた', '弱で止める'],
+  ['大振りをスカした', '◀→強で差し返す'],
+  ['何もないとき', '◀▶で間合い／弱・強で牽制'],
+  ['返した・当たった', '追が光ったら押して攻める'],
+];
+
+function NeutralGuide() {
+  return (
+    <dl className="neutral-guide">
+      <div className="neutral-guide-title">立ち回りでできること</div>
+      {neutralMoves.map(([when, then]) => (
+        <div key={when} className="neutral-move">
+          <dt>{when}</dt>
+          <dd>{then}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 export function GameScreen({
@@ -199,7 +222,10 @@ export function GameScreen({
     } else if (event.type === 'shimmyBait') {
       const obs = event.prompt.observation;
       if (obs === 'parryWhiff') play('parry', { gain: 0.65, rate: 0.9 });
-      else if (obs === 'reversalWhiff') play('reversal', { gain: 0.78 });
+      else if (obs === 'reversalWhiff') {
+        play('reversal', { gain: 0.78 });
+        play('soft', { delaySec: 0.16 });
+      }
       else play('whiffSwing');
       addJuice({ trauma: 0.25, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.14 });
     } else if (event.type === 'decided') {
@@ -304,8 +330,7 @@ export function GameScreen({
           }
           prevOffenseOpenRef.current = offenseOpen;
 
-          const roundLen = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
-          const leftMs = match.roundEndsAt === 0 ? roundLen : match.roundEndsAt - nowMs;
+          const leftMs = match.roundEndsAt === 0 ? match.roundLengthMs : match.roundEndsAt - nowMs;
           const sec = Math.max(0, Math.ceil(leftMs / 1000));
           if (sec !== prevCountdownSecRef.current) {
             if (prevCountdownSecRef.current !== null && sec >= 1 && sec <= 5) {
@@ -375,8 +400,7 @@ export function GameScreen({
     slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
   const hasDelayed = match.level.optionIds.includes('delayed');
   const read = decision?.verdict === 'read';
-  const roundLength = timing.round + (match.level.id === 'intro' ? timing.introBonusTime : 0);
-  const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? roundLength : match.roundEndsAt - now;
+  const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? match.roundLengthMs : match.roundEndsAt - now;
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
 
   const rawView = stageView(match, visualNow);
@@ -450,7 +474,8 @@ export function GameScreen({
       return false;
     }
     if (offenseLit && !offenseOutOfGauge) return control === 'offense';
-    return control === 'light' && match.canPokeNow(now) && match.distance <= keiseiReach;
+    // No attack lights up for range: judging the distance is the player's job, for both pokes alike.
+    return false;
   };
   const decideDims: Control[] = hasDelayed
     ? ['up', 'down', 'forward', 'offense']
@@ -482,9 +507,9 @@ export function GameScreen({
     banner = (
       <div className={showScout ? 'banner with-scout' : 'banner'}>
         <span className="banner-en">いざ尋常に</span>
-        <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
+        <span className="banner-ja">{roundKanji[match.round] ?? match.round}本目</span>
         {showScout && (
-          <div className="scout-card" role="status">
+          <div className="scout-card with-guide" role="status">
             <span className="scout-title">相手の癖</span>
             <div className="scout-rows">
               {match.slots.map((s) => {
@@ -501,6 +526,7 @@ export function GameScreen({
                 );
               })}
             </div>
+            <NeutralGuide />
             <button
               className="button primary scout-start"
               autoFocus
@@ -531,14 +557,14 @@ export function GameScreen({
 
   return (
     <div className="game">
-      {/* === Samurai Fighting-Game Top Battle Bar (Score + 3-Bar Chase Gauge + Clue Board) === */}
+      {/* === Samurai Fighting-Game Top Battle Bar (Score + Chase Gauge + Clue Board) === */}
       <header className="battle-bar">
         <div className="bar-wing left">
           <div className="bar-meta">
             <span className="fighter-tag p1">
               己 <small>YOU</small>
             </span>
-            <span className="round-orbs" aria-label={`第 ${match.round} / ${config.rounds} 戦`}>
+            <span className="round-orbs" aria-label={`${config.rounds}本中の${match.round}本目`}>
               {Array.from({ length: config.rounds }, (_, i) => (
                 <i
                   key={i}
@@ -752,7 +778,7 @@ export function GameScreen({
             {shimmyPrompt.observation === 'parryWhiff'
               ? 'パリィ空振り！ → 投でパニカン！'
               : shimmyPrompt.observation === 'reversalWhiff'
-                ? '無敵スカり！ → 強で確反！'
+                ? '無敵をガード！ → 強で確反！'
                 : '投げスカり！ → 強で確反！'}
           </span>
           <div className="limit-track">

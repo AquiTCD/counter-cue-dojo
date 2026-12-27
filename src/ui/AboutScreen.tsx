@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { loadLogs } from '../storage';
+import { clearRecords } from '../storage';
 import { play, unlockAudio } from './audio';
 
 const sections: { title: string; body: string }[] = [
@@ -26,16 +26,17 @@ const sections: { title: string; body: string }[] = [
 ];
 
 export function AboutScreen({ onClose }: { onClose: () => void }) {
-  const [copied, setCopied] = useState('');
-  const copy = async () => {
+  // Deleting cannot be undone, so it takes a second, separate press.
+  const [asking, setAsking] = useState(false);
+  const [status, setStatus] = useState('');
+  const press = (action: () => void) => () => {
     unlockAudio();
     play('uiClick');
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(loadLogs(window.localStorage)));
-      setCopied('コピーしました');
-    } catch {
-      setCopied('コピーできませんでした');
-    }
+    action();
+  };
+  const remove = () => {
+    setAsking(false);
+    setStatus(clearRecords(window.localStorage) ? '削除しました' : '削除できませんでした');
   };
 
   return (
@@ -54,22 +55,37 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
           ))}
         </dl>
         <div className="panel-foot row">
-          <button className="button subtle" onClick={copy}>
-            対戦ログをコピー（JSON）
-          </button>
-          <button
-            className="button primary"
-            onClick={() => {
-              unlockAudio();
-              play('uiClick');
-              onClose();
-            }}
-          >
-            もどる
-          </button>
-          <span className="copy-status" role="status">
-            {copied}
-          </span>
+          {asking ? (
+            <>
+              <button className="button subtle" onClick={press(() => setAsking(false))}>
+                やめる
+              </button>
+              <button className="button subtle danger" onClick={press(remove)}>
+                削除する
+              </button>
+              <span className="copy-status" role="status">
+                成績と推移がすべて消えます
+              </span>
+            </>
+          ) : (
+            <>
+              <button
+                className="button subtle"
+                onClick={press(() => {
+                  setStatus('');
+                  setAsking(true);
+                })}
+              >
+                稽古の記録を削除
+              </button>
+              <button className="button primary" onClick={press(onClose)}>
+                もどる
+              </button>
+              <span className="copy-status" role="status">
+                {status}
+              </span>
+            </>
+          )}
         </div>
       </div>
     </div>

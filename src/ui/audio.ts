@@ -99,7 +99,8 @@ export function setSoundEnabled(on: boolean): void {
   enabled = on;
 }
 
-function analyzeBuffer(buffer: AudioBuffer): LoadedSample {
+/** Null for a clip with nothing audible in it: some generated files came out empty. */
+export function analyzeBuffer(buffer: AudioBuffer): LoadedSample | null {
   const silenceThreshold = 0.02;
   let firstActive = buffer.length;
   let peak = 0;
@@ -112,6 +113,8 @@ function analyzeBuffer(buffer: AudioBuffer): LoadedSample {
       if (i < firstActive && abs >= silenceThreshold) firstActive = i;
     }
   }
+
+  if (peak < silenceThreshold) return null;
 
   const offsetSec = firstActive < buffer.length ? firstActive / buffer.sampleRate : 0;
   // Normalize loudness across generated clips while capping boost so quiet sounds stay clean.
@@ -129,7 +132,8 @@ function startPreload(ctx: AudioContext): void {
       .then((resp) => (resp.ok ? resp.arrayBuffer() : null))
       .then((buf) => (buf ? ctx.decodeAudioData(buf) : null))
       .then((decoded) => {
-        if (decoded) samples[name] = analyzeBuffer(decoded);
+        const sample = decoded && analyzeBuffer(decoded);
+        if (sample) samples[name] = sample;
       })
       .catch(() => {
         // Keep the oscillator fallback silently if a sample fails to load or decode.

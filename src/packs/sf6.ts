@@ -11,7 +11,7 @@ const row = (meaty: Cell, delayed: Cell, throwCell: Cell, shimmy: Cell): Record<
 
 export const sf6: Pack = {
   id: 'sf6-offense',
-  version: 4,
+  version: 5,
   adaptations: [
     { option: 'throw', from: ['guard', 'mash', 'fuzzyMash'], to: ['delayTech'], trigger: 'repeat' },
     { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'], trigger: 'big' },
@@ -120,7 +120,7 @@ export const observationLabels: Record<string, string> = {
   jabHit: '最速暴れをガードさせられた',
   lateJab: '遅れて小技を振ってきた',
   reversal: '無敵暴れを食らった',
-  reversalWhiff: '無敵暴れがスカった',
+  reversalWhiff: '無敵暴れをガードした',
   jumpCaught: '飛びを打撃で落とした',
   jumped: '飛ばれた',
   jumpedAway: '飛んで逃げられた',

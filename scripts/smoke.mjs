@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Runtime smoke test: drives a real (headless) browser through both first-run paths (skipping the
 // tutorial: Title -> HowTo -> Setup -> a few seconds of play; completing it: every step, then HowTo -> Setup),
+// plus a custom match through to its result,
 // and fails if the Pixi stage never renders, a path stalls, or the page logs any error. This is
 // the check mise run check can't do on its own (tsc/vitest/vite build never execute in a browser).
 //
@@ -52,14 +53,9 @@ async function skipPath() {
 async function completePath() {
   const page = await firstVisit();
   await click(page, 'はじめる');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('u'); // a wrong input stays on the step and explains
+  await page.locator('.controls:not(.locked)').waitFor(); // the opening cut-in
+  await page.keyboard.press('j'); // a wrong input stays on the step and explains
   await page.locator('.tutorial-hint').waitFor();
-  await page.keyboard.down('s');
-  await page.keyboard.press('i');
-  await page.keyboard.up('s');
-  await page.keyboard.press('k');
-  await page.locator('.controls:not(.locked)').waitFor(); // the cut-in has played out
   await page.keyboard.press('u');
   await click(page, '次へ');
   await page.keyboard.press('j');
@@ -68,6 +64,30 @@ async function completePath() {
   await click(page, '次へ');
   await page.keyboard.press('a');
   await page.keyboard.press('i');
+  await click(page, '次へ');
+  await click(page, '次へ'); // on to the second half
+  await page.keyboard.down('s');
+  await page.keyboard.press('i');
+  await page.keyboard.up('s');
+  await page.keyboard.press('k');
+  await click(page, '次へ');
+  await page.keyboard.press('u'); // rush stop
+  await click(page, '次へ');
+  await page.keyboard.press('k');
+  await click(page, '次へ');
+  await page.keyboard.press('a'); // step back, then punish
+  await page.keyboard.press('i');
+  await click(page, '次へ');
+  await page.keyboard.press('k');
+  await click(page, '次へ');
+  await click(page, '次へ'); // on to the pokes
+  await page.keyboard.press('u');
+  await click(page, '次へ');
+  await page.keyboard.press('k');
+  await click(page, '次へ');
+  await page.keyboard.press('i');
+  await click(page, '次へ');
+  await page.keyboard.press('k');
   await click(page, '次へ');
   await click(page, '稽古へ進む');
   await click(page, 'わかった'); // completing the tutorial does not stand in for the how-to
@@ -79,14 +99,29 @@ async function completePath() {
   return true;
 }
 
+// A custom match runs to its result, which says it is not recorded and offers no share.
+async function customPath() {
+  const page = await firstVisit();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await click(page, 'カスタム');
+  await click(page, '1本');
+  await click(page, '30秒');
+  await click(page, '始め');
+  await click(page, '開始');
+  await page.getByText('カスタム：記録に残りません').waitFor({ timeout: 90_000 });
+  return (await page.getByRole('link', { name: 'Xでシェア' }).count()) === 0;
+}
+
 try {
   const skip = await skipPath();
   const completed = await completePath();
+  const customUnrecorded = await customPath();
 
-  const result = { url, ...skip, completed, consoleErrors, pageErrors };
+  const result = { url, ...skip, completed, customUnrecorded, consoleErrors, pageErrors };
   console.log(JSON.stringify(result, null, 2));
 
-  const ok = skip.canvasCount > 0 && skip.svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;
+  const ok = customUnrecorded && skip.canvasCount > 0 && skip.svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;
   if (!ok) {
     console.error('SMOKE TEST FAILED: Pixi did not render cleanly (see fields above).');
     process.exitCode = 1;

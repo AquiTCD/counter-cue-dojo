@@ -17,18 +17,21 @@ import {
   type NeutralTask,
   type TaskKind,
 } from './neutral';
+import { levelFor, type CustomRules } from './presets';
 import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
 import { judgeShimmyConfirm } from './shimmy';
 import { Spacing } from './spacing';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
 
-export const maxOffenseGauge = 3;
+export const maxOffenseGauge = 2;
 export const offenseEmptyLockMs = 520;
 
 export const timing = {
   roundStart: 1500,
   round: 90_000,
   cutIn: 760,
+  /** The knockdown combo runs longer, so the foe is seen floating before it lands. */
+  sweepCutIn: 1200,
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
   afterTask: 700,
   decide: 1800,
@@ -54,6 +57,8 @@ export type CutInKind = 'antiairDash' | 'sweepCombo' | 'guardString';
 
 /** All neutral task counters route to Slot A (knockdown oki). */
 const routeSlot: Record<TaskKind, string> = { jump: 'A', rush: 'A', whiff: 'A' };
+export const cutInMs = (kind: CutInKind | null): number => (kind === 'sweepCombo' ? timing.sweepCutIn : timing.cutIn);
+
 const routeCutIn: Record<TaskKind, CutInKind> = {
   jump: 'antiairDash',
   rush: 'sweepCombo',
@@ -83,6 +88,8 @@ export interface MatchConfig {
   rounds: number;
   tempo: Tempo;
   seed: number;
+  /** Free-form practice rules; a match with them is never recorded. */
+  custom?: CustomRules;
 }
 
 export interface Decision {
@@ -144,7 +151,7 @@ export class Match {
   neutralMisses = 0;
   /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
   offenseWindowUntil: number | null = null;
-  /** 3-bar chase gauge: self-initiated pokes spend 1 bar; neutral task counters are free and restore +1. */
+  /** Chase gauge: self-initiated pokes spend 1 bar; neutral task counters are free and restore +1. */
   offenseGauge = maxOffenseGauge;
   lastOffenseEmptyAt = -Infinity;
   /** Active shimmy punish-confirm prompt when a bait catches throw/parry/reversal whiff. */
@@ -199,8 +206,7 @@ export class Match {
     readonly config: MatchConfig,
     now: number,
   ) {
-    const level = pack.levels.find((l) => l.id === config.levelId);
-    if (!level) throw new Error(`unknown level: ${config.levelId}`);
+    const level = levelFor(pack, config);
     this.level = level;
     this.rng = mulberry32(config.seed);
     this.slots = slotsFor(pack, config.rounds);
@@ -250,8 +256,7 @@ export class Match {
   }
 
   private startRound(now: number): void {
-    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
-    this.roundEndsAt = now + timing.round + bonus;
+    this.roundEndsAt = now + this.roundLengthMs;
     // Fresh distance curve each round; only this reset carries no memory of the last round.
     this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
     this.playerDistanceOffset = 0;
@@ -265,6 +270,12 @@ export class Match {
     this.shimmyPrompt = null;
     this.pendingShimmy = null;
     this.enterNeutral(now);
+  }
+
+  /** How long each round lasts, in ms. */
+  get roundLengthMs(): number {
+    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
+    return (this.config.custom?.roundMs ?? timing.round) + bonus;
   }
 
   /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
@@ -308,7 +319,8 @@ export class Match {
 
   /** Player walk direction during neutral: -1 forward (closing), 1 back (retreating), 0 still. */
   get moveDir(): -1 | 0 | 1 {
-    if (this.phase !== 'neutral' || this.isCrouching) return 0;
+    // Planted while the chase window is open: walking off would chase from out of reach.
+    if (this.phase !== 'neutral' || this.isCrouching || this.offenseWindowUntil !== null) return 0;
     const forward = this.gate.held('forward');
     const back = this.gate.held('back');
     if (forward && !back) return -1;
@@ -518,7 +530,7 @@ export class Match {
 
   /** Draws the next task's kind and wind-up length now, before it's shown, and schedules it. */
   private scheduleUpcoming(now: number, gapOverride?: number): void {
-    const kind = pickTaskKind(this.rng, this.distance);
+    const kind = pickTaskKind(this.rng, this.distance, this.config.custom?.taskKinds);
     const windupMs = drawWindupMs(kind, this.rng);
     const gap = gapOverride ?? nextTaskGap(this.rng, this.config.tempo);
     this.upcomingTaskInfo = { kind, at: now + gap, windupMs };
@@ -562,7 +574,8 @@ export class Match {
     } else {
       if (this.task) {
         if (now - this.task.shownAt >= this.taskLimitFor(this.task.kind)) this.finishTask('miss', now, 'late');
-      } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at) {
+      } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at && this.pendingHeavyPoke === null) {
+        // Held until a heavy poke has landed, so the two bodies never cross mid-step.
         this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
         this.taskShownAt = now;
         this.upcomingTaskInfo = null;
@@ -587,7 +600,7 @@ export class Match {
     );
   }
 
-  /** Whether a fresh heavy press right now can start a long-range heavy poke. */
+  /** Whether a fresh heavy press right now can start a heavy poke. */
   canHeavyPokeNow(now: number): boolean {
     return (
       this.phase === 'neutral' &&
@@ -736,7 +749,7 @@ export class Match {
     this.whiffLockUntil = -Infinity;
     this.whiffLockDurationMs = 0;
     this.pendingHeavyPoke = null;
-    this.decideFrom = Math.max(now + timing.cutIn, this.taskShownAt + timing.afterTask);
+    this.decideFrom = Math.max(now + cutInMs(kind), this.taskShownAt + timing.afterTask);
     this.enter('cutIn', now);
     this.events.push({ type: 'cutIn' });
   }

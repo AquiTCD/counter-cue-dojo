@@ -4,6 +4,7 @@ import { bestOptions } from '../core/judge';
 import type { OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
+import { canDeal } from '../core/scheduler';
 import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
@@ -68,6 +69,8 @@ export function DrillScreen({
     }),
     [levelId, mode, reps, runKey, selectedHabits],
   );
+  // A memory run on such a set would be won by holding one button.
+  const blocked = mode === 'memory' && !canDeal(sf6, drill.level, drill.slots);
   const clock = useRef(0);
   const paused = useRef(false);
   const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
@@ -103,7 +106,10 @@ export function DrillScreen({
     if (event.type === 'shimmyBait') {
       const obs = event.prompt.observation;
       if (obs === 'parryWhiff') play('parry', { gain: 0.65, rate: 0.9 });
-      else if (obs === 'reversalWhiff') play('reversal', { gain: 0.78 });
+      else if (obs === 'reversalWhiff') {
+        play('reversal', { gain: 0.78 });
+        play('soft', { delaySec: 0.16 });
+      }
       else play('whiffSwing');
       addJuice({ trauma: 0.25, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.14 });
     } else if (event.type === 'resolved') {
@@ -285,8 +291,8 @@ export function DrillScreen({
             </div>
 
             <div className="drill-setup-row col">
-              <span className="drill-setup-label">
-                出題する手癖（{selectedHabits.length}種選択中 / 最低2種・{hasDelayedOption ? '4択：遅らせ含む' : '3択：重ね・投げ・シミー'}）
+              <span className={blocked ? 'drill-setup-label blocked' : 'drill-setup-label'} role="status">
+                {blocked ? '1つの手で全部取れる組です。手癖を足してください / ' : ''}出題する手癖（{selectedHabits.length}種選択中 / 最低2種・{hasDelayedOption ? '4択：遅らせ含む' : '3択：重ね・投げ・シミー'}）
               </span>
               <div className="drill-habit-grid">
                 {sf6.habits.map((h) => {
@@ -323,6 +329,7 @@ export function DrillScreen({
             </button>
             <button
               className="button primary large"
+              disabled={blocked}
               onClick={() => {
                 unlockAudio();
                 play('uiConfirm');
@@ -514,7 +521,7 @@ export function DrillScreen({
           </div>
           <div className="drill-timer-bar">
             {/* Shrinks while its hue runs from green through yellow to red. */}
-            <i style={{ width: `${promptRatio * 100}%`, background: `hsl(${Math.round(promptRatio * 130)} 75% 52%)` }} />
+            <i style={{ transform: `scaleX(${promptRatio})`, background: `hsl(${Math.round(promptRatio * 130)} 75% 52%)` }} />
           </div>
         </div>
       )}
@@ -546,7 +553,7 @@ export function DrillScreen({
             {shimmyPrompt.observation === 'parryWhiff'
               ? 'パリィ空振り！ → 投でパニカン！'
               : shimmyPrompt.observation === 'reversalWhiff'
-                ? '無敵スカり！ → 強で確反！'
+                ? '無敵をガード！ → 強で確反！'
                 : '投げスカり！ → 強で確反！'}
           </span>
           <div className="shimmy-bar">
