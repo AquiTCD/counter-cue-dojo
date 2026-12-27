@@ -22,19 +22,20 @@ mise tasks          # コマンド一覧
 | Linux ホストから LAN に HTTPS 公開 | `mise run expose` / `mise run expose:stop` | `dev-expose` が必要。PWA として確認できる |
 | 手元の端末から HTTP 公開 | `mise run dev:lan` | オフライン起動と記録のコピーは使えない |
 
-## 配信 (Cloudflare Pages)
+## 配信 (Cloudflare Workers)
 
 公開 URL: https://counter-cue.solunita.net （`main` への push で本番に反映される）
 
-| 設定 | 値 |
+静的ファイルだけを配信する Worker です。配信フォルダと独自ドメインは `wrangler.jsonc` に書いてあります。
+
+| Workers Builds の設定 | 値 |
 |---|---|
 | ビルドコマンド | `pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm exec vite build` |
-| 出力ディレクトリ | `dist` |
-| 環境変数 | `PNPM_VERSION=11.25.0` |
-| プレビューデプロイ | 無効（ブランチのプレビューは一般公開されるため） |
-| カスタムドメイン | `counter-cue.solunita.net` |
+| デプロイコマンド | `npx wrangler deploy` |
+| 環境変数（ビルド） | `PNPM_VERSION=11.25.0` |
+| プレビュービルド | 無効（ブランチのプレビューは一般公開されるため） |
 | Web Analytics | 有効（「このアプリについて」で告知している） |
 
-- Pages は `mise.toml` を読まないため、版は `.node-version`、`package.json` の `packageManager`、環境変数 `PNPM_VERSION` にも指定する。版を変えるときはすべてそろえる。
+- ビルド環境は `mise.toml` を読まないため、版は `.node-version`、`package.json` の `packageManager`、環境変数 `PNPM_VERSION` にも指定する。版を変えるときはすべてそろえる。
 - 公開後の確認: `node scripts/smoke.mjs <url>` と `node scripts/offline-check.mjs <url>`。
 - 素材の利用条件は [docs/licenses.md](docs/licenses.md)。

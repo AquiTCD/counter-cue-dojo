@@ -31,4 +31,4 @@ mise run expose:stop                                     # プレビュー停止
 
 - `main` を基点に、論理単位ごとの作業ブランチを切ること。
 - `tokon` / `tekken` パックは `feature/tokon-tekken-packs` に分離しています（UI未接続）。
-- リモートは `origin`（GitHub の公開リポジトリ `AquiTCD/counter-cue-dojo`）。`main` への push は Cloudflare Pages の本番（https://counter-cue.solunita.net）に反映されます。
+- リモートは `origin`（GitHub の公開リポジトリ `AquiTCD/counter-cue-dojo`）。`main` への push は Cloudflare Workers の本番（https://counter-cue.solunita.net）に反映されます。

@@ -15,7 +15,7 @@
 - **対象環境**:
   - モバイル横画面の固定ステージ **`844 × 390`**（`ResizeObserver` による等倍スケーリング、縦画面表示時は `.rotate` 案内画面をオーバーレイ表示）
   - オフライン動作対応（Service Worker 事前キャッシュ。フォントも同梱）
-  - 配信先想定: Cloudflare Pages
+  - 配信先: Cloudflare Workers（静的配信。`wrangler.jsonc`）
 - **学習導線**:
   1. `基本ガイド`（4ステップの対話型チュートリアル）
   2. `座学クイズ`（時間無制限・初回自動観察デモ付き）
@@ -334,7 +334,7 @@ mise run expose:stop
 ```
 
 - `vite.config.ts` は `/etc/dev-expose.conf`（または `DEV_EXPOSE_DOMAIN`）から `.dev.<domain>` を読み取って `allowedHosts` に自動追加します。
-- Cloudflare Pages の設定: ビルドコマンド `pnpm exec tsc --noEmit && pnpm exec vite build`、出力ディレクトリ `dist`。
+- Cloudflare Workers の設定: `wrangler.jsonc`（配信フォルダ `dist`、独自ドメイン）。ビルド設定は `README.md`。
 
 ---
 
@@ -342,7 +342,7 @@ mise run expose:stop
 
 ### 8.1 ブランチ
 
-- `main` が基点。作業は論理単位ごとのブランチで行います（リモートは `origin` = GitHub の公開リポジトリ `AquiTCD/counter-cue-dojo`。`main` への push は Cloudflare Pages の本番に反映されます）。
+- `main` が基点。作業は論理単位ごとのブランチで行います（リモートは `origin` = GitHub の公開リポジトリ `AquiTCD/counter-cue-dojo`。`main` への push は Cloudflare Workers の本番に反映されます）。
 - `tokon` / `tekken` パックは `feature/tokon-tekken-packs` にあり、`main` には未統合です。設計メモは `.scratch/fighting-genres/notes.md` を参照。
 
 ### 8.2 既知の検討事項・未着手タスク

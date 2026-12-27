@@ -1,0 +1,10 @@
+// Cloudflare Workers (static assets only). `main` is built and deployed by Workers Builds.
+{
+  "name": "counter-cue-dojo",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "counter-cue.solunita.net", "custom_domain": true }],
+  // Only the custom domain serves the app.
+  "workers_dev": false,
+  "preview_urls": false
+}
