@@ -9,17 +9,16 @@ export type DrillMode = 'reflex' | 'memory';
 export type DrillPhase = 'scout' | 'prompt' | 'shimmyConfirm' | 'result' | 'done';
 export type DrillPresetId = 'basic' | 'standard' | 'full';
 
-export const drillPresets: Record<DrillPresetId, { label: string; habitIds: readonly string[] }> = {
-  basic: { label: '初級セット', habitIds: ['guard', 'delayTech', 'mash', 'reversal'] },
-  standard: { label: '中級セット', habitIds: ['guard', 'delayTech', 'mash', 'reversal', 'fuzzyMash', 'parry'] },
+export const drillPresets: Record<DrillPresetId, { label: string; short: string; habitIds: readonly string[] }> = {
+  basic: { label: '初級セット', short: '初級', habitIds: ['guard', 'delayTech', 'mash', 'reversal'] },
+  standard: { label: '中級セット', short: '中級', habitIds: ['guard', 'delayTech', 'mash', 'reversal', 'fuzzyMash', 'parry'] },
   full: {
-    label: '上級セット',
+    label: '上級セット', short: '上級',
     habitIds: ['guard', 'delayTech', 'mash', 'reversal', 'fuzzyMash', 'parry', 'fastJump', 'fuzzyJump'],
   },
 };
 
 export const drillTiming = {
-  scout: 1900,
   promptByLevel: {
     intro: 2400,
     middle: 2000,
@@ -147,7 +146,7 @@ export class Drill {
     }
     this.slots = pack.slots;
     this.rng = mulberry32(seed);
-    this.targetReps = targetReps ?? (mode === 'reflex' ? 20 : 15);
+    this.targetReps = targetReps ?? 20;
     this.phaseStartedAt = now;
 
     if (mode === 'memory') {
@@ -228,11 +227,14 @@ export class Drill {
     this.gate.release(control);
   }
 
+  /** Leaves the memory mode's opening briefing, which waits for the player. */
+  begin(now: number): void {
+    if (this.phase === 'scout') this.beginNextPrompt(now);
+  }
+
   tick(now: number): void {
     const elapsed = now - this.phaseStartedAt;
-    if (this.phase === 'scout' && elapsed >= drillTiming.scout) {
-      this.beginNextPrompt(now);
-    } else if (this.phase === 'prompt' && elapsed >= this.promptLimitMs()) {
+    if (this.phase === 'prompt' && elapsed >= this.promptLimitMs()) {
       this.submitOption(null, null, now);
     } else if (this.phase === 'shimmyConfirm' && this.shimmyPrompt && now >= this.shimmyPrompt.deadlineAt) {
       this.resolveShimmy(null, now);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { Drill, drillPresets, drillTiming } from './drill';
+import { Drill, drillPresets } from './drill';
 import { bestOptions } from './judge';
 import type { Control } from '../input/gate';
 
@@ -145,8 +145,10 @@ describe('Drill (memory mode)', () => {
     expect(drill.slotHistory('A')).toHaveLength(1);
     expect(drill.slotHistory('B')).toHaveLength(1);
 
-    let now = drillTiming.scout + 10;
-    drill.tick(now);
+    drill.tick(600_000);
+    expect(drill.phase).toBe('scout'); // waits for the player
+    let now = 600_000;
+    drill.begin(now);
     expect(drill.phase).toBe('prompt');
 
     let step = 0;

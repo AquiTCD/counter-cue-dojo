@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { initialMix, Quiz, type Mix } from '../core/quiz';
 import { sf6 } from '../packs/sf6';
-import { adviceText, reasonText } from './quizText';
+import { choiceNote, reasonText, takeaways } from './quizText';
 
 const intro = sf6.levels[0]!;
 
@@ -17,27 +17,29 @@ function turnOf(option: 'meaty' | 'throw' | 'shimmy', habit: string, mix: Mix = 
   throw new Error(habit);
 }
 
-describe('advice after a choice', () => {
-  test('puts a best choice that missed down to the odds, not to chance', () => {
-    const text = adviceText(sf6, intro, turnOf('shimmy', 'guard'));
-    expect(text).toContain('ガード（28%）には△。それでも平均ではこの手が一番');
-    expect(text).not.toContain('判断は正解');
-    expect(text).not.toContain('たまたま');
-    expect(adviceText(sf6, intro, turnOf('shimmy', 'mash'))).toContain('最速暴れ（29%）には×');
+describe('what to take away from a choice', () => {
+  test('says when to take the best option', () => {
+    expect(takeaways(sf6, intro, initialMix(intro))).toEqual([{ when: '投げ抜け・無敵暴れ（計43%）', then: 'シミー' }]);
   });
 
-  test('explains every option that ties for best', () => {
+  test('gives one pair to every option that ties for best', () => {
     const mix: Mix = { guard: 0.5, delayTech: 0, mash: 0.5, reversal: 0 };
-    expect(adviceText(sf6, intro, turnOf('meaty', 'guard', mix))).toBe(
-      '重ね打撃は最速暴れ（50%）に◎、投げはガード・最速暴れ（計100%）に○。どちらも期待値1.0。ガード（50%）には△。それでも平均では一番の手',
-    );
+    expect(takeaways(sf6, intro, mix)).toEqual([
+      { when: '最速暴れ（50%）', then: '重ね打撃' },
+      { when: 'ガード・最速暴れ（計100%）', then: '投げ' },
+    ]);
   });
 
-  test('points to the better option without grading the player', () => {
-    const text = adviceText(sf6, intro, turnOf('meaty', 'guard'));
-    expect(text).toContain('シミー');
-    expect(text).toContain('0.4');
-    expect(text).not.toContain('平均ではこの手が一番');
+  test('joins options that answer the same situation', () => {
+    const mix: Mix = { guard: 0, delayTech: 0.7, mash: 0.3, reversal: 0 };
+    const advanced = sf6.levels[2]!;
+    expect(takeaways(sf6, advanced, mix)).toEqual([{ when: '投げ抜け（70%）', then: '遅らせ打撃・シミー' }]);
+  });
+
+  test('keeps the note on the choice to one short line', () => {
+    expect(choiceNote(sf6, intro, turnOf('meaty', 'guard'))).toBe('期待値0.6が一番。選んだ重ね打撃は0.4');
+    expect(choiceNote(sf6, intro, turnOf('shimmy', 'guard'))).toBe('期待値0.6で一番の手。外れても続けて正解');
+    expect(choiceNote(sf6, intro, turnOf('shimmy', 'delayTech'))).toBe('期待値0.6で一番の手。読みどおり');
   });
 });
 

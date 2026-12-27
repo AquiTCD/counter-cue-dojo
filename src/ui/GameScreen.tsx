@@ -514,6 +514,17 @@ export function GameScreen({
                 );
               })}
             </div>
+            <button
+              className="button primary scout-start"
+              autoFocus
+              onClick={() => {
+                unlockAudio();
+                play('uiConfirm');
+                match.begin(clock.current);
+              }}
+            >
+              開始
+            </button>
           </div>
         )}
       </div>

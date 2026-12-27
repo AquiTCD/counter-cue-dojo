@@ -42,6 +42,7 @@ async function skipPath() {
   await click(page, 'もどる');
   await page.getByText('稽古を始める').click();
   await click(page, '始め');
+  await click(page, '開始');
   await page.waitForTimeout(3000); // well into neutral, several task cycles
   const canvasCount = await page.locator('.pixi-stage canvas').count();
   const svgFallbackCount = await page.locator('svg.fighter').count();

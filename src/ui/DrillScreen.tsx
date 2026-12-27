@@ -64,6 +64,7 @@ export function DrillScreen({
   const defaultPreset: DrillPresetId = levelId === 'intro' ? 'basic' : levelId === 'middle' ? 'standard' : 'full';
   const [stage, setStage] = useState<'setup' | 'running'>('setup');
   const [mode, setMode] = useState<DrillMode>('reflex');
+  const [reps, setReps] = useState(20);
   const [selectedHabits, setSelectedHabits] = useState<string[]>(() => [...drillPresets[defaultPreset].habitIds]);
   const [showMemoryStrip, setShowMemoryStrip] = useState(hintsOn);
   const [runKey, setRunKey] = useState(0);
@@ -71,11 +72,11 @@ export function DrillScreen({
   // One id per run, fixed with the set it was started with.
   const { drill, runId, preset } = useMemo(
     () => ({
-      drill: new Drill(sf6, levelId, mode, (Date.now() ^ (runKey * 0x9e3779b1)) >>> 0, 0, undefined, selectedHabits),
+      drill: new Drill(sf6, levelId, mode, (Date.now() ^ (runKey * 0x9e3779b1)) >>> 0, 0, reps, selectedHabits),
       runId: newRunId(),
       preset: detectPreset(selectedHabits),
     }),
-    [levelId, mode, runKey, selectedHabits],
+    [levelId, mode, reps, runKey, selectedHabits],
   );
   const clock = useRef(0);
   const paused = useRef(false);
@@ -226,7 +227,7 @@ export function DrillScreen({
                     setMode('reflex');
                   }}
                 >
-                  型打ち（20本）
+                  型打ち
                 </button>
                 <button
                   className={mode === 'memory' ? 'button selected' : 'button'}
@@ -237,8 +238,23 @@ export function DrillScreen({
                     setMode('memory');
                   }}
                 >
-                  記憶連戦（15本）
+                  記憶連戦
                 </button>
+                <span className="drill-setup-label drill-reps-label">本数</span>
+                {[10, 20].map((count) => (
+                  <button
+                    key={count}
+                    className={reps === count ? 'button selected' : 'button'}
+                    aria-pressed={reps === count}
+                    onClick={() => {
+                      unlockAudio();
+                      play('uiClick');
+                      setReps(count);
+                    }}
+                  >
+                    {count}本
+                  </button>
+                ))}
                 {mode === 'memory' && (
                   <button
                     className={`button drill-cheat-toggle ${showMemoryStrip ? 'selected' : ''}`}
@@ -271,7 +287,7 @@ export function DrillScreen({
                         setSelectedHabits([...p.habitIds]);
                       }}
                     >
-                      {p.label}（{p.habitIds.length}種）
+                      {p.short}（{p.habitIds.length}種）
                     </button>
                   );
                 })}
@@ -455,7 +471,7 @@ export function DrillScreen({
           <span className="banner-en">記憶連戦</span>
           <span className="banner-ja">事前偵察</span>
           <div className="scout-card" role="status">
-            <span className="scout-title">重ね打撃への初動反応を覚えろ（ボタンで開始）</span>
+            <span className="scout-title">重ね打撃への初動反応を覚えろ</span>
             <div className="scout-rows">
               {drill.slots.map((s) => {
                 const seen = drill.scout[s.id];
@@ -474,6 +490,17 @@ export function DrillScreen({
                 );
               })}
             </div>
+            <button
+              className="button primary scout-start"
+              autoFocus
+              onClick={() => {
+                unlockAudio();
+                play('uiConfirm');
+                drill.begin(clock.current);
+              }}
+            >
+              開始
+            </button>
           </div>
         </div>
       )}
@@ -498,10 +525,8 @@ export function DrillScreen({
             )}
           </div>
           <div className="drill-timer-bar">
-            <i
-              className={promptRatio < 0.3 ? 'urgent' : ''}
-              style={{ width: `${promptRatio * 100}%` }}
-            />
+            {/* Shrinks while its hue runs from green through yellow to red. */}
+            <i style={{ width: `${promptRatio * 100}%`, background: `hsl(${Math.round(promptRatio * 130)} 75% 52%)` }} />
           </div>
         </div>
       )}

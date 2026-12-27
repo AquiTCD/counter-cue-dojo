@@ -80,6 +80,7 @@ function runBot(
 
   for (let i = 0; i < limit && match.phase !== 'matchResult'; i++) {
     now += step;
+    match.begin(now);
     match.tick(now);
 
     if (match.phase === 'neutral' && match.task) {

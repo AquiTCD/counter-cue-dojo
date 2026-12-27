@@ -92,6 +92,7 @@ describe('round end and pause', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
     match.press('down', now);
+    match.begin(now);
     while (match.task === null) match.tick((now += 10));
     match.task!.kind = 'jump';
     match.press('heavy', now);
@@ -101,6 +102,7 @@ describe('round end and pause', () => {
   test('holding back through the punish counts', () => {
     const match = new Match(sf6, config, 0);
     let now = 0;
+    match.begin(now);
     while (match.task === null) match.tick((now += 10));
     match.press('back', now);
     match.task = { ...match.task!, kind: 'whiff', backed: false };

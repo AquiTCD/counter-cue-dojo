@@ -27,7 +27,6 @@ export const offenseEmptyLockMs = 520;
 
 export const timing = {
   roundStart: 1500,
-  roundStartScout: 2800,
   round: 90_000,
   cutIn: 760,
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
@@ -123,6 +122,8 @@ const optionFor: Partial<Record<Control, OptionId>> = {
 };
 
 /** A whole match, driven by an externally supplied game clock in milliseconds. */
+const briefingHoldMs = 400;
+
 export class Match {
   readonly level: Level;
   readonly slots: Slot[];
@@ -243,9 +244,27 @@ export class Match {
     return this.activeCutInKind;
   }
 
-  /** Duration (ms) for round start banner (Round 1 stays longer for the opening scout briefing). */
-  roundStartDuration(): number {
-    return this.round === 1 ? timing.roundStartScout : timing.roundStart;
+  /** Leaves the opening scout briefing. Later rounds start by themselves. */
+  begin(now: number): void {
+    if (this.phase === 'roundStart' && this.round === 1) this.startRound(now);
+  }
+
+  private startRound(now: number): void {
+    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
+    this.roundEndsAt = now + timing.round + bonus;
+    // Fresh distance curve each round; only this reset carries no memory of the last round.
+    this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
+    this.playerDistanceOffset = 0;
+    this.neutralElapsedMs = 0;
+    this.offenseGauge = maxOffenseGauge;
+    this.offenseWindowCost = 0;
+    this.whiffLockUntil = -Infinity;
+    this.whiffLockDurationMs = 0;
+    this.pendingHeavyPoke = null;
+    this.lastPlayerAction = null;
+    this.shimmyPrompt = null;
+    this.pendingShimmy = null;
+    this.enterNeutral(now);
   }
 
   /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
@@ -357,23 +376,8 @@ export class Match {
     const elapsed = now - this.phaseStartedAt;
     switch (this.phase) {
       case 'roundStart':
-        if (elapsed >= this.roundStartDuration()) {
-          const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
-          this.roundEndsAt = now + timing.round + bonus;
-          // Fresh distance curve each round; only this reset carries no memory of the last round.
-          this.spacing = new Spacing(this.config.seed ^ (this.round * 0x1000193));
-          this.playerDistanceOffset = 0;
-          this.neutralElapsedMs = 0;
-          this.offenseGauge = maxOffenseGauge;
-          this.offenseWindowCost = 0;
-          this.whiffLockUntil = -Infinity;
-          this.whiffLockDurationMs = 0;
-          this.pendingHeavyPoke = null;
-          this.lastPlayerAction = null;
-          this.shimmyPrompt = null;
-          this.pendingShimmy = null;
-          this.enterNeutral(now);
-        }
+        // The first round carries the scout briefing, so it waits for the player.
+        if (this.round > 1 && elapsed >= timing.roundStart) this.startRound(now);
         break;
       case 'neutral':
         this.tickNeutral(now);
@@ -410,6 +414,12 @@ export class Match {
 
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
+    if (this.phase === 'roundStart') {
+      // A short hold-off, so a press carried over from the menu does not skip the briefing.
+      const attack = control === 'light' || control === 'heavy' || control === 'throw';
+      if (attack && now - this.phaseStartedAt >= briefingHoldMs) this.begin(now);
+      return;
+    }
     // Check `offense` before the recovery lock so a hit/guarded heavy poke can cancel straight into offense.
     if (this.phase === 'neutral' && control === 'offense') {
       this.tryOffense(now);

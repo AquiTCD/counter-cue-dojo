@@ -21,6 +21,7 @@ export function clearTask(match: Match, now: number): void {
 
 /** Ticks the match once, then plays like a skilled player: beats any open task, takes any open offense window. */
 export function autoplayStep(match: Match, now: number): void {
+  match.begin(now);
   match.tick(now);
   if (match.phase === 'neutral' && match.task) clearTask(match, now);
   if (match.phase === 'neutral' && match.offenseWindowUntil !== null && now <= match.offenseWindowUntil) {

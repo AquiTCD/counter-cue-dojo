@@ -10,6 +10,7 @@ const config: MatchConfig = { levelId: 'middle', rounds: 2, tempo: 'fast', seed:
 describe('stageView', () => {
   it('is pure: calling it twice at the same (match, now) gives the same result', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     for (let i = 0; i < 50; i++) {
       now = i * 37;
@@ -20,6 +21,7 @@ describe('stageView', () => {
 
   it('shows the whiff wind-up pose strictly before upcomingTask.at, and the live pose once it is live', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
 
@@ -45,6 +47,7 @@ describe('stageView', () => {
 
   it('keeps me anchored when idle while foe moves from Spacing, and moves me on player walk input', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
     let minFoeX = Infinity;
@@ -100,6 +103,7 @@ describe('stageView', () => {
 
   it('jump produces a parabolic airborne arc, shrinks shadowScale, and emits takeoff dust', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.task === null) {
       now += 10;
@@ -119,6 +123,7 @@ describe('stageView', () => {
 
   it('rush produces an aura flash then lunges with trailing afterimages', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.task === null) {
       now += 10;
@@ -135,6 +140,7 @@ describe('stageView', () => {
 
   it('whiff emits a heavy slash VFX and sets foePunishable', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
     while (match.task === null) {
@@ -150,6 +156,7 @@ describe('stageView', () => {
 
   it('light poke uses light/whiff sprites and thrust VFX while heavy poke coils with heavy-windup', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
     const target = keiseiReach + 12;
@@ -195,6 +202,7 @@ describe('stageView', () => {
 
   it('me switches to crouch sprite when down is held during neutral', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.phase !== 'neutral') match.tick((now += 10));
     expect(stageView(match, now).me.pose).toBe('stand');
@@ -205,6 +213,7 @@ describe('stageView', () => {
   it('cutIn branches cleanly across antiairDash, sweepCombo, and guardString', () => {
     // 1) jump -> antiairDash (dash to downed foe, NO slash/impact)
     const jumpMatch = new Match(sf6, config, 0);
+    jumpMatch.begin(0);
     let now = 0;
     while (jumpMatch.task === null) jumpMatch.tick((now += 10));
     jumpMatch.task = { kind: 'jump', shownAt: now, backed: false };
@@ -221,6 +230,7 @@ describe('stageView', () => {
 
     // 2) rush/whiff -> sweepCombo (3-hit combo ending in sweep knockdown)
     const rushMatch = new Match(sf6, config, 0);
+    rushMatch.begin(0);
     let rnow = 0;
     while (rushMatch.task === null) rushMatch.tick((rnow += 10));
     rushMatch.task = { kind: 'rush', shownAt: rnow, backed: false };
@@ -260,6 +270,7 @@ describe('stageView', () => {
 
     // 3) keisei guard -> guardString (foe stays guarding with blue shield, NEVER reels)
     const guardMatch = new Match(sf6, config, 0);
+    guardMatch.begin(0);
     let gnow = 0;
     while (guardMatch.phase !== 'neutral') guardMatch.tick((gnow += 10));
     guardMatch.press('forward', gnow);
@@ -297,6 +308,7 @@ describe('stageView', () => {
 
   it('keeps foe knocked down after an anti-air jump hit even when offense is not pressed', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.task === null) {
       now += 10;
@@ -363,6 +375,7 @@ describe('stageView', () => {
 
   it('holds the strike follow-through pose while offenseWindowUntil is open', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.task === null) {
       now += 10;
@@ -382,6 +395,7 @@ describe('stageView', () => {
 
   it('projects shimmyConfirm with exposed punishable foe and active stance', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.phase !== 'decide') {
       now += 10;
@@ -436,6 +450,7 @@ describe('stageView', () => {
 
   it('preview.alpha is 0 right when the offense window opens and rises from there', () => {
     const match = new Match(sf6, config, 0);
+    match.begin(0);
     let now = 0;
     while (match.offenseWindowUntil === null) {
       now += 10;

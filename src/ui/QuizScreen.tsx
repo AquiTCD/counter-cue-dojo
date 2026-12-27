@@ -5,7 +5,7 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { observationFeedback, playScheduled } from './feedback';
 import { QuizTable } from './QuizTable';
-import { adviceText, habitLabel, reasonText } from './quizText';
+import { choiceNote, habitLabel, reasonText, takeaways } from './quizText';
 import { gradeMarks } from './text';
 
 /** The table and what it says about the last choice. */
@@ -21,25 +21,33 @@ export function QuizLesson({
   const { level, mix, turn } = quiz;
   return (
     <div className="quiz-learn">
-      <p className="quiz-why">{reasonText(sf6, quiz.cause)}</p>
+      {/* Once answered, the room goes to the takeaway; the reason for these odds has been read. */}
+      {!turn && <p className="quiz-why">{reasonText(sf6, quiz.cause)}</p>}
       <QuizTable pack={sf6} level={level} mix={mix} turn={turn} onChoose={onChoose} />
       {turn ? (
         <div className="quiz-feedback">
-          <dl role="status">
-            <dt>結果</dt>
-            <dd>
+          <div className="quiz-answer" role="status">
+            <p className="quiz-result">
               <strong className={turn.grade}>{gradeMarks[turn.grade]}</strong> {observationLabels[turn.observation]}
               （相手は{habitLabel(sf6, turn.habit)}）
-            </dd>
-            <dt>今回はこう</dt>
-            <dd>{adviceText(sf6, level, turn)}</dd>
-            <dt>相手の次</dt>
-            <dd>
+            </p>
+            <ul className="quiz-takeaway">
+              {takeaways(sf6, level, turn.before).map(({ when, then }) => (
+                <li key={then}>
+                  <span>{when}なら</span>
+                  <i aria-hidden="true">→</i>
+                  <b>{then}</b>
+                </li>
+              ))}
+            </ul>
+            <p className="quiz-note">{choiceNote(sf6, level, turn)}</p>
+            <p className="quiz-note">
+              <em>相手の次</em>
               {/* After a △ the table above already shows these odds. */}
               {turn.grade !== 'none' && <NextMix mix={turn.after} />}
               {reasonText(sf6, turn)}
-            </dd>
-          </dl>
+            </p>
+          </div>
           <button className="button primary" onClick={onNext}>
             次へ
           </button>
@@ -57,15 +65,20 @@ export function QuizLesson({
 
 function NextMix({ mix }: { mix: Mix }) {
   const shares = percents(mix);
+  // Only the likeliest few, so eight habits do not push the panel over.
+  const top = Object.keys(mix)
+    .filter((habit) => mix[habit]! > 0)
+    .sort((x, y) => mix[y]! - mix[x]!)
+    .slice(0, 3);
+  const rest = 100 - top.reduce((sum, habit) => sum + shares[habit]!, 0);
   return (
     <span className="quiz-next-mix">
-      {Object.keys(mix)
-        .filter((habit) => mix[habit]! > 0)
-        .map((habit) => (
+      {top.map((habit) => (
           <span key={habit}>
             {habitLabel(sf6, habit)} <b>{shares[habit]}%</b>
           </span>
-        ))}
+      ))}
+      {rest > 0 && <span>他 {rest}%</span>}
     </span>
   );
 }
