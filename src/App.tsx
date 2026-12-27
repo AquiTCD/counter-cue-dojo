@@ -14,7 +14,6 @@ import { sf6 } from './packs/sf6';
 import { checkForPwaUpdate } from './pwaUpdate';
 import { buildShare, type Share } from './share';
 import { AboutScreen } from './ui/AboutScreen';
-import { withLevel } from './ui/customRules';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { CustomScreen } from './ui/CustomScreen';
 import { customMatch } from './ui/customRules';
@@ -194,7 +193,6 @@ export function App() {
             controlScheme={settings.controlScheme}
             buttonLayout={settings.buttonLayout}
             hints={settings.hints}
-            onChangeLevel={(levelId) => update(withLevel(settings, levelId))}
             onPlayMatch={start}
             onQuit={() => setView({ name: 'title' })}
           />

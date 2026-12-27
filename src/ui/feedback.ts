@@ -28,7 +28,6 @@ export interface ScheduledSound {
   delaySec?: number;
   rate?: number;
   gain?: number;
-  maxDurationSec?: number;
 }
 
 export interface JuiceBurst {
@@ -55,7 +54,6 @@ export function playScheduled(list: ScheduledSound[]): void {
       delaySec: item.delaySec,
       rate: item.rate,
       gain: item.gain,
-      maxDurationSec: item.maxDurationSec,
     });
   }
 }
@@ -260,9 +258,10 @@ export function observationFeedback(
   }
 
   const effectiveGrade = resolveEffectiveGrade(verdict, grade);
-  const gradeCueSound = gradeSoundMap[effectiveGrade];
-  const sounds = [...result.sounds.filter((s) => s.sound !== 'readSuccess' && s.sound !== 'readFail' && s.sound !== 'gradeGain' && s.sound !== 'gradeNone')];
-  sounds.push({ sound: gradeCueSound, delaySec: gradeCueDelaySec, ...(isRead ? { gain: 1.08 } : {}) });
+  const sounds: ScheduledSound[] = [
+    ...result.sounds,
+    { sound: gradeSoundMap[effectiveGrade], delaySec: gradeCueDelaySec, ...(isRead ? { gain: 1.08 } : {}) },
+  ];
 
   // Ensure any decisive read verdict always carries Issen flash and weighty hit-stop.
   if (isRead) {
@@ -303,7 +302,6 @@ export function observationFeedback(
 export function shimmyOutcomeFeedback(
   observation: string,
   confirmed: boolean,
-  _verdict: Verdict | null,
   grade: Grade | null = null,
 ): ObservationFeedback {
   if (!confirmed) {

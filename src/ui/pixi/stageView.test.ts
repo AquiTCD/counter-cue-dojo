@@ -356,7 +356,7 @@ describe('stageView', () => {
     expect(downView.foe.y).toBe(0);
   });
 
-  it('projects expanded sprite poses and dedicated VFX for all 18 SF6 observations via projectObservation', () => {
+  it('projects expanded sprite poses and dedicated VFX for the 15 outcomes settled without a punish', () => {
     const at = (observation: string, read: boolean, ms: number) =>
       projectObservation(observation, read ? 'read' : 'miss', ms / 950, ms);
     const obsKeys = [
@@ -364,42 +364,31 @@ describe('stageView', () => {
       'guarding',
       'thrown',
       'teched',
-      'techWhiff',
       'counterHit',
       'gotHit',
       'jabHit',
       'lateJab',
       'reversal',
-      'reversalWhiff',
       'jumpCaught',
       'jumped',
       'jumpedAway',
       'throwJumped',
       'parried',
       'parryThrown',
-      'parryWhiff',
     ];
     for (const obs of obsKeys) {
-      const mid = at(obs, obs === 'techWhiff' || obs === 'reversalWhiff', 420);
+      const mid = at(obs, false, 420);
       expect(mid.me.pose).toBeDefined();
       expect(mid.foe.pose).toBeDefined();
       expect(mid.vfx.length).toBeGreaterThan(0);
     }
 
-    expect(at('techWhiff', true, 300).foe.pose).toBe('throw-whiff');
-    expect(at('techWhiff', true, 300).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'whiff')).toBe(true);
     expect(at('parried', false, 300).foe.pose).toBe('parry');
     expect(at('parried', false, 300).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'parry')).toBe(true);
     expect(at('parryThrown', true, 500).me.pose).toBe('throw');
     expect(at('parryThrown', true, 500).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'shatter')).toBe(true);
-    expect(at('parryWhiff', true, 750).foePunishable).toBe(true);
     expect(at('reversal', false, 350).foe.pose).toBe('reversal');
     expect(at('reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
-    expect(at('reversalWhiff', true, 780).foePunishable).toBe(true);
-    const dpBlock = at('reversalWhiff', true, 400);
-    expect(dpBlock.me.pose).toBe('guard');
-    expect(dpBlock.meHitFlash).toBe(0);
-    expect(dpBlock.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
     expect(at('jumpCaught', true, 400).me.pose).toBe('heavy');
     expect(at('teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
     const jabBlock = at('jabHit', false, 400);
@@ -428,7 +417,11 @@ describe('stageView', () => {
     expect(holdView.foe.pose).toBe('down');
   });
 
-  it('projects shimmyConfirm with exposed punishable foe and active stance', () => {
+  it.each([
+    ['delayTech', 'throw-whiff', { kind: 'grab', style: 'whiff' }],
+    ['reversal', 'reversal', { kind: 'shield', style: 'guard' }],
+    ['parry', 'parry', { kind: 'shield', style: 'parry' }],
+  ])('projects shimmyConfirm against %s with exposed punishable foe and active stance', (habit, foePose, fx) => {
     const match = new Match(sf6, config, 0);
     match.begin(0);
     let now = 0;
@@ -438,13 +431,18 @@ describe('stageView', () => {
       if (now > 1_000_000) throw new Error('match stalled');
     }
     const slotId = match.slot!.id;
-    match.habits[slotId] = 'delayTech';
+    match.habits[slotId] = habit;
     match.press('back', now);
     match.release('back');
     expect(match.phase).toBe('shimmyConfirm');
     const view = stageView(match, now + 100);
+    expect(view.foePunishable).toBe(true);
     expect(view.foe.punishable).toBe(true);
-    expect(view.foe.pose).toBe('throw-whiff');
+    expect(view.foe.pose).toBe(foePose);
+    expect(view.meHitFlash).toBe(0);
+    expect(view.vfx).toContainEqual(expect.objectContaining(fx));
+    // A step back does not clear a reversal: it lands on a standing guard.
+    if (habit === 'reversal') expect(view.me.pose).toBe('guard');
   });
 
   it('projectShimmyOutcome never replays reversal airborne arc or throw-whiff lunge', () => {

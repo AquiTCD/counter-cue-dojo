@@ -105,7 +105,6 @@ export interface StageFighterView {
   hitFlash?: number;
   /** True while opponent is wide open for a whiff punish. */
   punishable?: boolean;
-  progress: number;
   shadowScale: number;
   /** Remaining fraction (0..1) of a player whiff recovery lock. */
   whiffLockRatio?: number;
@@ -113,7 +112,6 @@ export interface StageFighterView {
 }
 
 export interface StagePreview {
-  slotId: string;
   kanji: string;
   color: string;
   alpha: number;
@@ -202,7 +200,6 @@ function defaultFighter(pose: StagePose, x: number): StageFighterView {
     scaleY: 1,
     rotation: 0,
     aura: 0,
-    progress: 0,
     shadowScale: 1,
     afterimages: [],
   };
@@ -217,7 +214,7 @@ function breathingStand(x: number, now: number, phaseOffset = 0): StageFighterVi
   };
 }
 
-function walkStand(x: number, _dir: number, now: number, _facingLeft = false): StageFighterView {
+function walkStand(x: number, now: number): StageFighterView {
   const step = Math.floor(now / 130) % 4;
   const pose: StagePose = step === 0 ? 'walk-1' : step === 2 ? 'walk-2' : 'stand';
   return defaultFighter(pose, x);
@@ -231,11 +228,11 @@ interface ObservationResult {
   darkness: number;
   meHitFlash: number;
   foeHitFlash: number;
-  foePunishable: boolean;
 }
 
 /**
- * Pure projection for all 18 SF6-style observation outcomes (`p` in `0..1`).
+ * Pure projection for the 15 SF6-style outcomes a choice settles by itself (`p` in `0..1`).
+ * The three baited whiffs play out in `shimmyConfirm` and end in `projectShimmyOutcome`.
  * Shared between the live match and drill stages.
  */
 export function projectObservation(
@@ -253,7 +250,6 @@ export function projectObservation(
   let darkness = 0;
   let meHitFlash = 0;
   let foeHitFlash = 0;
-  let foePunishable = false;
 
   switch (observation) {
     case 'blocked': {
@@ -285,7 +281,7 @@ export function projectObservation(
 
     case 'guarding': {
       const step = easeOutCubic(clamp01(p / 0.45));
-      me = p < 0.42 ? walkStand(300 - step * 68, -1, now) : breathingStand(300 - step * 68, now);
+      me = p < 0.42 ? walkStand(300 - step * 68, now) : breathingStand(300 - step * 68, now);
       foe = {
         ...defaultFighter('guard', 422),
         rimColor: guardBlue,
@@ -355,53 +351,6 @@ export function projectObservation(
       break;
     }
 
-    case 'techWhiff': {
-      const shimmyEnd = 0.54;
-      if (p < shimmyEnd) {
-        const q = p / shimmyEnd;
-        const step = easeOutCubic(q);
-        me =
-          q < 0.7
-            ? walkStand(300 - step * 68, -1, now)
-            : { ...defaultFighter('heavy-windup', 232), aura: 0.4 * ((q - 0.7) / 0.3), auraColor: goldColor };
-        foe = {
-          ...defaultFighter('throw-whiff', 420 - Math.sin(q * Math.PI * 0.6) * 34),
-          punishable: true,
-          rimColor: goldColor,
-        };
-        foePunishable = true;
-        vfx.push({ kind: 'grab', x: foe.x - 42, y: -92, color: crimsonColor, progress: q, style: 'whiff' });
-      } else {
-        const q = (p - shimmyEnd) / (1 - shimmyEnd);
-        if (verdict === 'read') {
-          me = {
-            ...defaultFighter(q < 0.14 ? 'heavy-windup' : 'heavy', 232 + easeOutCubic(q) * 106),
-            aura: 0.8 * (1 - q),
-            auraColor: goldColor,
-          };
-          foe = {
-            ...defaultFighter('reel', 386 + easeOutCubic(q) * 78),
-            punishable: q < 0.35,
-          };
-          foeHitFlash = q < 0.28 ? 1 - q / 0.28 : 0;
-          speedlines = 0.9 * (1 - q * 0.45);
-          darkness = 0.52 * (1 - q * 0.5);
-          vfx.push({ kind: 'screenSlash', y: -102, angle: -0.15, color: goldColor, progress: q });
-          vfx.push({ kind: 'slash', x: me.x + 28, y: -96, radius: 98, dir: 1, color: goldColor, progress: q, heavy: true });
-          vfx.push({ kind: 'impact', x: (me.x + foe.x) * 0.5, y: -98, color: goldColor, progress: q, big: true });
-        } else {
-          me = breathingStand(232, now);
-          foe = {
-            ...defaultFighter('throw-whiff', 386),
-            punishable: true,
-          };
-          foePunishable = true;
-          vfx.push({ kind: 'grab', x: 344, y: -92, color: crimsonColor, progress: 0.65 + q * 0.35, style: 'whiff' });
-        }
-      }
-      break;
-    }
-
     case 'counterHit': {
       const hitP = easeOutCubic(clamp01(p / 0.35));
       me = {
@@ -460,7 +409,7 @@ export function projectObservation(
     }
 
     case 'lateJab': {
-      me = p < 0.4 ? walkStand(300 - easeOutCubic(clamp01(p / 0.4)) * 70, -1, now) : breathingStand(230, now);
+      me = p < 0.4 ? walkStand(300 - easeOutCubic(clamp01(p / 0.4)) * 70, now) : breathingStand(230, now);
       foe = {
         ...defaultFighter(p < 0.16 ? 'stand' : p < 0.65 ? 'attack' : 'windup', 420 - Math.sin(clamp01(p / 0.6) * Math.PI) * 18),
       };
@@ -502,31 +451,6 @@ export function projectObservation(
       vfx.push({ kind: 'screenSlash', y: -120, angle: -0.58, color: crimsonColor, progress: p });
       if (p < 0.75) {
         vfx.push({ kind: 'impact', x: 356, y: -122, color: goldColor, progress: clamp01(p / 0.75), big: true });
-      }
-      break;
-    }
-
-    case 'reversalWhiff': {
-      // A step back does not clear a reversal: it lands on a standing guard, and the foe falls open.
-      const step = easeOutCubic(clamp01(p / 0.3));
-      me = { ...defaultFighter('guard', 300 - step * 46), rimColor: guardBlue };
-      const arc = Math.sin(clamp01(p / 0.72) * Math.PI);
-      const landed = p >= 0.72;
-      foe = {
-        ...defaultFighter(landed ? 'windup' : 'reversal', 420 - step * 62),
-        y: -arc * 96,
-        shadowScale: 1 - arc * 0.4,
-        aura: landed ? 0 : 0.85 * (1 - p * 0.6),
-        auraColor: 0xff6b1a,
-        rimColor: landed ? goldColor : 0xff5a1a,
-        punishable: landed,
-      };
-      if (landed) foePunishable = true;
-      vfx.push({ kind: 'flamePillar', x: foe.x, y: 0, height: 225, color: 0xff5a1a, progress: clamp01(p / 0.75) });
-      vfx.push({ kind: 'shield', x: me.x + 36, y: -96, radius: 58, color: guardBlue, progress: clamp01(p / 0.8), style: 'guard' });
-      if (verdict === 'read' && p > 0.3) {
-        speedlines = 0.7 * (1 - (p - 0.3) / 0.7);
-        darkness = 0.35 * (1 - (p - 0.3) / 0.7);
       }
       break;
     }
@@ -578,7 +502,7 @@ export function projectObservation(
 
     case 'jumpedAway': {
       const arc = Math.sin(p * Math.PI);
-      me = p < 0.4 ? walkStand(300 - easeOutCubic(clamp01(p / 0.4)) * 62, -1, now) : breathingStand(238, now);
+      me = p < 0.4 ? walkStand(300 - easeOutCubic(clamp01(p / 0.4)) * 62, now) : breathingStand(238, now);
       foe = {
         ...defaultFighter(p < 0.2 ? 'jump-windup' : 'jump', 420 + p * 104),
         y: -arc * 116,
@@ -660,29 +584,6 @@ export function projectObservation(
       }
       break;
     }
-
-    case 'parryWhiff': {
-      me = p < 0.4 ? walkStand(300 - easeOutCubic(clamp01(p / 0.4)) * 66, -1, now) : breathingStand(234, now);
-      const fizzled = p > 0.62;
-      foe = {
-        ...defaultFighter(fizzled ? 'windup' : 'parry', 420),
-        aura: fizzled ? 0 : 0.78 * (1 - p * 0.4),
-        auraColor: parryIce,
-        rimColor: fizzled ? goldColor : parryIce,
-        punishable: fizzled,
-      };
-      if (fizzled) foePunishable = true;
-      vfx.push({
-        kind: 'shield',
-        x: 396,
-        y: -98,
-        radius: 52,
-        color: fizzled ? 0x5c6880 : parryIce,
-        progress: fizzled ? (p - 0.62) / 0.38 : p * 0.4,
-        style: fizzled ? 'shatter' : 'parry',
-      });
-      break;
-    }
   }
 
   // Amplify read verdict victory feel
@@ -696,7 +597,7 @@ export function projectObservation(
   if (meHitFlash > 0) me = { ...me, hitFlash: meHitFlash };
   if (foeHitFlash > 0) foe = { ...foe, hitFlash: foeHitFlash };
 
-  return { me, foe, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable };
+  return { me, foe, vfx, speedlines, darkness, meHitFlash, foeHitFlash };
 }
 
 /**
@@ -719,7 +620,6 @@ export function projectShimmyOutcome(
   let darkness = 0;
   let meHitFlash = 0;
   let foeHitFlash = 0;
-  const foePunishable = false;
 
   if (confirmed) {
     if (observation === 'parryWhiff') {
@@ -804,7 +704,7 @@ export function projectShimmyOutcome(
   if (meHitFlash > 0) me = { ...me, hitFlash: meHitFlash };
   if (foeHitFlash > 0) foe = { ...foe, hitFlash: foeHitFlash };
 
-  return { me, foe, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable };
+  return { me, foe, vfx, speedlines, darkness, meHitFlash, foeHitFlash };
 }
 
 const reflexCueVisuals: Record<string, { pose: StagePose; rimColor: number; shield?: boolean }> = {
@@ -842,7 +742,7 @@ export function drillStageView(drill: DrillStageInput, now: number): StageView {
       record.shimmyConfirmed || record.shimmyFailed
         ? projectShimmyOutcome(record.observation, Boolean(record.shimmyConfirmed), effectiveVerdict, p, now)
         : projectObservation(record.observation, effectiveVerdict, p, now);
-    return { ...res, preview: null };
+    return { ...res, preview: null, foePunishable: false };
   }
 
   if (phase === 'shimmyConfirm' && drill.shimmyPrompt) {
@@ -1064,7 +964,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     darkness = phase === 'result' ? res.darkness : 0;
     meHitFlash = phase === 'result' ? res.meHitFlash : 0;
     foeHitFlash = phase === 'result' ? res.foeHitFlash : 0;
-    foePunishable = res.foePunishable;
   } else if (phase === 'shimmyConfirm' && match.shimmyPrompt) {
     const prompt = match.shimmyPrompt;
     const p = clamp01((now - prompt.startedAt) / Math.max(1, prompt.deadlineAt - prompt.startedAt));
@@ -1338,7 +1237,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         ...defaultFighter('heavy-windup', baseMeX + stepTowards(heavyStep, gap) * heavyStartupShare * easeOutCubic(q)),
         aura: 0.45 + 0.48 * q,
         auraColor: crimsonColor,
-        progress: q,
       };
       if (q > 0.35) vfx.push({ kind: 'dust', x: baseMeX - 10, y: 0, dir: -1, progress: (q - 0.35) / 0.65 });
     } else if (action && action.kind === 'heavyHit' && now >= action.at && now - action.at < 340) {
@@ -1349,7 +1247,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         ...defaultFighter(chaseOpen || p < 0.82 ? 'heavy' : 'stand', baseMeX + lunge * step),
         aura: 0.5 * (1 - p),
         auraColor: crimsonColor,
-        progress: p,
       };
       speedlines = Math.max(speedlines, 0.55 * (1 - p));
       darkness = Math.max(darkness, 0.24 * (1 - p));
@@ -1382,7 +1279,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
           p < 0.2 ? 'heavy' : p < 0.9 ? 'whiff' : 'stand',
           baseMeX + Math.min(heavyStep.whiff, stepTowards(heavyStep, gap)) * Math.min(1, heavyStartupShare + p, 1.25 - p),
         ),
-        progress: p,
         whiffLockRatio: clamp01(1 - p),
       };
       if (now - action.at < 300) {
@@ -1406,7 +1302,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       const p = clamp01(1 - (match.whiffLockEndsAt - now) / dur);
       me = {
         ...defaultFighter(p < 0.26 ? 'light' : p < 0.85 ? 'whiff' : 'stand', baseMeX + Math.min(lightStep.whiff, stepTowards(lightStep, gap)) * stepIn(p)),
-        progress: p,
         whiffLockRatio: clamp01(1 - p),
       };
       if (now - action.at < 210) {
@@ -1447,7 +1342,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         y: isAntiAir ? -28 * Math.sin(p * Math.PI) : 0,
         aura: 0.72 * (1 - p),
         auraColor: cyanColor,
-        progress: p,
         shadowScale: isAntiAir ? 0.84 : 1,
       };
       speedlines = Math.max(speedlines, 0.78 * (1 - p));
@@ -1485,7 +1379,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     } else if (match.isCrouching) {
       me = defaultFighter('crouch', baseMeX);
     } else if (match.moveDir !== 0) {
-      me = walkStand(baseMeX, match.moveDir, now);
+      me = walkStand(baseMeX, now);
     }
 
     // --- Opponent tasks, knockbacks & VFX ---
@@ -1496,7 +1390,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         foe = {
           ...defaultFighter(p < 0.24 ? 'jump-windup' : 'jump', baseFoeX - p * 95),
           y: -arc * 124,
-          progress: p,
           shadowScale: 1 - arc * 0.48,
         };
         if (p < 0.25) vfx.push({ kind: 'dust', x: baseFoeX, y: 0, dir: -1, progress: clamp01(p / 0.25) });
@@ -1509,7 +1402,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
             aura: 0.65 + 0.35 * Math.sin(q * Math.PI),
             auraColor: emeraldColor,
             rimColor: emeraldColor,
-            progress: p,
           };
           vfx.push({ kind: 'ring', x: baseFoeX + 10 * q, y: -92, radius: 92, color: emeraldColor, progress: q });
         } else {
@@ -1535,7 +1427,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
             aura: Math.max(0, 0.9 * (1 - q)),
             auraColor: emeraldColor,
             rimColor: emeraldColor,
-            progress: p,
             afterimages,
           };
           if (p < 0.38) {
@@ -1558,7 +1449,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
           ...defaultFighter('windup', baseFoeX - 36 * (1 - p * 0.65)),
           punishable: true,
           rimColor: goldColor,
-          progress: p,
         };
         if (p < 0.22) {
           vfx.push({
@@ -1615,7 +1505,6 @@ export function stageView(match: MatchStageInput, now: number): StageView {
             ...defaultFighter('down', baseFoeX + 42 * ease),
             y: -52 * (1 - p) * (1 - p),
             shadowScale: 0.72 + 0.28 * p,
-            progress: p,
           };
           if (elapsed >= 320) {
             const bp = clamp01((elapsed - 320) / 220);
@@ -1672,7 +1561,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         }
       }
     } else if (match.foeMoveDir !== 0) {
-      foe = walkStand(baseFoeX, match.foeMoveDir, now, true);
+      foe = walkStand(baseFoeX, now);
     }
   }
 
@@ -1709,7 +1598,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     const openedAt = match.offenseWindowUntil - timing.offenseWindow;
     const alpha = Math.max(0, Math.min(1, (now - openedAt) / timing.offenseWindow));
     const slotObj = match.slots.find((s) => s.id === offenseSlot)!;
-    preview = { slotId: offenseSlot, kanji: slotObj.kanji, color: slotObj.color, alpha };
+    preview = { kanji: slotObj.kanji, color: slotObj.color, alpha };
   }
 
   return { me, foe, preview, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable, floorHint };

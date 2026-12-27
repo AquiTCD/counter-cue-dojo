@@ -40,7 +40,6 @@ interface Props {
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
   hints: boolean;
-  onChangeLevel: (levelId: string) => void;
   onPlayMatch: () => void;
   onQuit: () => void;
 }
@@ -120,7 +119,7 @@ export function DrillScreen({
       if (r.observation) {
         const fb =
           r.shimmyConfirmed || r.shimmyFailed
-            ? shimmyOutcomeFeedback(r.observation, Boolean(r.shimmyConfirmed), r.verdict, r.grade)
+            ? shimmyOutcomeFeedback(r.observation, Boolean(r.shimmyConfirmed), r.grade)
             : observationFeedback(r.observation, r.verdict, r.grade);
         playScheduled(fb.sounds);
         addJuice(fb.juice);

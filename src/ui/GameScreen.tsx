@@ -26,11 +26,7 @@ import { VirtualStick } from './VirtualStick';
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
 const taskEnglish: Record<TaskKind, string> = { jump: 'JUMP', rush: 'RUSH', whiff: 'WHIFF' };
-const counterCallouts: Record<TaskKind, { en: string; ja: string }> = {
-  jump: { en: 'ANTI-AIR!!', ja: '対空！' },
-  rush: { en: 'COUNTER!!', ja: '止め！' },
-  whiff: { en: 'PUNISH!!', ja: '差し返し！' },
-};
+const counterCallouts: Record<TaskKind, string> = { jump: '対空！', rush: '止め！', whiff: '差し返し！' };
 const levelBadges: Record<string, string> = {
   intro: '入門',
   middle: '中級',
@@ -234,7 +230,7 @@ export function GameScreen({
       if (observation) {
         const fb =
           shimmyConfirmed || shimmyFailed
-            ? shimmyOutcomeFeedback(observation, Boolean(shimmyConfirmed), verdict, grade)
+            ? shimmyOutcomeFeedback(observation, Boolean(shimmyConfirmed), grade)
             : observationFeedback(observation, verdict, grade);
         playScheduled(fb.sounds);
         addJuice(fb.juice);
@@ -487,18 +483,18 @@ export function GameScreen({
   const rivalStamp = rivalStampKey ? rivalActionLabels[rivalStampKey] ?? null : null;
 
   // Right-side COUNTER / PUNISH fighting-game callout.
-  let combatTag: { kind: 'counter' | 'punish'; en: string; ja: string } | null = null;
+  let combatTag: { kind: 'counter' | 'punish'; en: string } | null = null;
   if (phase === 'result' && decision) {
     if (decision.shimmyConfirmed || decision.observation === 'parryThrown') {
-      combatTag = { kind: 'punish', en: 'PUNISH', ja: 'パニッシュ' };
+      combatTag = { kind: 'punish', en: 'PUNISH' };
     } else if (decision.observation === 'counterHit') {
-      combatTag = { kind: 'counter', en: 'COUNTER', ja: 'カウンター' };
+      combatTag = { kind: 'counter', en: 'COUNTER' };
     }
   } else if (feedback?.result === 'hit') {
     if (feedback.kind === 'whiff') {
-      combatTag = { kind: 'punish', en: 'PUNISH', ja: 'パニッシュ' };
+      combatTag = { kind: 'punish', en: 'PUNISH' };
     } else if (feedback.kind === 'rush') {
-      combatTag = { kind: 'counter', en: 'COUNTER', ja: 'カウンター' };
+      combatTag = { kind: 'counter', en: 'COUNTER' };
     }
   }
 
@@ -710,7 +706,7 @@ export function GameScreen({
       {feedback && (
         <div className={`task-feedback ${feedback.result}`}>
           {feedback.result === 'hit' ? (
-            <span className="fb-ja">{counterCallouts[feedback.kind].ja}</span>
+            <span className="fb-ja">{counterCallouts[feedback.kind]}</span>
           ) : (
             <>
               <span className="fb-ja">失</span>

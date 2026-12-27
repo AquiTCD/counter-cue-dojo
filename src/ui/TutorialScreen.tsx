@@ -46,7 +46,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
     else if (!reviewing && tutorial.reviewing && reaction) {
       const fb =
         step === 'confirm'
-          ? shimmyOutcomeFeedback(reaction.observation, true, 'read', reaction.grade)
+          ? shimmyOutcomeFeedback(reaction.observation, true, reaction.grade)
           : observationFeedback(reaction.observation, step === 'exploit' ? 'read' : 'probe', reaction.grade);
       playScheduled(fb.sounds);
     } else if (tutorial.misses !== misses) play('soft');

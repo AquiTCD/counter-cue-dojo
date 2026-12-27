@@ -18,7 +18,7 @@ describe('audio', () => {
   it('never throws when uninitialized or disabled', () => {
     setSoundEnabled(false);
     for (const s of allSounds) {
-      expect(() => play(s, { rate: 1.1, gain: 0.5, delaySec: 0.1, maxDurationSec: 0.2 })).not.toThrow();
+      expect(() => play(s, { rate: 1.1, gain: 0.5, delaySec: 0.1 })).not.toThrow();
     }
     setSoundEnabled(true);
     expect(() => play('uiClick')).not.toThrow();
