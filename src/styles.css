@@ -29,8 +29,6 @@
 
 :root {
   --lacquer: #18120c;
-  --lacquer-deep: #0c0906;
-  --lacquer-mid: #281e15;
   --washi-text: #f6eedc;
   --washi-muted: #c2b399;
   --shu: #d42a1e;
@@ -38,7 +36,6 @@
   --shu-deep: #78120a;
   --gold: #e8b84b;
   --gold-bright: #ffe494;
-  --gold-deep: #8f6318;
   --ai: #2d669e;
   --ai-bright: #5ca4e6;
   --ai-deep: #153559;
@@ -60,7 +57,6 @@
 .title-ja-tag,
 .banner-ja,
 .banner-en,
-.verdict strong,
 .task-feedback .fb-ja,
 .task-mark-glyph,
 .cutin-label,
@@ -77,8 +73,6 @@
 .title,
 .panel-en,
 .task-mark-en,
-.fb-en,
-.verdict-en,
 .pad-sub,
 .fighter-tag small,
 .howto-en {
@@ -205,11 +199,6 @@ button {
   font-size: 13px;
   min-height: 36px;
   padding: 0 18px;
-}
-
-.button.subtle[aria-pressed='true'] {
-  border-color: var(--gold-bright);
-  color: var(--gold-bright);
 }
 
 .button.large {
@@ -1275,10 +1264,6 @@ button {
   overflow: hidden;
 }
 
-.gauge.p1 {
-  transform: skewX(-16deg);
-}
-
 .gauge.p2 {
   transform: skewX(16deg);
   border-color: rgb(212 42 30 / 75%);
@@ -1287,21 +1272,6 @@ button {
 .gauge-fill {
   height: 100%;
   transition: width 70ms linear;
-}
-
-.gauge.p1 .gauge-fill {
-  background: linear-gradient(90deg, var(--ai-deep) 0%, var(--ai-bright) 100%);
-  box-shadow: 0 0 8px rgb(92 164 230 / 55%);
-}
-
-.gauge.p1.ignited {
-  border-color: var(--gold-bright);
-  box-shadow: 0 0 16px rgb(232 184 75 / 85%);
-}
-
-.gauge.p1.ignited .gauge-fill {
-  background: linear-gradient(90deg, var(--shu) 0%, #f09a24 55%, #fff0a8 100%);
-  box-shadow: 0 0 14px rgb(232 184 75 / 90%);
 }
 
 .gauge.p2 .gauge-fill {
@@ -1533,17 +1503,6 @@ button {
   filter: drop-shadow(0 4px 0 #0c0906);
 }
 
-.fb-en {
-  position: relative;
-  z-index: 2;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 2.5px;
-  color: var(--washi-text);
-  margin-top: 2px;
-  text-shadow: 0 1px 4px #000;
-}
-
 .task-feedback.hit .fb-ja {
   color: #fff6de;
   text-shadow: 0 0 16px rgb(92 164 230 / 90%);
@@ -1724,124 +1683,6 @@ button {
   height: 100%;
   background: linear-gradient(90deg, var(--shu) 0%, #ed8f1e 68%, var(--gold-bright) 100%);
   box-shadow: 0 0 12px rgb(232 184 75 / 65%);
-}
-
-.limit-mark {
-  position: absolute;
-  top: -4px;
-  width: 4px;
-  height: 20px;
-  background: #fff8e6;
-  box-shadow: 0 0 10px var(--gold-bright), 0 0 0 1.5px #0c0906;
-}
-
-.limit-label {
-  position: absolute;
-  top: 18px;
-  padding: 1px 8px;
-  border-radius: 3px;
-  background: rgb(18 13 9 / 88%);
-  border: 1px solid rgb(232 184 75 / 45%);
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--washi-text);
-  white-space: nowrap;
-}
-
-.limit-label.early {
-  right: 2px;
-}
-
-.limit-label.late {
-  left: 2px;
-}
-
-/* === Verdict Calligraphy Banner === */
-.verdict {
-  position: absolute;
-  left: 0;
-  top: 62px;
-  width: 100%;
-  z-index: 4;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
-.verdict::before {
-  content: '';
-  position: absolute;
-  width: 420px;
-  height: 112px;
-  top: -12px;
-  z-index: -1;
-  background: var(--ink-splash-sumi) center / contain no-repeat;
-}
-
-.verdict.read::before {
-  width: 490px;
-  height: 128px;
-  top: -16px;
-  background: var(--ink-splash) center / contain no-repeat;
-  filter: drop-shadow(0 0 18px rgb(232 184 75 / 55%));
-}
-
-.verdict strong {
-  font-size: 56px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 6px;
-  color: var(--washi-text);
-  paint-order: stroke fill;
-  -webkit-text-stroke: 6px #0c0906;
-  filter: drop-shadow(0 4px 0 #0c0906);
-}
-
-.verdict-en {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 3px;
-  color: var(--gold-bright);
-  text-shadow: 0 1px 4px #000;
-}
-
-.verdict.read strong {
-  font-size: 62px;
-  -webkit-text-stroke: 0;
-  background: linear-gradient(180deg, #fffdf0 0%, var(--gold-bright) 44%, var(--shu-bright) 100%);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter:
-    drop-shadow(0 2px 0 #0c0906)
-    drop-shadow(0 -1px 0 #0c0906)
-    drop-shadow(2px 0 0 #0c0906)
-    drop-shadow(-2px 0 0 #0c0906)
-    drop-shadow(0 5px 0 #0c0906)
-    drop-shadow(0 0 22px rgb(232 184 75 / 90%));
-  animation: stamp 240ms cubic-bezier(0.2, 1.6, 0.3, 1);
-}
-
-.verdict.safe strong {
-  color: #b5dafc;
-  filter: drop-shadow(0 0 18px rgb(92 164 230 / 80%)) drop-shadow(0 4px 0 #0c0906);
-}
-
-.verdict.miss strong,
-.verdict.timeout strong {
-  color: var(--shu-bright);
-}
-
-.verdict-detail {
-  margin-top: 2px;
-  padding: 2px 12px;
-  border-radius: 99px;
-  background: rgb(18 13 9 / 90%);
-  border: 1px solid rgb(232 184 75 / 55%);
-  color: var(--washi-text);
-  font-size: 12.5px;
 }
 
 /* === Round Start / Break Calligraphy Banner === */
@@ -2032,17 +1873,6 @@ button {
   border: 1px solid rgb(232 184 75 / 55%);
   background: rgb(107 75 19 / 45%);
   color: var(--gold-bright);
-}
-
-.scout-hint {
-  margin-left: 4px;
-  padding: 1px 10px;
-  border-radius: 99px;
-  background: rgb(76 42 4 / 92%);
-  border: 1px solid var(--gold-bright);
-  color: #fff6d1;
-  font-size: 12px;
-  font-weight: 800;
 }
 
 /* === Lacquer Arcade Controls === */
@@ -3099,16 +2929,6 @@ button.quiz-row:active:enabled > .quiz-option {
 }
 
 /* === Keyframes === */
-@keyframes shimmer {
-  0%,
-  55% {
-    transform: translateX(-130%);
-  }
-  100% {
-    transform: translateX(130%);
-  }
-}
-
 @keyframes pulse-badge {
   from {
     filter: brightness(1);
@@ -3399,10 +3219,6 @@ button.quiz-row:active:enabled > .quiz-option {
   white-space: nowrap;
 }
 
-.learning-next {
-  color: var(--gold-bright);
-}
-
 .shimmy-confirm-bar {
   position: absolute;
   left: 50%;
@@ -3483,28 +3299,6 @@ button.quiz-row:active:enabled > .quiz-option {
 
 .rival-callout.tone-danger .rival-callout-ja {
   color: #ff9c8e;
-}
-
-.rival-callout-en {
-  font-family: var(--font-latin);
-  font-weight: 400;
-  font-size: 9px;
-  letter-spacing: 1.6px;
-  color: var(--washi-text);
-  text-shadow: 0 1px 4px #000;
-}
-
-.result-callout-stack {
-  position: absolute;
-  left: 0;
-  top: 58px;
-  width: 100%;
-  z-index: 4;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
 }
 
 /* === Pattern 1 Editorial Matchup Card + Hit-Synced Giant Grade Stamp === */
@@ -3695,149 +3489,6 @@ button.quiz-row:active:enabled > .quiz-option {
   }
 }
 
-.verdict-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 14px;
-  border-radius: 99px;
-  background: rgb(16 11 7 / 92%);
-  border: 1.5px solid var(--washi-muted);
-  color: var(--washi-text);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 55%);
-}
-
-.verdict-chip.read {
-  border-color: var(--gold-bright);
-  background: linear-gradient(90deg, rgb(125 22 14 / 92%), rgb(34 20 8 / 94%), rgb(125 22 14 / 92%));
-  color: var(--gold-bright);
-  box-shadow: 0 0 14px rgb(232 184 75 / 55%);
-}
-
-.verdict-chip.safe {
-  border-color: var(--ai-bright);
-  color: #c5e3ff;
-}
-
-.verdict-chip.miss,
-.verdict-chip.timeout {
-  border-color: var(--shu-bright);
-  color: #ffafa3;
-}
-
-.verdict-chip-grade {
-  font-size: 13px;
-  color: #fff6de;
-}
-
-.rival-hero {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2px 34px;
-  white-space: nowrap;
-  animation: task-mark-enter 160ms cubic-bezier(0.2, 1.5, 0.3, 1);
-}
-
-.rival-hero::before {
-  content: '';
-  position: absolute;
-  inset: -14px -48px;
-  z-index: -1;
-  background: var(--ink-splash-sumi) center / contain no-repeat;
-}
-
-.rival-hero.tone-danger::before,
-.rival-hero.tone-whiff::before {
-  background: var(--ink-splash) center / contain no-repeat;
-  filter: drop-shadow(0 0 16px rgb(212 42 30 / 48%));
-}
-
-.rival-hero-ja {
-  font-family: var(--font-brush);
-  font-size: 34px;
-  font-weight: 400;
-  line-height: 1.04;
-  letter-spacing: 2px;
-  color: #fff6de;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 5px #0c0906;
-  filter: drop-shadow(0 4px 0 #0c0906);
-}
-
-.rival-hero.tone-guard .rival-hero-ja {
-  color: #b8dcff;
-  filter: drop-shadow(0 0 14px rgb(69 132 196 / 75%)) drop-shadow(0 4px 0 #0c0906);
-}
-
-.rival-hero.tone-parry .rival-hero-ja {
-  color: #e0f5ff;
-  filter: drop-shadow(0 0 16px rgb(160 220 255 / 85%)) drop-shadow(0 4px 0 #0c0906);
-}
-
-.rival-hero.tone-whiff .rival-hero-ja {
-  color: var(--gold-bright);
-  filter: drop-shadow(0 0 18px rgb(232 184 75 / 80%)) drop-shadow(0 4px 0 #0c0906);
-}
-
-.rival-hero.tone-danger .rival-hero-ja {
-  color: #ff9c8e;
-  filter: drop-shadow(0 0 18px rgb(212 42 30 / 85%)) drop-shadow(0 4px 0 #0c0906);
-}
-
-.rival-hero-en {
-  font-family: var(--font-latin);
-  font-weight: 400;
-  font-size: 10px;
-  letter-spacing: 2.2px;
-  color: var(--washi-text);
-  text-shadow: 0 1px 4px #000;
-}
-
-.answer-reveal-pill {
-  padding: 2px 12px;
-  border-radius: 4px;
-  background: rgb(16 11 7 / 92%);
-  border: 1px solid rgb(232 184 75 / 42%);
-  border-left: 3px solid var(--washi-muted);
-  color: var(--washi-text);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.answer-reveal-pill b {
-  color: var(--gold-bright);
-  font-weight: 900;
-}
-
-.answer-reveal-pill.good {
-  border-left-color: var(--gold-bright);
-}
-
-.answer-reveal-pill.bad {
-  border-left-color: var(--shu-bright);
-  color: #ffd6cf;
-}
-
-.next-advice-pill {
-  margin-top: 2px;
-  padding: 4px 18px;
-  border-radius: 99px;
-  background: linear-gradient(90deg, rgb(76 42 4 / 96%) 0%, rgb(34 18 4 / 98%) 50%, rgb(76 42 4 / 96%) 100%);
-  border: 2px solid var(--gold-bright);
-  color: #fff7d1;
-  font-size: 14px;
-  font-weight: 900;
-  letter-spacing: 0.6px;
-  text-shadow: 0 1px 4px #000;
-  box-shadow: 0 0 18px rgb(232 184 75 / 65%), inset 0 1px 0 rgb(255 244 196 / 35%);
-  animation: pulse-badge 420ms ease-in-out infinite alternate;
-}
-
 /* === Right-Side COUNTER / PUNISH Fighting-Game Callout === */
 .combat-tag {
   position: absolute;
@@ -3882,18 +3533,6 @@ button.quiz-row:active:enabled > .quiz-option {
 .combat-tag.kind-counter .combat-tag-en {
   color: #ffd18a;
   text-shadow: 0 2px 0 #0c0906, 0 0 14px rgb(255 150 36 / 82%);
-}
-
-.combat-tag-ja {
-  font-family: var(--font-brush);
-  font-weight: 400;
-  font-size: 11.5px;
-  color: #ffd2cc;
-  letter-spacing: 2px;
-}
-
-.combat-tag.kind-counter .combat-tag-ja {
-  color: #ffb85c;
 }
 
 @keyframes combat-tag-pop {
@@ -3987,12 +3626,6 @@ button.quiz-row:active:enabled > .quiz-option {
   font-size: 11px;
 }
 
-.drill-level.active {
-  border-color: var(--gold-bright);
-  background: linear-gradient(180deg, #4b3314 0%, #241708 100%);
-  color: var(--gold-bright);
-}
-
 .drill-pill {
   padding: 2px 8px;
   border-radius: 4px;
@@ -4073,12 +3706,6 @@ button.quiz-row:active:enabled > .quiz-option {
   white-space: nowrap;
 }
 
-.drill-habit.masked {
-  font-size: 18px;
-  color: var(--gold-bright);
-  letter-spacing: 1.5px;
-}
-
 .drill-retry-badge {
   padding: 1px 6px;
   border-radius: 3px;
@@ -4104,17 +3731,6 @@ button.quiz-row:active:enabled > .quiz-option {
   border-radius: 99px;
   /* Scaled rather than resized, with no transition: restarting one every frame can stall on phones. */
   transform-origin: left center;
-}
-
-.drill-delay-chip {
-  padding: 1px 8px;
-  border-radius: 99px;
-  border: 1px solid #6cf0aa;
-  background: rgb(14 44 28 / 90%);
-  color: #b4ffda;
-  font-family: var(--font-ui);
-  font-size: 10.5px;
-  font-weight: 900;
 }
 
 .drill-learning {
@@ -4509,18 +4125,15 @@ button.quiz-row:active:enabled > .quiz-option {
 
 @media (prefers-reduced-motion: reduce) {
   .cutin,
-  .verdict.read strong,
   .banner,
   .task-feedback.hit .fb-ja,
   .task-feedback.bonus .fb-ja,
   .arcade-clock.critical,
   .chain-counter,
   .rival-callout,
-  .rival-hero,
   .matchup-card,
   .grade-stamp,
   .combat-tag,
-  .next-advice-pill,
   .bar-alert.gold,
   .bar-alert.red,
   .cutin::before,
