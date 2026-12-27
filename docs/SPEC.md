@@ -338,6 +338,12 @@ roundStart
 - リンクカードは静的な OGP / Twitter Card。画像 `public/ogp.png`（1200×630）は `node scripts/make-ogp.mjs` で作り直す。事前キャッシュには含めない。
 - オフラインのときは「シェア」ボタンを出しません。
 
+### 5.9 ホーム画面への追加（`src/install.ts`）
+
+- タイトル左下に `アプリとして追加` を置く。自分からは何も開かない。追加済み（standalone / fullscreen 表示）では出さない。
+- Chromium 系は `beforeinstallprompt` を保持して、押したときにブラウザのダイアログを出す。
+- iOS は API が無いので手順を表示する。どちらでもない環境では出さない。
+
 ---
 
 ## 6. アーキテクチャ・ディレクトリ構成・技術スタック

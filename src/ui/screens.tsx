@@ -13,6 +13,7 @@ import {
 import { type Share } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, unlockAudio } from './audio';
+import { InstallButton } from './InstallButton';
 import { FeedbackLink, PrLink, useOnline } from './links';
 import { habitTrail } from './records';
 import { gradeMarks, percent, verdictLabels } from './text';
@@ -218,6 +219,7 @@ export function Title(props: {
         </nav>
       </div>
       <FeedbackLink className="title-feedback" />
+      <InstallButton />
     </div>
   );
 }
