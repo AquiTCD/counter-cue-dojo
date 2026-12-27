@@ -475,7 +475,8 @@ export class Match {
 
   /**
    * Drops an interrupt cut short by a pause, so it never counts as seen.
-   * Pausing by hand while a choice is pending would buy thinking time, so it voids the match.
+   * Pausing by hand would buy thinking time: while a choice is pending it voids the match,
+   * and on a shown neutral task it counts as a miss.
    */
   interrupt(now: number, byHand = false): void {
     this.gate.reset();
@@ -489,6 +490,12 @@ export class Match {
       this.activeCutInKind = null;
       this.enter('resume', now);
     } else if (this.phase === 'neutral') {
+      // Pausing on a shown task would otherwise be a free way out of it.
+      if (byHand && this.task) {
+        this.neutralMisses += 1;
+        this.lastTask = { result: 'miss', at: now, kind: this.task.kind };
+        this.events.push({ type: 'task', result: 'miss' });
+      }
       this.task = null;
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;

@@ -1014,4 +1014,29 @@ describe('interrupting', () => {
     match.interrupt(now());
     expect(match.offenseGauge).toBe(1);
   });
+
+  test('pausing by hand on a shown task counts as a neutral miss, once', () => {
+    const { match, until, now } = start();
+    until(() => match.task !== null);
+    const kind = match.task!.kind;
+    match.drainEvents();
+    match.interrupt(now(), true);
+    match.interrupt(now(), true);
+    expect(match.task).toBeNull();
+    expect(match.neutralMisses).toBe(1);
+    expect(match.lastTask).toEqual({ result: 'miss', at: now(), kind });
+    expect(match.drainEvents()).toEqual([{ type: 'task', result: 'miss' }]);
+    expect(match.voided).toBe(false);
+  });
+
+  test('an automatic interruption on a shown task costs nothing', () => {
+    const { match, until, now } = start();
+    until(() => match.task !== null);
+    match.drainEvents();
+    match.interrupt(now());
+    expect(match.task).toBeNull();
+    expect(match.neutralMisses).toBe(0);
+    expect(match.lastTask).toBeNull();
+    expect(match.drainEvents()).toEqual([]);
+  });
 });
