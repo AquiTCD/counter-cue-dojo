@@ -920,6 +920,21 @@ export function drillStageView(drill: DrillStageInput, now: number): StageView {
     };
   }
 
+  if (phase === 'ready') {
+    // The next slot is not drawn yet, and the last one's stance would pass for it.
+    return {
+      me: breathingStand(300, now),
+      foe: { ...defaultFighter('stand', 420), rimColor: goldColor },
+      preview: null,
+      vfx: [],
+      speedlines: 0,
+      darkness: 0.16,
+      meHitFlash: 0,
+      foeHitFlash: 0,
+      foePunishable: false,
+    };
+  }
+
   const floorHint: 'down' | 'guard' = slot.id === 'A' ? 'down' : 'guard';
   const foePose = slotPoses[slot.id] ?? 'stand';
   const vfx: StageVfx[] = [];

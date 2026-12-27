@@ -535,6 +535,15 @@ export function DrillScreen({
         </div>
       )}
 
+      {/* Ready beat after a pause: what comes next is not decided yet, so nothing hints at it */}
+      {phase === 'ready' && (
+        <div className="drill-prompt-card" role="status">
+          <div className="drill-prompt-head">
+            <strong className="drill-habit">構え</strong>
+          </div>
+        </div>
+      )}
+
       {/* Active Prompt Card — always visible in Drill (no blind text-hiding) */}
       {phase === 'prompt' && (
         <div className="drill-prompt-card" role="status">

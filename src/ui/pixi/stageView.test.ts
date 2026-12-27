@@ -3,7 +3,7 @@ import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
 import { autoplayStep, autoplayUntil, clearTask } from '../../core/testSupport';
 import { sf6 } from '../../packs/sf6';
-import { projectObservation, projectShimmyOutcome, stageView, toBasePose } from './stageView';
+import { drillStageView, projectObservation, projectShimmyOutcome, stageView, toBasePose } from './stageView';
 
 const config: MatchConfig = { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 3 };
 
@@ -522,4 +522,25 @@ it('keeps the foe where a blocked reversal put it, whether or not the punish lan
     expect(projectShimmyOutcome('reversalWhiff', confirmed, confirmed ? 'read' : 'miss', 0, 100).foe.x).toBeCloseTo(held, 0);
   }
   expect(projectShimmyOutcome('reversalWhiff', false, 'miss', 1, 100).foe.x).toBeCloseTo(420, 0);
+});
+
+describe('drillStageView', () => {
+  it('shows the same stance in the ready beat whichever slot was paused', () => {
+    const view = (id: string) =>
+      drillStageView(
+        {
+          phase: 'ready',
+          phaseStartedAt: 0,
+          mode: 'memory',
+          habitId: 'guard',
+          shimmyPrompt: null,
+          resultDurationMs: () => 0,
+          slot: { id },
+          lastRecord: () => undefined,
+        },
+        100,
+      );
+    expect(view('A')).toEqual(view('B'));
+    expect(view('A').foe.pose).toBe('stand');
+  });
 });

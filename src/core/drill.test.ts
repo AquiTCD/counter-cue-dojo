@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { Drill, drillPresets } from './drill';
+import { Drill, drillPresets, drillTiming } from './drill';
 import { bestOptions } from './judge';
 import type { Control } from '../input/gate';
 
@@ -222,15 +222,21 @@ describe('Drill (interrupted by a pause)', () => {
     drill.press(control, now);
     drill.release(control);
   };
+  /** Resumes and waits out the ready beat; returns when the prompt was dealt. */
+  const resume = (drill: Drill, now: number) => {
+    drill.resume(now);
+    if (drill.phase === 'ready') drill.tick((now += drillTiming.ready));
+    return now;
+  };
 
   it('deals again with the full time, and records nothing for the paused one', () => {
     for (let seed = 0; seed < 30; seed += 1) {
       const drill = new Drill(sf6, 'intro', 'reflex', seed, 0, 5);
       drill.tick(1000);
       drill.interrupt();
-      drill.resume(1000);
+      resume(drill, 1000);
       expect(drill.phase).toBe('prompt');
-      expect(drill.phaseStartedAt).toBe(1000);
+      expect(drill.phaseStartedAt).toBe(1000 + drillTiming.ready);
       expect(drill.records).toHaveLength(0);
       expect(drill.completed).toBe(0);
     }
@@ -245,8 +251,8 @@ describe('Drill (interrupted by a pause)', () => {
     expect(drill.records).toHaveLength(1);
 
     drill.interrupt();
-    drill.resume(next + 400);
-    drill.press('light', next + 900);
+    const dealtAt = resume(drill, next + 400);
+    drill.press('light', dealtAt + 500);
     expect(drill.records).toHaveLength(2);
     expect(drill.lastRecord()?.reactionMs).toBe(500);
   });
@@ -257,7 +263,7 @@ describe('Drill (interrupted by a pause)', () => {
     answer(drill, 'back', 300);
     expect(drill.phase).toBe('shimmyConfirm');
     drill.interrupt();
-    drill.resume(400);
+    resume(drill, 400);
     expect(drill.phase).toBe('prompt');
     expect(drill.shimmyPrompt).toBeNull();
     expect(drill.records).toHaveLength(0);
@@ -270,8 +276,44 @@ describe('Drill (interrupted by a pause)', () => {
     drill.tick((now += drill.resultDurationMs()));
     expect(drill.isRetry).toBe(true);
     drill.interrupt();
-    drill.resume(now);
+    resume(drill, now);
     expect(drill.isRetry).toBe(false);
+  });
+
+  it.each(['reflex', 'memory'] as const)('gives a ready beat before the %s prompt is dealt', (mode) => {
+    const drill = new Drill(sf6, 'middle', mode, 3, 0, 5);
+    drill.begin(0);
+    drill.interrupt();
+    drill.resume(1000);
+    expect(drill.phase).toBe('ready');
+    answer(drill, 'light', 1300);
+    drill.press('throw', 1000 + drillTiming.ready - 10); // held into the prompt
+    drill.tick(1000 + drillTiming.ready - 1);
+    expect(drill.phase).toBe('ready');
+    const dealtAt = 1000 + drillTiming.ready;
+    drill.tick(dealtAt);
+    expect(drill.phase).toBe('prompt');
+    expect(drill.phaseStartedAt).toBe(dealtAt);
+    drill.press('throw', dealtAt + 10);
+    expect(drill.records).toHaveLength(0);
+    drill.tick(dealtAt + drill.promptLimitMs() - 1);
+    expect(drill.phase).toBe('prompt');
+    drill.tick(dealtAt + drill.promptLimitMs());
+    expect(drill.lastRecord()?.verdict).toBe('timeout');
+  });
+
+  it('starts the ready beat over when paused again in it', () => {
+    const drill = new Drill(sf6, 'middle', 'memory', 3, 0, 5);
+    drill.begin(0);
+    for (const at of [1000, 1500, 2000]) {
+      drill.interrupt();
+      drill.resume(at);
+      drill.tick(at + drillTiming.ready - 1);
+      expect(drill.phase).toBe('ready');
+      expect(drill.phaseStartedAt).toBe(at);
+    }
+    drill.tick(2000 + drillTiming.ready);
+    expect(drill.phase).toBe('prompt');
   });
 
   it('may ask about any habit again, the paused one included', () => {
@@ -282,7 +324,7 @@ describe('Drill (interrupted by a pause)', () => {
         const drill = new Drill(sf6, 'intro', 'reflex', seed, 0, 5, habits);
         const paused = drill.habitId;
         drill.interrupt();
-        drill.resume(500);
+        resume(drill, 500);
         seen.add(drill.habitId);
         if (drill.habitId === paused) same += 1;
       }
@@ -304,7 +346,7 @@ describe('Drill (interrupted by a pause)', () => {
         asked.push(drill.slot.id);
       }
       drill.interrupt();
-      drill.resume(now);
+      resume(drill, now);
       const key = asked.slice(-3).join('');
       const t = tally.get(key) ?? { same: 0, total: 0 };
       t.total += 1;
@@ -328,7 +370,7 @@ describe('Drill (interrupted by a pause)', () => {
         const history = drill.slotHistory(paused);
         const count = drill.records.length;
         drill.interrupt();
-        drill.resume(now);
+        now = resume(drill, now);
         expect(drill.slotHistory(paused)).toBe(history);
         expect(drill.records).toHaveLength(count);
         answer(drill, 'light', (now += 300));

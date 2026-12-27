@@ -6,7 +6,7 @@ import { judgeShimmyConfirm } from './shimmy';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
 
 export type DrillMode = 'reflex' | 'memory';
-export type DrillPhase = 'scout' | 'prompt' | 'shimmyConfirm' | 'result' | 'done';
+export type DrillPhase = 'scout' | 'ready' | 'prompt' | 'shimmyConfirm' | 'result' | 'done';
 export type DrillPresetId = 'basic' | 'standard' | 'full';
 
 export const drillPresets: Record<DrillPresetId, { label: string; short: string; habitIds: readonly string[] }> = {
@@ -26,6 +26,8 @@ export const drillTiming = {
     expert: 1800,
   } as Record<string, number>,
   delayedFrom: 900,
+  /** The beat between leaving a pause and the next prompt, to get the hands back on the pad. */
+  ready: 800,
   shimmyConfirm: 950,
   introShimmyConfirm: 1200,
   resultCorrect: 950,
@@ -234,15 +236,18 @@ export class Drill {
 
   /**
    * Leaves a pause. An unanswered prompt was in view with the clock stopped, so it is dropped
-   * unrecorded and another is dealt with its full time. Any of them can come, the dropped one
-   * included, or the next answer could be prepared while paused.
+   * unrecorded and another is dealt with its full time, after a ready beat. Any of them can
+   * come, the dropped one included, or the next answer could be prepared while paused.
    */
   resume(now: number): void {
-    if (this.phase !== 'prompt' && this.phase !== 'shimmyConfirm') return;
-    this.shimmyPrompt = null;
-    this.pendingShimmy = null;
-    this.shown.pop();
-    this.beginNextPrompt(now, true);
+    if (this.phase === 'prompt' || this.phase === 'shimmyConfirm') {
+      this.shimmyPrompt = null;
+      this.pendingShimmy = null;
+      this.shown.pop();
+    } else if (this.phase !== 'ready') {
+      return;
+    }
+    this.enter('ready', now);
   }
 
   /** Leaves the memory mode's opening briefing, which waits for the player. */
@@ -252,7 +257,9 @@ export class Drill {
 
   tick(now: number): void {
     const elapsed = now - this.phaseStartedAt;
-    if (this.phase === 'prompt' && elapsed >= this.promptLimitMs()) {
+    if (this.phase === 'ready' && elapsed >= drillTiming.ready) {
+      this.beginNextPrompt(now, true);
+    } else if (this.phase === 'prompt' && elapsed >= this.promptLimitMs()) {
       this.submitOption(null, null, now);
     } else if (this.phase === 'shimmyConfirm' && this.shimmyPrompt && now >= this.shimmyPrompt.deadlineAt) {
       this.resolveShimmy(null, now);
