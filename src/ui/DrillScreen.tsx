@@ -388,9 +388,9 @@ export function DrillScreen({
       <Stage
         view={view}
         scale={scale}
-        now={visualNow}
-        realNow={now}
-        impact={impact}
+        now={reducedMotion ? 0 : visualNow}
+        realNow={reducedMotion ? 0 : now}
+        impact={reducedMotion ? 0 : impact}
         shakeX={shakeX}
         shakeY={shakeY}
         hitStopTarget={inHitStop ? hitStopTargetRef.current : null}
