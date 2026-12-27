@@ -8,6 +8,7 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { newRunId, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
+import { keyMap } from './keyboard';
 import {
   comboCutInSounds,
   observationFeedback,
@@ -21,17 +22,6 @@ import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
 import { VirtualStick } from './VirtualStick';
-
-const keys: Record<string, Control> = {
-  a: 'back',
-  d: 'forward',
-  s: 'down',
-  w: 'up',
-  j: 'light',
-  k: 'heavy',
-  l: 'throw',
-  i: 'offense',
-};
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
 const taskEnglish: Record<TaskKind, string> = { jump: 'JUMP', rush: 'RUSH', whiff: 'WHIFF' };
@@ -342,12 +332,12 @@ export function GameScreen({
     const onHidden = () => document.hidden && pause();
     const onPortrait = () => portrait.matches && pause();
     const onKey = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (!control || e.repeat || paused.current) return;
       match.press(control, clock.current);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (control) match.release(control);
     };
     onPortrait();

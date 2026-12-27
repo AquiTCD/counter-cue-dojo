@@ -7,22 +7,12 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
+import { keyMap } from './keyboard';
 import { observationFeedback, playScheduled, shimmyOutcomeFeedback, type HitStopTarget, type JuiceBurst } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
 import { gradeMarks, percent, rivalActionLabels } from './text';
 import { VirtualStick } from './VirtualStick';
-
-const keys: Record<string, Control> = {
-  a: 'back',
-  d: 'forward',
-  s: 'down',
-  w: 'up',
-  j: 'light',
-  k: 'heavy',
-  l: 'throw',
-  i: 'offense',
-};
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -158,14 +148,14 @@ export function DrillScreen({
     frame = requestAnimationFrame(loop);
 
     const onKey = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (!control || e.repeat) return;
       unlockAudio();
       drill.press(control, clock.current);
       drill.drainEvents().forEach(handleEvent);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (control) drill.release(control);
     };
     window.addEventListener('keydown', onKey);

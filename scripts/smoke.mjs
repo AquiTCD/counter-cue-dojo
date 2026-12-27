@@ -53,21 +53,21 @@ async function completePath() {
   const page = await firstVisit();
   await click(page, 'はじめる');
   await page.waitForTimeout(300);
-  await page.keyboard.press('j'); // a wrong input stays on the step and explains
+  await page.keyboard.press('u'); // a wrong input stays on the step and explains
   await page.locator('.tutorial-hint').waitFor();
   await page.keyboard.down('s');
-  await page.keyboard.press('k');
-  await page.keyboard.up('s');
   await page.keyboard.press('i');
+  await page.keyboard.up('s');
+  await page.keyboard.press('k');
   await page.locator('.controls:not(.locked)').waitFor(); // the cut-in has played out
+  await page.keyboard.press('u');
+  await click(page, '次へ');
   await page.keyboard.press('j');
   await click(page, '次へ');
-  await page.keyboard.press('l');
-  await click(page, '次へ');
-  await page.keyboard.press('l'); // the same throw again gets teched
+  await page.keyboard.press('j'); // the same throw again gets teched
   await click(page, '次へ');
   await page.keyboard.press('a');
-  await page.keyboard.press('k');
+  await page.keyboard.press('i');
   await click(page, '次へ');
   await click(page, '稽古へ進む');
   await click(page, 'わかった'); // completing the tutorial does not stand in for the how-to

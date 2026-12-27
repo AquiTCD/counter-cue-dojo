@@ -2,6 +2,7 @@ import type { PointerEvent } from 'react';
 import type { Control } from '../input/gate';
 import type { AttackControl, ButtonLayout } from '../storage';
 import { unlockAudio } from './audio';
+import { attackCaps, moveCaps, useShowKeys } from './keyboard';
 
 const positionClass: Record<keyof ButtonLayout, string> = {
   tl: 'pad-tl',
@@ -30,9 +31,13 @@ interface PadButtonProps extends PadInput, PadFace {
   /** Accessible name. */
   name: string;
   className: string;
+  /** The keyboard key for this button; movement buttons know their own. */
+  cap?: string;
 }
 
-export function PadButton({ control, label, name, className, extra = '', sub, held, onPress, onRelease }: PadButtonProps) {
+export function PadButton({ control, label, name, className, extra = '', sub, cap, held, onPress, onRelease }: PadButtonProps) {
+  const showKeys = useShowKeys();
+  const key = cap ?? moveCaps[control];
   return (
     <button
       className={`pad pad-control-${control} ${className} ${extra} ${held(control) ? 'held' : ''}`}
@@ -49,6 +54,11 @@ export function PadButton({ control, label, name, className, extra = '', sub, he
     >
       <span className="pad-main">{label}</span>
       {sub && <span className="pad-sub">{sub}</span>}
+      {showKeys && key && (
+        <kbd className="pad-key" aria-hidden="true">
+          {key}
+        </kbd>
+      )}
     </button>
   );
 }
@@ -71,6 +81,7 @@ export function AttackPad({ layout, faces, ...input }: AttackPadProps) {
   for (const [position, control] of Object.entries(layout) as [keyof ButtonLayout, AttackControl][]) {
     classByControl[control] = positionClass[position];
   }
+  const caps = attackCaps(layout);
   return (
     <>
       {attackButtons.map(({ control, name }) => (
@@ -79,6 +90,7 @@ export function AttackPad({ layout, faces, ...input }: AttackPadProps) {
           control={control}
           name={name}
           className={classByControl[control]}
+          cap={caps[control]}
           {...faces[control]}
           {...input}
         />

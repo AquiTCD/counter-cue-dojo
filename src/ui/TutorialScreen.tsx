@@ -5,22 +5,12 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import type { ButtonLayout, ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
+import { keyMap } from './keyboard';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { tutorialView } from './tutorialStage';
 import { hintFor, padMarks, reviewLines, stepLines, stepNames } from './tutorialText';
 import { VirtualStick } from './VirtualStick';
-
-const keys: Record<string, Control> = {
-  a: 'back',
-  d: 'forward',
-  s: 'down',
-  w: 'up',
-  j: 'light',
-  k: 'heavy',
-  l: 'throw',
-  i: 'offense',
-};
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
@@ -72,13 +62,13 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
     frame = requestAnimationFrame(loop);
 
     const onKey = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (!control || e.repeat) return;
       unlockAudio();
       press(control);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const control = keys[e.key.toLowerCase()];
+      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
       if (control) tutorial.release(control);
     };
     const onBlur = () => tutorial.gate.reset();

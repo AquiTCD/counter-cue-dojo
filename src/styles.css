@@ -4319,3 +4319,23 @@ button.quiz-row:active:enabled > .quiz-option {
     animation: none;
   }
 }
+
+/* The key that presses a pad button, shown to keyboard players. */
+.pad-key {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid rgb(232 184 75 / 75%);
+  background: rgb(14 10 7 / 92%);
+  color: var(--gold-bright);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
