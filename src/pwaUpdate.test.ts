@@ -68,13 +68,23 @@ describe('pwaUpdate', () => {
       },
     } as unknown as ServiceWorker;
     const reg = makeMockReg({ installing: sw });
-    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
     vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: {} } });
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
 
     expect(getPwaUpdateStatus()).toBe('downloading');
     (sw as unknown as { state: string }).state = 'installed';
     onState?.();
     expect(getPwaUpdateStatus()).toBe('ready');
+  });
+
+  it('stays quiet on the very first install, when no worker controls the page yet', () => {
+    const sw = { state: 'installing', addEventListener: () => {} } as unknown as ServiceWorker;
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: null } });
+    const reg = makeMockReg({ installing: sw });
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
+    reg.emit('updatefound');
+
+    expect(getPwaUpdateStatus()).toBe('idle');
   });
 
   it('swallows rejected update() calls and reports error', async () => {
