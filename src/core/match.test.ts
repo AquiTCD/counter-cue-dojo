@@ -1043,6 +1043,73 @@ describe('interrupting', () => {
     expect(match.voided).toBe(false);
   });
 
+  /** Runs up to the visible wind-up of a whiff, clearing every other task on the way. */
+  const untilWindup = ({ match, until, now }: ReturnType<typeof start>) =>
+    until(() => {
+      if (match.task) clearTask(match, now());
+      const u = match.upcomingTask;
+      return u !== null && u.windupMs > 0 && now() >= u.at - u.windupMs;
+    });
+
+  test('pausing by hand on a visible wind-up counts as a neutral miss, once', () => {
+    const run = start();
+    const { match, now } = run;
+    untilWindup(run);
+    expect(match.task).toBeNull();
+    const { kind, at } = match.upcomingTask!;
+    const before = match.neutralMisses;
+    match.drainEvents();
+    match.interrupt(now(), true);
+    match.interrupt(now(), true);
+    expect(match.neutralMisses).toBe(before + 1);
+    expect(match.lastTask).toMatchObject({ result: 'miss', at: now(), kind });
+    expect(match.drainEvents()).toEqual([{ type: 'task', result: 'miss' }]);
+    expect(match.upcomingTask!.at).toBeGreaterThan(at);
+    expect(match.voided).toBe(false);
+  });
+
+  test('a wound-up task held back by a heavy poke is still a miss to pause on', () => {
+    // The poke has to start just before the wind-up to outlast it, so look for a seed where it does.
+    for (let seed = 0; seed < 50; seed += 1) {
+      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      let now = 0;
+      match.begin(now);
+      while (now < 60_000) {
+        match.tick((now += 5));
+        if (match.task) clearTask(match, now);
+        const u = match.upcomingTask;
+        if (!u || u.windupMs === 0 || u.windupMs >= heavyPokeStartupMs - 10) continue;
+        if (now + 5 < u.at - u.windupMs || !match.canHeavyPokeNow(now)) continue;
+        match.press('heavy', now);
+        while (now < u.at) match.tick((now += 5));
+        expect(match.task).toBeNull();
+        expect(match.heavyPokeStartup).not.toBeNull();
+        const before = match.neutralMisses;
+        match.interrupt(now, true);
+        expect(match.neutralMisses).toBe(before + 1);
+        return;
+      }
+    }
+    throw new Error('no seed held a wound-up task back');
+  });
+
+  test('pausing before anything shows, or automatically on a wind-up, costs nothing', () => {
+    const early = start();
+    early.match.interrupt(early.now(), true);
+    expect(early.match.neutralMisses).toBe(0);
+    expect(early.match.lastTask).toBeNull();
+
+    const run = start();
+    untilWindup(run);
+    const before = run.match.neutralMisses;
+    const last = run.match.lastTask;
+    run.match.drainEvents();
+    run.match.interrupt(run.now());
+    expect(run.match.neutralMisses).toBe(before);
+    expect(run.match.lastTask).toBe(last);
+    expect(run.match.drainEvents()).toEqual([]);
+  });
+
   test('an automatic interruption on a shown task costs nothing', () => {
     const { match, until, now } = start();
     until(() => match.task !== null);

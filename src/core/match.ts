@@ -471,7 +471,7 @@ export class Match {
   /**
    * Drops an interrupt cut short by a pause, so it never counts as seen.
    * Pausing by hand would buy thinking time: while a choice is pending it voids the match,
-   * and on a shown neutral task it counts as a miss.
+   * and once the foe's neutral motion shows (the task or its wind-up) it counts as a miss.
    */
   interrupt(now: number, byHand = false): void {
     this.gate.reset();
@@ -485,10 +485,11 @@ export class Match {
       this.activeCutInKind = null;
       this.enter('resume', now);
     } else if (this.phase === 'neutral') {
-      // Pausing on a shown task would otherwise be a free way out of it.
-      if (byHand && this.task) {
+      // Pausing on a motion already seen would otherwise be a free way out of it.
+      const seen = this.task?.kind ?? this.woundUpKind(now);
+      if (byHand && seen) {
         this.neutralMisses += 1;
-        this.lastTask = { result: 'miss', at: now, kind: this.task.kind };
+        this.lastTask = { result: 'miss', at: now, kind: seen };
         this.events.push({ type: 'task', result: 'miss' });
       }
       this.task = null;
@@ -545,6 +546,12 @@ export class Match {
   private inWindup(now: number): boolean {
     const u = this.upcomingTaskInfo;
     return u !== null && now >= u.at - u.windupMs && now < u.at;
+  }
+
+  /** The upcoming task's kind once its wind-up has shown, even if a heavy poke now holds it back past its time. */
+  private woundUpKind(now: number): TaskKind | null {
+    const u = this.upcomingTaskInfo;
+    return u !== null && u.windupMs > 0 && now >= u.at - u.windupMs ? u.kind : null;
   }
 
   /** Whether the opponent stands its ground at `now`, so its own spacing does not advance. */
