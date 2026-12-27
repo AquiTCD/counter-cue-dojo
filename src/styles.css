@@ -3970,6 +3970,7 @@ button.quiz-row:active:enabled > .quiz-option {
 }
 
 .tutorial-hint {
+  text-wrap: balance;
   font-size: 12px;
   font-weight: 900;
   color: #ff9c8e;

@@ -252,7 +252,9 @@ export function HowTo({ onClose }: { onClose: () => void }) {
                 <kbd className="keycap light">弱</kbd> 重ね　<kbd className="keycap heavy">強</kbd> 遅らせ(中級〜)　<kbd className="keycap throw">投</kbd> 投げ　<kbd className="keycap">◀</kbd> シミー
               </li>
               <li>シミーで投げスカり→<kbd className="keycap heavy">強</kbd>、パリィ空振り→<kbd className="keycap throw">投</kbd>で確反</li>
-              <li>相手の反応から癖を見抜き、次の同じ場面に活かす</li>
+              <li>
+                <span className="mini-seal slot-a">起</span> は倒した起き攻め、<span className="mini-seal slot-b">守</span> はガード後。癖は別々に読む
+              </li>
               <li>同じ手を続けると相手が対応してくる</li>
             </ul>
           </section>

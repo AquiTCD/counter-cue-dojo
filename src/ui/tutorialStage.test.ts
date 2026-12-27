@@ -3,7 +3,7 @@ import type { Control } from '../input/gate';
 import { sf6 } from '../packs/sf6';
 import { Tutorial } from '../core/tutorial';
 import { stageView } from './pixi/stageView';
-import { tutorialStageInput } from './tutorialStage';
+import { tutorialStageInput, tutorialView } from './tutorialStage';
 
 const view = (t: Tutorial, now: number) => stageView(tutorialStageInput(t, now), now);
 
@@ -38,8 +38,21 @@ test('the stage follows the exchange to the punish', () => {
   tap('throw');
   expect(view(t, now + 3000).foe.pose).toBe('down');
   t.next(now);
+  tap('throw');
+  expect(tutorialStageInput(t, now).lastDecision()?.observation).toBe('teched');
+  t.next(now);
   tap('back');
   expect(view(t, now + 3000).foe.pose).toBe('throw-whiff');
   tap('heavy');
   expect(view(t, now + 3000).foe.pose).toBe('reel');
+});
+
+test('with reduced motion the frozen frame still has the foe in the air', () => {
+  const t = new Tutorial(sf6);
+  t.start(5_000);
+  for (const now of [5_000, 60_000]) {
+    const still = tutorialView(t, now, true);
+    expect(still.foe.pose).toBe('jump');
+    expect(still.foe.y).toBeLessThan(-50);
+  }
 });

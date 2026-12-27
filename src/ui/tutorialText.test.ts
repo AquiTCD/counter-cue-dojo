@@ -3,7 +3,7 @@ import { tutorialSteps } from '../core/tutorial';
 import { hintFor, padMarks } from './tutorialText';
 
 test('no button is lit or marked while the player is choosing a read', () => {
-  for (const step of ['probe', 'exploit', 'shimmy'] as const) {
+  for (const step of ['probe', 'exploit', 'again', 'shimmy'] as const) {
     expect(Object.values(padMarks(step)).join(' ')).not.toMatch(/glow|hint/);
   }
 });

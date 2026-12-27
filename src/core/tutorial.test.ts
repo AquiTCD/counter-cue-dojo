@@ -1,10 +1,9 @@
 import { expect, test } from 'vitest';
 import type { Control } from '../input/gate';
 import { sf6 } from '../packs/sf6';
-import { candidates, cellOf } from './judge';
+import { adaptedHabit, candidates, cellOf, judge, remember, type Observed } from './judge';
 import { timing } from './match';
-import { counterHabits } from './quiz';
-import { Tutorial, type TutorialStep } from './tutorial';
+import { Tutorial, tutorialReads, type TutorialStep } from './tutorial';
 
 const intro = sf6.levels.find((l) => l.id === 'intro')!;
 const attacks: Control[] = ['light', 'heavy', 'throw', 'offense'];
@@ -43,6 +42,13 @@ function at(step: TutorialStep): Tutorial {
         t.next(6_000);
       },
     ],
+    [
+      'again',
+      () => {
+        tap(t, 'throw', 6_500);
+        t.next(6_500);
+      },
+    ],
     ['shimmy', () => tap(t, 'back', 7_000)],
     [
       'confirm',
@@ -67,6 +73,7 @@ const wrongInputs: Partial<Record<TutorialStep, Control[]>> = {
   chase: ['light', 'heavy', 'throw'],
   probe: ['heavy', 'throw', 'back'],
   exploit: ['light', 'heavy', 'back'],
+  again: ['light', 'heavy', 'back'],
   shimmy: ['light', 'heavy', 'throw'],
   confirm: ['light', 'throw'],
 };
@@ -90,7 +97,7 @@ test('moving is never a miss outside the read choices', () => {
 });
 
 test('nothing times out, however long the player waits', () => {
-  for (const step of ['task', 'chase', 'probe', 'confirm'] as const) {
+  for (const step of ['task', 'chase', 'probe', 'again', 'confirm'] as const) {
     const t = at(step);
     tap(t, step === 'task' ? 'throw' : 'forward', 10_000_000);
     expect(t.step).toBe(step);
@@ -115,6 +122,9 @@ test('a choice stays on screen until the player moves on', () => {
   expect([t.step, t.reviewing, t.miss]).toEqual(['probe', true, null]);
   t.next(9_300);
   expect([t.step, t.reviewing]).toEqual(['exploit', false]);
+  tap(t, 'throw', 9_400);
+  t.next(9_500);
+  expect([t.step, t.reviewing]).toEqual(['again', false]);
 });
 
 test('input is ignored while the cut-in plays', () => {
@@ -143,10 +153,29 @@ test('the script agrees with the pack it teaches', () => {
   };
   const probe = seen('probe', 'light');
   expect(probe).toEqual({ option: 'meaty', grade: 'none', observation: 'blocked' });
-  // After the block, the throw never hurts against anything that fits it.
-  const pool = candidates(sf6, intro, [probe]);
-  for (const habit of pool) expect(cellOf(sf6, habit, 'throw').grade).not.toBe('loss');
+  // After the block the opponent may be guarding or teching, but is not mashing.
+  expect(candidates(sf6, intro, [probe])).toEqual(['guard', 'delayTech']);
   expect(seen('exploit', 'throw')).toEqual({ option: 'throw', grade: 'gain', observation: 'thrown' });
-  expect(counterHabits(sf6, intro, 'guard', 'throw')).toContain('delayTech');
+  expect(seen('again', 'throw')).toEqual({ option: 'throw', grade: 'none', observation: 'teched' });
   expect(seen('shimmy', 'back')).toEqual({ option: 'shimmy', grade: 'big', observation: 'techWhiff' });
+});
+
+test('a real match would call no choice of the script a mistake', () => {
+  let history: Observed[] = [];
+  const verdicts = (['probe', 'exploit', 'again', 'shimmy'] as const).map((step) => {
+    const { option, habit } = tutorialReads[step];
+    const verdict = judge(sf6, intro, history, habit, option);
+    history = remember(sf6, intro, history, { option, observation: cellOf(sf6, habit, option).observation });
+    return verdict;
+  });
+  expect(verdicts).toEqual(['probe', 'safe', 'read', 'read']);
+});
+
+test('the opponent turns to teching only once the same throw is repeated', () => {
+  const blocked: Observed = { option: 'meaty', observation: 'blocked' };
+  const thrown: Observed = { option: 'throw', observation: 'thrown' };
+  const after = (history: Observed[]) => adaptedHabit(sf6, intro, 'guard', history, 'throw', () => 0);
+  expect(after([blocked, thrown])).toBe('guard');
+  expect(after([blocked, thrown, thrown])).toBe('delayTech');
+  expect(judge(sf6, intro, [blocked, thrown, thrown], 'delayTech', 'shimmy')).toBe('read');
 });

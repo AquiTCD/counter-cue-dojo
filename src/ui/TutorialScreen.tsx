@@ -7,8 +7,7 @@ import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { Stage } from './pixi/FighterSprite';
-import { stageView } from './pixi/stageView';
-import { tutorialStageInput } from './tutorialStage';
+import { tutorialView } from './tutorialStage';
 import { hintFor, padMarks, reviewLines, stepLines, stepNames } from './tutorialText';
 import { VirtualStick } from './VirtualStick';
 
@@ -55,7 +54,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
       const fb =
         step === 'confirm'
           ? shimmyOutcomeFeedback(reaction.observation, true, 'read', reaction.grade)
-          : observationFeedback(reaction.observation, step === 'probe' ? 'probe' : 'read', reaction.grade);
+          : observationFeedback(reaction.observation, step === 'exploit' ? 'read' : 'probe', reaction.grade);
       playScheduled(fb.sounds);
     } else if (tutorial.miss !== miss) play('soft');
     redraw();
@@ -110,9 +109,9 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
   const now = clock.current;
   const { step, reviewing, miss, reaction } = tutorial;
   const acting = step !== 'intro' && step !== 'done' ? step : null;
-  const read = step === 'probe' || step === 'exploit' || step === 'shimmy';
+  const read = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
   const marks = reviewing ? {} : padMarks(step);
-  const view = stageView(tutorialStageInput(tutorial, now), reducedMotion ? tutorial.enteredAt + 2000 : now);
+  const view = tutorialView(tutorial, now, reducedMotion);
 
   return (
     <div className="game tutorial">

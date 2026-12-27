@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runtime smoke test: drives a real (headless) browser through both first-run paths (skipping the
-// tutorial: Title -> HowTo -> Setup -> a few seconds of play; completing it: every step, then Setup),
+// tutorial: Title -> HowTo -> Setup -> a few seconds of play; completing it: every step, then HowTo -> Setup),
 // and fails if the Pixi stage never renders, a path stalls, or the page logs any error. This is
 // the check mise run check can't do on its own (tsc/vitest/vite build never execute in a browser).
 //
@@ -58,10 +58,13 @@ async function completePath() {
   await click(page, '次へ');
   await page.keyboard.press('l');
   await click(page, '次へ');
+  await page.keyboard.press('l'); // the same throw again gets teched
+  await click(page, '次へ');
   await page.keyboard.press('a');
   await page.keyboard.press('k');
   await click(page, '次へ');
   await click(page, '稽古へ進む');
+  await click(page, 'わかった'); // completing the tutorial does not stand in for the how-to
   await page.getByText('稽古の設定').waitFor();
   // Offered once: the next start goes straight to setup.
   await click(page, '戻る');

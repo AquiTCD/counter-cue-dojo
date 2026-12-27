@@ -98,9 +98,9 @@ export function App() {
   const openSetup = () =>
     setView(settings.seenTutorial ? setupView(settings) : { name: 'tutorial', from: 'setup' });
 
-  // Completing the tutorial stands in for the first-time how-to; skipping it does not.
-  const leaveTutorial = (from: 'setup' | 'quiz', completed: boolean) => {
-    const next = { ...settings, seenTutorial: true, seenHowTo: settings.seenHowTo || completed };
+  // The tutorial does not cover everything, so the first-time how-to still follows it.
+  const leaveTutorial = (from: 'setup' | 'quiz') => {
+    const next = { ...settings, seenTutorial: true };
     update(next);
     setView(from === 'quiz' ? { name: 'quiz' } : setupView(next));
   };
@@ -157,8 +157,8 @@ export function App() {
             controlScheme={settings.controlScheme}
             buttonLayout={settings.buttonLayout}
             doneLabel={view.from === 'quiz' ? '座学へ戻る' : '稽古へ進む'}
-            onSkip={() => leaveTutorial(view.from, false)}
-            onFinish={() => leaveTutorial(view.from, true)}
+            onSkip={() => leaveTutorial(view.from)}
+            onFinish={() => leaveTutorial(view.from)}
           />
         )}
         {view.name === 'game' && (

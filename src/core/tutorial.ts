@@ -4,26 +4,31 @@ import { timing } from './match';
 import { judgeShimmyConfirm } from './shimmy';
 import type { Grade, OptionId, Pack } from './types';
 
-export type TutorialStep = 'intro' | 'task' | 'chase' | 'probe' | 'exploit' | 'shimmy' | 'confirm' | 'done';
+export type TutorialStep = 'intro' | 'task' | 'chase' | 'probe' | 'exploit' | 'again' | 'shimmy' | 'confirm' | 'done';
 
 /** The steps the player acts in, in order. */
-export const tutorialSteps = ['task', 'chase', 'probe', 'exploit', 'shimmy', 'confirm'] as const;
+export const tutorialSteps = ['task', 'chase', 'probe', 'exploit', 'again', 'shimmy', 'confirm'] as const;
 
 const following: Record<TutorialStep, TutorialStep> = {
   intro: 'task',
   task: 'chase',
   chase: 'probe',
   probe: 'exploit',
-  exploit: 'shimmy',
+  exploit: 'again',
+  again: 'shimmy',
   shimmy: 'confirm',
   confirm: 'done',
   done: 'done',
 };
 
-/** The scripted opponent blocks until it has been thrown, then looks to tech the next one. */
-const reads = {
+/**
+ * The scripted opponent blocks, takes one throw, then techs the same throw repeated. A real match
+ * adapts only from the second throw on; the script shows the tech on that second one to stay short.
+ */
+export const tutorialReads = {
   probe: { control: 'light', option: 'meaty', habit: 'guard' },
   exploit: { control: 'throw', option: 'throw', habit: 'guard' },
+  again: { control: 'throw', option: 'throw', habit: 'delayTech' },
   shimmy: { control: 'back', option: 'shimmy', habit: 'delayTech' },
   confirm: { control: 'heavy', option: 'shimmy', habit: 'delayTech' },
 } as const;
@@ -49,11 +54,10 @@ export class Tutorial {
 
   /** What the opponent did about this step's choice. */
   get reaction(): Reaction | null {
-    if (this.step !== 'probe' && this.step !== 'exploit' && this.step !== 'shimmy' && this.step !== 'confirm') {
-      return null;
-    }
-    if (!this.reviewing && this.step !== 'confirm') return null;
-    const { option, habit } = reads[this.step];
+    const { step } = this;
+    if (step === 'intro' || step === 'task' || step === 'chase' || step === 'done') return null;
+    if (!this.reviewing && step !== 'confirm') return null;
+    const { option, habit } = tutorialReads[step];
     const { grade, observation } = cellOf(this.pack, habit, option);
     return { option, grade, observation };
   }
@@ -76,19 +80,19 @@ export class Tutorial {
     const { step } = this;
     if (step === 'intro' || step === 'done' || this.reviewing || this.cutting(now)) return;
 
-    const read = step === 'probe' || step === 'exploit' || step === 'shimmy';
+    const read = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
     // Back is the shimmy, so it is a choice only while choosing; other movement is free.
     if (control === 'forward' || control === 'down' || control === 'up' || (control === 'back' && !read)) return;
 
     let right: boolean;
     if (step === 'task') right = control === 'heavy' && this.gate.held('down');
     else if (step === 'chase') right = control === 'offense';
-    else if (step === 'confirm') right = judgeShimmyConfirm(reads.confirm.control, control).confirmed;
-    else right = control === reads[step].control;
+    else if (step === 'confirm') right = judgeShimmyConfirm(tutorialReads.confirm.control, control).confirmed;
+    else right = control === tutorialReads[step].control;
 
     if (!right) {
       this.miss = control;
-    } else if (step === 'probe' || step === 'exploit' || step === 'confirm') {
+    } else if (step !== 'task' && step !== 'chase' && step !== 'shimmy') {
       this.reviewing = true;
       this.miss = null;
       this.enteredAt = now;

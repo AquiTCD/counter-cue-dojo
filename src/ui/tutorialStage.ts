@@ -1,10 +1,18 @@
 import { timing } from '../core/match';
 import { taskLimits } from '../core/neutral';
 import type { Tutorial } from '../core/tutorial';
-import type { MatchStageInput } from './pixi/stageView';
+import { stageView, type MatchStageInput, type StageView } from './pixi/stageView';
 
 /** The jump is held on its way down, low enough to clear the guide card, so no clock is needed. */
 const jumpHeldAt = 0.76;
+
+/** Reduced motion shows one settled frame per step: every time-based pose has played out by then. */
+const settledMs = 2000;
+
+export function tutorialView(tutorial: Tutorial, now: number, reducedMotion: boolean): StageView {
+  const at = reducedMotion ? tutorial.enteredAt + settledMs : now;
+  return stageView(tutorialStageInput(tutorial, at), at);
+}
 
 /** Presents the tutorial to the match stage as the moment of a real match it is teaching. */
 export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageInput {
@@ -61,7 +69,8 @@ export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageI
     const confirmed = step === 'confirm';
     const decision = {
       observation: reaction!.observation,
-      verdict: step === 'probe' ? ('probe' as const) : ('read' as const),
+      // Being teched is what the second throw was for finding out, not a win.
+      verdict: step === 'probe' || step === 'again' ? ('probe' as const) : ('read' as const),
       ...(confirmed ? { shimmyConfirmed: true } : {}),
     };
     return { ...fight, phase: 'result', lastDecision: () => decision };
