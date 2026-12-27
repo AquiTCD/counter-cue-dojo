@@ -4,6 +4,7 @@ import { summarize, type Summary } from './core/summary';
 import { appendLog, loadSettings, modeKey, recordBest, saveSettings, type Settings } from './storage';
 import { checkForPwaUpdate } from './pwaUpdate';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
+import { DrillScreen } from './ui/DrillScreen';
 import { GameScreen } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
@@ -13,7 +14,7 @@ const WIDTH = 844;
 const HEIGHT = 390;
 
 type View =
-  | { name: 'title' | 'setup' | 'quiz' }
+  | { name: 'title' | 'setup' | 'drill' | 'quiz' }
   | { name: 'howTo'; next: 'title' | 'setup' }
   | { name: 'game'; config: MatchConfig }
   | { name: 'result'; config: MatchConfig; summary: Summary; previousBest: number | null };
@@ -42,11 +43,20 @@ export function App() {
   useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
   useEffect(() => {
     void checkForPwaUpdate();
+    const onCheck = () => void checkForPwaUpdate();
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void checkForPwaUpdate();
+      if (document.visibilityState === 'visible') onCheck();
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onCheck);
+    window.addEventListener('pageshow', onCheck);
+    window.addEventListener('online', onCheck);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onCheck);
+      window.removeEventListener('pageshow', onCheck);
+      window.removeEventListener('online', onCheck);
+    };
   }, []);
 
   const update = (next: Settings) => {
@@ -90,6 +100,7 @@ export function App() {
           <Title
             sound={settings.sound}
             onStart={openSetup}
+            onDrill={() => setView({ name: 'drill' })}
             onQuiz={() => setView({ name: 'quiz' })}
             onHowTo={() => setView({ name: 'howTo', next: 'title' })}
             onToggleSound={() => update({ ...settings, sound: !settings.sound })}
@@ -106,8 +117,24 @@ export function App() {
         {view.name === 'setup' && (
           <Setup settings={settings} onChange={update} onStart={start} onBack={() => setView({ name: 'title' })} />
         )}
+        {view.name === 'drill' && (
+          <DrillScreen
+            levelId={settings.levelId}
+            scale={scale}
+            controlScheme={settings.controlScheme}
+            buttonLayout={settings.buttonLayout}
+            hints={settings.hints}
+            onChangeLevel={(levelId) => update({ ...settings, levelId })}
+            onPlayMatch={start}
+            onQuit={() => setView({ name: 'title' })}
+          />
+        )}
         {view.name === 'quiz' && (
-          <QuizScreen levelId={settings.levelId} onQuit={() => setView({ name: 'title' })} />
+          <QuizScreen
+            levelId={settings.levelId}
+            onGoDrill={() => setView({ name: 'drill' })}
+            onQuit={() => setView({ name: 'title' })}
+          />
         )}
         {view.name === 'game' && (
           <GameScreen

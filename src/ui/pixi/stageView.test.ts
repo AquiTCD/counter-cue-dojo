@@ -3,7 +3,7 @@ import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
 import { autoplayStep, clearTask } from '../../core/testSupport';
 import { sf6 } from '../../packs/sf6';
-import { projectShimmyOutcome, quizStageView, stageView, toBasePose } from './stageView';
+import { projectObservation, projectShimmyOutcome, quizStageView, stageView, toBasePose } from './stageView';
 
 const config: MatchConfig = { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 3 };
 
@@ -351,7 +351,7 @@ describe('stageView', () => {
     expect(quizStageView('A', 'reversal', false, 350).foe.pose).toBe('reversal');
     expect(quizStageView('A', 'reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
     expect(quizStageView('A', 'reversalWhiff', true, 780).foePunishable).toBe(true);
-    expect(quizStageView('A', 'jumpCaught', true, 400).me.pose).toBe('antiair');
+    expect(quizStageView('A', 'jumpCaught', true, 400).me.pose).toBe('heavy');
     expect(quizStageView('A', 'teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
     const jabBlock = quizStageView('A', 'jabHit', false, 400);
     expect(jabBlock.me.pose).toBe('guard');
@@ -449,5 +449,17 @@ describe('stageView', () => {
     now = match.offenseWindowUntil! + 1;
     match.tick(now);
     expect(stageView(match, now).preview).toBeNull();
+  });
+
+  it('jumpCaught uses a grounded normal strike clipping jump liftoff (no Shoryuken)', () => {
+    const start = projectObservation('jumpCaught', 'safe', 0.08, 100);
+    expect(start.foe.pose).toBe('jump-windup');
+    expect(start.me.y).toBe(0);
+
+    const hit = projectObservation('jumpCaught', 'safe', 0.4, 200);
+    expect(hit.me.pose).toBe('heavy');
+    expect(hit.me.y).toBe(0);
+    expect(hit.foe.pose).toBe('reel');
+    expect(hit.foe.y).toBeLessThan(0);
   });
 });

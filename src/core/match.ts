@@ -32,6 +32,7 @@ export const timing = {
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
   afterTask: 700,
   decide: 1800,
+  /** Legacy timing constant kept for flow contract; `delayed` now uses the dedicated `heavy` button. */
   delayedFrom: 900,
   shimmyConfirm: 950,
   introShimmyConfirm: 1200,
@@ -115,7 +116,12 @@ export type MatchEvent =
   | { type: 'keisei'; result: 'guard' | 'hit' | 'whiff'; strength: 'light' | 'heavy' }
   | { type: 'decided'; decision: Decision };
 
-const optionFor: Partial<Record<Control, OptionId>> = { light: 'meaty', throw: 'throw', back: 'shimmy' };
+const optionFor: Partial<Record<Control, OptionId>> = {
+  light: 'meaty',
+  heavy: 'delayed',
+  throw: 'throw',
+  back: 'shimmy',
+};
 
 /** A whole match, driven by an externally supplied game clock in milliseconds. */
 export class Match {
@@ -432,10 +438,8 @@ export class Match {
     } else if (this.phase === 'neutral' && control === 'heavy' && this.canHeavyPokeNow(now)) {
       this.startHeavyPoke(now);
     } else if (this.phase === 'decide') {
-      let option = optionFor[control];
-      if (!option) return;
-      const late = now - this.phaseStartedAt >= timing.delayedFrom;
-      if (option === 'meaty' && late && this.level.optionIds.includes('delayed')) option = 'delayed';
+      const option = optionFor[control];
+      if (!option || !this.level.optionIds.includes(option)) return;
       this.decide(option, now);
     } else if (this.phase === 'shimmyConfirm') {
       if (control === 'light' || control === 'heavy' || control === 'throw') {

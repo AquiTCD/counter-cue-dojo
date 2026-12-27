@@ -192,13 +192,13 @@ export function observationFeedback(
       break;
     case 'jumpCaught':
       result = {
-        sounds: [{ sound: 'antiair' }],
+        sounds: [{ sound: 'hit' }],
         juice: {
-          trauma: isRead ? 0.92 : 0.6,
-          stopMs: isRead ? 105 : 72,
+          trauma: isRead ? 0.85 : 0.56,
+          stopMs: isRead ? 105 : 68,
           stopTarget: 'foe',
-          flashColor: 0x5ea8e6,
-          flashAlpha: 0.3,
+          flashColor: 0xf0be4c,
+          flashAlpha: isRead ? 0.3 : 0.2,
           issen: isRead,
         },
       };

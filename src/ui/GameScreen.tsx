@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode
 import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import { keiseiReach, type TaskKind } from '../core/neutral';
-import type { OptionId } from '../core/types';
+import { assistFor, type OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
@@ -460,11 +460,12 @@ export function GameScreen({
   const shakeX = t2 * (Math.sin(now * 0.072) * 12 + Math.sin(now * 0.121) * 5);
   const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
 
+  const assist = assistFor(match.level);
   const showHints = hintsOn && match.level.id === 'intro';
   const slotHistory = slot ? match.slotHistory(slot.id) : [];
-  const showLearningStrip =
-    phase === 'decide' && slot !== null && (showHints || match.level.id === 'middle');
   const shimmyPrompt = phase === 'shimmyConfirm' ? match.shimmyPrompt : null;
+  const showLearningStrip =
+    phase === 'decide' && slot !== null && !decision && !shimmyPrompt && assist.showHistoryStrip && hintsOn;
 
   const hintFor = (control: Control): boolean => {
     if (!showHints) return false;
@@ -481,7 +482,9 @@ export function GameScreen({
     if (offenseLit && !offenseOutOfGauge) return control === 'offense';
     return control === 'light' && match.canPokeNow(now) && match.distance <= keiseiReach;
   };
-  const decideDims: Control[] = ['up', 'down', 'heavy', 'forward', 'offense'];
+  const decideDims: Control[] = hasDelayed
+    ? ['up', 'down', 'forward', 'offense']
+    : ['up', 'down', 'heavy', 'forward', 'offense'];
   const shimmyDims: Control[] = ['up', 'down', 'back', 'forward', 'light', 'offense'];
   const rivalStampKey = shimmyPrompt?.observation ?? null;
   const rivalStamp = rivalStampKey ? rivalActionLabels[rivalStampKey] ?? null : null;
@@ -793,16 +796,7 @@ export function GameScreen({
         <div className="limit" aria-hidden="true">
           <div className="limit-track">
             <div className="limit-fill" style={{ width: `${Math.max(0, 1 - elapsed / timing.decide) * 100}%` }} />
-            {hasDelayed && (
-              <div className="limit-mark" style={{ left: `${(1 - timing.delayedFrom / timing.decide) * 100}%` }} />
-            )}
           </div>
-          {hasDelayed && (
-            <>
-              <span className="limit-label early">重ね</span>
-              <span className="limit-label late">遅らせ</span>
-            </>
-          )}
         </div>
       )}
 
@@ -810,6 +804,10 @@ export function GameScreen({
         const rival = decision.observation ? rivalActionLabels[decision.observation] ?? null : null;
         const myAction = decision.option ? optionLabel(decision.option) : '時間切れ';
         const foeAction = rival?.short ?? (decision.observation ? observationLabels[decision.observation] : '―');
+        const foeTextRevealed =
+          assist.foeTextMode === 'immediate' ||
+          (assist.foeTextMode === 'delayed' && now - match.phaseStartedAt >= 500);
+        const foeDisplay = foeTextRevealed ? foeAction : assist.foeTextMode === 'hidden' ? '動きで判別' : '？？？';
         const effectiveGrade =
           decision.shimmyFailed || decision.verdict === 'timeout'
             ? 'loss'
@@ -829,8 +827,11 @@ export function GameScreen({
           !decision.shimmyFailed &&
           effectiveGrade !== 'big' &&
           decision.verdict !== 'read' &&
-          ((match.level.id === 'intro' && hintsOn) ||
-            (match.level.id === 'middle' && (effectiveGrade === 'loss' || decision.verdict === 'miss')));
+          (assist.coachMode === 'always'
+            ? hintsOn
+            : assist.coachMode === 'missOnly'
+              ? effectiveGrade === 'loss' || decision.verdict === 'miss'
+              : false);
         return (
           <div className="result-editorial" role="status" key={match.decisions.length}>
             <div className="matchup-card">
@@ -843,7 +844,7 @@ export function GameScreen({
               </span>
               <div className={`matchup-side foe tone-${rival?.tone ?? 'guard'}`}>
                 <span className="matchup-eyebrow">敵</span>
-                <strong className="matchup-move">{foeAction}</strong>
+                <strong className={`matchup-move ${foeTextRevealed ? '' : 'masked'}`}>{foeDisplay}</strong>
               </div>
             </div>
             <div className={`grade-stamp grade-${effectiveGrade}`}>
@@ -857,7 +858,7 @@ export function GameScreen({
             )}
             {showCoach && (
               <span className={`result-coach-line ${effectiveGrade === 'loss' ? 'bad' : ''}`}>
-                {match.level.id === 'intro' && hintsOn
+                {assist.coachMode === 'always'
                   ? `▶ ${trueHabitLabel}には【${trueBestLabels}】`
                   : `最適：【${trueBestLabels}】`}
               </span>
@@ -929,10 +930,11 @@ export function GameScreen({
         )}
         {pad(
           'heavy',
-          '強',
+          phase === 'decide' && hasDelayed ? '遅らせ' : '強',
           '強攻撃',
           positionOf('heavy'),
           [
+            phase === 'decide' && hasDelayed && 'small-label',
             (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
             shimmyPrompt?.requiredControl === 'heavy' && 'glow',
             ((phase === 'decide' && decideDims.includes('heavy')) ||
@@ -941,7 +943,7 @@ export function GameScreen({
           ]
             .filter(Boolean)
             .join(' '),
-          shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : 'HP',
+          shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : phase === 'decide' && hasDelayed ? 'DELAY' : 'HP',
         )}
         {pad(
           'throw',
@@ -960,7 +962,7 @@ export function GameScreen({
         )}
         {pad(
           'light',
-          phase === 'decide' ? '打撃' : '弱',
+          phase === 'decide' ? (hasDelayed ? '重ね' : '打撃') : '弱',
           '弱攻撃',
           positionOf('light'),
           [
@@ -970,7 +972,7 @@ export function GameScreen({
           ]
             .filter(Boolean)
             .join(' '),
-          phase === 'decide' ? 'STRIKE' : 'LP',
+          phase === 'decide' ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
         )}
         {pad(
           'offense',

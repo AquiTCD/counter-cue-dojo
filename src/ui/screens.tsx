@@ -1,7 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Summary } from '../core/summary';
 import { neutralFloor } from '../core/summary';
 import { sf6 } from '../packs/sf6';
+import {
+  applyPwaUpdate,
+  buildStamp,
+  checkForPwaUpdate,
+  getPwaUpdateStatus,
+  subscribePwaUpdate,
+  type PwaUpdateStatus,
+} from '../pwaUpdate';
 import { loadLogs, type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, unlockAudio } from './audio';
 import { gradeMarks, percent, verdictLabels } from './text';
@@ -36,15 +44,30 @@ function useCountUp(target: number | null, durationMs = 700, withTicks = false):
   return value;
 }
 
+const updateButtonLabels: Record<PwaUpdateStatus, string> = {
+  idle: '更新確認',
+  checking: '確認中…',
+  downloading: 'DL中…',
+  ready: '更新あり！',
+  upToDate: '最新です',
+  offline: 'オフライン',
+  error: '未接続',
+};
+
 export function Title(props: {
   sound: boolean;
   onStart: () => void;
+  onDrill: () => void;
   onQuiz: () => void;
   onHowTo: () => void;
   onToggleSound: () => void;
 }) {
+  const updateStatus = useSyncExternalStore(subscribePwaUpdate, getPwaUpdateStatus);
   return (
     <div className="screen title-screen">
+      <span className="title-build-stamp" aria-label={`ビルド ${buildStamp}`}>
+        ver. {buildStamp}
+      </span>
       <div className="title-beam cyan" aria-hidden="true" />
       <div className="title-beam crimson" aria-hidden="true" />
       <img
@@ -91,6 +114,16 @@ export function Title(props: {
 
       <div className="title-bar">
         <button
+          className="button subtle title-drill-btn"
+          onClick={() => {
+            unlockAudio();
+            play('uiConfirm');
+            props.onDrill();
+          }}
+        >
+          打ち込みドリル
+        </button>
+        <button
           className="button subtle"
           onClick={() => {
             unlockAudio();
@@ -98,7 +131,7 @@ export function Title(props: {
             props.onQuiz();
           }}
         >
-          座学(クイズ)
+          チュートリアル/座学
         </button>
         <button
           className="button subtle"
@@ -123,6 +156,21 @@ export function Title(props: {
           }}
         >
           音: {props.sound ? 'あり' : 'なし'}
+        </button>
+        <button
+          className={`button subtle title-update-btn ${updateStatus === 'ready' ? 'ready' : ''}`}
+          disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
+          onClick={() => {
+            unlockAudio();
+            play('uiClick');
+            if (updateStatus === 'ready') {
+              applyPwaUpdate();
+            } else {
+              void checkForPwaUpdate({ force: true });
+            }
+          }}
+        >
+          {updateButtonLabels[updateStatus]}
         </button>
       </div>
     </div>
@@ -176,7 +224,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             </h3>
             <ul>
               <li>
-                <kbd className="keycap light">弱</kbd> 打撃　<kbd className="keycap throw">投</kbd> 投げ　<kbd className="keycap">◀</kbd> シミー
+                <kbd className="keycap light">弱</kbd> 重ね　<kbd className="keycap heavy">強</kbd> 遅らせ(中級〜)　<kbd className="keycap throw">投</kbd> 投げ　<kbd className="keycap">◀</kbd> シミー
               </li>
               <li>シミーで投げスカり→<kbd className="keycap heavy">強</kbd>、パリィ空振り→<kbd className="keycap throw">投</kbd>で確反</li>
               <li>相手の反応から癖を見抜き、次の同じ場面に活かす</li>
@@ -307,6 +355,15 @@ export function Setup(props: {
               options={sf6.levels.map((l) => [l.id, l.label])}
               onChange={(levelId) => onChange({ ...settings, levelId })}
             />
+            <p className="level-assist-note" role="note">
+              {settings.levelId === 'intro'
+                ? '入門：4手癖・カンペ／敵文字／コーチあり'
+                : settings.levelId === 'middle'
+                  ? '中級：+パリィ・遅らせ暴れ / カンペOFF・ミス時コーチ'
+                  : settings.levelId === 'advanced'
+                    ? '上級：+ジャンプ2種 / 敵文字0.5秒遅延・コーチOFF'
+                    : '達人：全8手癖 / 敵文字OFF（動きと音のみ）'}
+            </p>
             <Choice
               name="本数"
               value={settings.rounds}

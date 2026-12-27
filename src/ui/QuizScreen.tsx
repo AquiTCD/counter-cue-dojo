@@ -9,11 +9,22 @@ import { Stage } from './pixi/FighterSprite';
 import { quizStageView } from './pixi/stageView';
 import { gradeMarks, rivalActionLabels } from './text';
 
-const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;
-const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)!.label;
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
-export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () => void }) {
+const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)!.label;
+const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)!.label;
+
+export function QuizScreen({
+  levelId,
+  onGoDrill,
+  onQuit,
+}: {
+  levelId: string;
+  onGoDrill?: () => void;
+  onQuit: () => void;
+}) {
+  const [tab, setTab] = useState<'guide' | 'quiz'>('guide');
+  const [guideStep, setGuideStep] = useState(0);
   const [quiz] = useState(() => new Quiz(sf6, levelId, Date.now() >>> 0));
   const [hint, setHint] = useState(false);
   const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
@@ -121,17 +132,155 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
   const shakeX = t2 * (Math.sin(now * 0.072) * 12 + Math.sin(now * 0.121) * 5);
   const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
 
+  const isGuardSlot = slot.id === 'B';
+  const stanceBanner = isGuardSlot
+    ? '【ガード有利】相手立ちガード中 — 密着から攻め続ける場面'
+    : '【起き攻め】相手ダウン中 — 起き上がりに択をかける場面';
+
+  const guideSteps = [
+    {
+      title: '1. 2つの有利状況を見分けよう',
+      body: (
+        <div className="tutorial-grid cols-2">
+          <div className="tutorial-box slot-a">
+            <div className="tutorial-box-head">
+              <span className="seal small" style={{ background: '#a92a19' }}>
+                起
+              </span>
+              <strong>起き攻め（相手ダウン中）</strong>
+            </div>
+            <p>対空やコンボ足払い締めから入る有利状況。足元の赤いリングが目印！</p>
+          </div>
+          <div className="tutorial-box slot-b">
+            <div className="tutorial-box-head">
+              <span className="seal small" style={{ background: '#1f4a7a' }}>
+                守
+              </span>
+              <strong>ガード有利（相手立ちガード中）</strong>
+            </div>
+            <p>ガードさせた連携からそのまま攻め続ける状況。青い盾エフェクトが目印！</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '2. 読み合いの4択（ボタン配置）',
+      body: (
+        <div className="tutorial-grid cols-2">
+          <div className="tutorial-box">
+            <strong>
+              <kbd className="keycap light">弱</kbd> 重ね打撃
+            </strong>
+            <p>最速暴れを潰す。迷っても誤爆しない専用ボタン！</p>
+          </div>
+          <div className="tutorial-box">
+            <strong>
+              <kbd className="keycap heavy">強</kbd> 遅らせ打撃（中級〜）
+            </strong>
+            <p>投げ抜け・遅らせ暴れを狩る。</p>
+          </div>
+          <div className="tutorial-box">
+            <strong>
+              <kbd className="keycap throw">投</kbd> 投げ
+            </strong>
+            <p>ガード・パリィを崩す。パリィ相手にはパニッシュ！</p>
+          </div>
+          <div className="tutorial-box">
+            <strong>
+              <kbd className="keycap">◀</kbd> シミー → 確反
+            </strong>
+            <p>投げ抜け・無敵暴れ・パリィ空振りを誘って <kbd className="keycap heavy">強</kbd>/<kbd className="keycap throw">投</kbd> で大ダメージ！</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '3. 見て → 覚えて → 刺す',
+      body: (
+        <div className="tutorial-grid cols-3">
+          <div className="tutorial-box">
+            <strong>① 事前偵察</strong>
+            <p>1戦目の最初に、相手が重ね打撃へどう反応するかを必ず確認。</p>
+          </div>
+          <div className="tutorial-box">
+            <strong>② 記憶で択る</strong>
+            <p>起き攻め（起）とガード有利（守）それぞれの癖を頭に残して対策を選択。</p>
+          </div>
+          <div className="tutorial-box">
+            <strong>③ 変化を読む</strong>
+            <p>同じ手が通ると相手は受け方を変えてくる。違和感が出たら即スイッチ！</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '4. おすすめの上達ルート',
+      body: (
+        <div className="tutorial-grid cols-3">
+          <div className="tutorial-box">
+            <strong>STEP 1：座学クイズ</strong>
+            <p>反応から「何が相手か」を時間無制限で落ち着いて確認。</p>
+          </div>
+          <div className="tutorial-box">
+            <strong>STEP 2：打ち込みドリル</strong>
+            <p>好きな手癖セットを選んで、本番パッドで即答する反射を体に染み込ませる。</p>
+          </div>
+          <div className="tutorial-box">
+            <strong>STEP 3：稽古（実戦）</strong>
+            <p>差し合い＋記憶＋適応を通して90秒の読み合いスコアに挑戦！</p>
+          </div>
+        </div>
+      ),
+    },
+  ];
+
+  const currentGuide = guideSteps[guideStep]!;
+
   return (
     <div className="screen arena-backdrop quiz">
       <div className="arcade-panel quiz-panel">
         <div className="quiz-head">
-          <span className="seal small" style={{ background: slot.color }}>
-            {slot.kanji}
-          </span>
-          <strong>{slot.label}</strong>
-          <span className="quiz-score">
-            正解 <strong>{quiz.correct}</strong> / {quiz.answered}
-          </span>
+          <div className="quiz-mode-tabs" role="tablist" aria-label="チュートリアル切替">
+            <button
+              role="tab"
+              aria-selected={tab === 'guide'}
+              className={tab === 'guide' ? 'drill-tab active' : 'drill-tab'}
+              onClick={() => {
+                unlockAudio();
+                play('uiClick');
+                setTab('guide');
+              }}
+            >
+              基本ガイド
+            </button>
+            <button
+              role="tab"
+              aria-selected={tab === 'quiz'}
+              className={tab === 'quiz' ? 'drill-tab active' : 'drill-tab'}
+              onClick={() => {
+                unlockAudio();
+                play('uiClick');
+                setTab('quiz');
+              }}
+            >
+              座学クイズ
+            </button>
+          </div>
+          {tab === 'quiz' ? (
+            <>
+              <span className="seal small" style={{ background: slot.color }}>
+                {slot.kanji}
+              </span>
+              <strong>{slot.label}</strong>
+              <span className="quiz-score">
+                正解 <strong>{quiz.correct}</strong> / {quiz.answered}
+              </span>
+            </>
+          ) : (
+            <span className="quiz-score">
+              STEP <strong>{guideStep + 1}</strong> / {guideSteps.length}
+            </span>
+          )}
           <button
             className="button"
             onClick={() => {
@@ -144,7 +293,67 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
           </button>
         </div>
 
-        <div className="quiz-stage">
+        {tab === 'guide' ? (
+          <div className="tutorial-card">
+            <h3 className="tutorial-title">{currentGuide.title}</h3>
+            {currentGuide.body}
+            <div className="tutorial-foot row">
+              <button
+                className="button"
+                disabled={guideStep === 0}
+                onClick={() => {
+                  unlockAudio();
+                  play('uiClick');
+                  setGuideStep((s) => Math.max(0, s - 1));
+                }}
+              >
+                前へ
+              </button>
+              {guideStep < guideSteps.length - 1 ? (
+                <button
+                  className="button primary"
+                  onClick={() => {
+                    unlockAudio();
+                    play('uiConfirm');
+                    setGuideStep((s) => Math.min(guideSteps.length - 1, s + 1));
+                  }}
+                >
+                  次へ
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="button"
+                    onClick={() => {
+                      unlockAudio();
+                      play('uiConfirm');
+                      setTab('quiz');
+                    }}
+                  >
+                    座学クイズへ
+                  </button>
+                  {onGoDrill && (
+                    <button
+                      className="button primary"
+                      onClick={() => {
+                        unlockAudio();
+                        play('uiConfirm');
+                        onGoDrill();
+                      }}
+                    >
+                      打ち込みドリルへ
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className={`quiz-stance-banner ${isGuardSlot ? 'slot-b' : 'slot-a'}`} role="note">
+              {stanceBanner}
+            </div>
+            <div className="quiz-stage">
           <Stage
             view={view}
             scale={1}
@@ -238,6 +447,8 @@ export function QuizScreen({ levelId, onQuit }: { levelId: string; onQuit: () =>
               {explanation.informed ? '次へ' : '次へ（読み合いへ）'}
             </button>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

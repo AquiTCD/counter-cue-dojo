@@ -37,6 +37,26 @@ export interface AdaptProfile {
   repeatChancePerStreak: number;
 }
 
+/** Difficulty-tiered UI scaffolding controlling cheat-sheets, foe action labels, and coaching. */
+export interface AssistProfile {
+  /** Show the previous observation log strip during `decide` / memory drill prompts. */
+  showHistoryStrip: boolean;
+  /** When to show the opponent's action text on resolution (`delayed` reveals after 500ms). */
+  foeTextMode: 'immediate' | 'delayed' | 'hidden';
+  /** When to display the optimal-counter coach line after a decision. */
+  coachMode: 'always' | 'missOnly' | 'never';
+}
+
+export const defaultAssist: AssistProfile = {
+  showHistoryStrip: true,
+  foeTextMode: 'immediate',
+  coachMode: 'always',
+};
+
+export function assistFor(level: Level): AssistProfile {
+  return level.assist ?? defaultAssist;
+}
+
 export interface Level {
   id: string;
   label: string;
@@ -46,6 +66,8 @@ export interface Level {
   adaptProfile: AdaptProfile;
   /** Multiplier applied to neutral task reaction limits (< 1 = tighter). */
   taskLimitScale?: number;
+  /** Optional UI assist scaffolding; defaults to full assists for backwards compatibility. */
+  assist?: AssistProfile;
 }
 
 /** Eating a big punish or seeing an option repeated can push the opponent into another habit. */

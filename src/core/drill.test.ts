@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { sf6 } from '../packs/sf6';
+import { Drill, drillPresets, drillTiming } from './drill';
+import { bestOptions } from './judge';
+import type { Control } from '../input/gate';
+
+function controlForBest(drill: Drill): Control {
+  const best = bestOptions(sf6, drill.level, drill.habitId)[0]!;
+  if (best === 'meaty') return 'light';
+  if (best === 'delayed') return 'heavy';
+  if (best === 'throw') return 'throw';
+  return 'back';
+}
+
+describe('Drill (reflex mode)', () => {
+  it('tracks reaction speed, streak, and finishes after targetReps non-retry successes', () => {
+    const drill = new Drill(sf6, 'intro', 'reflex', 42, 0, 5);
+    let now = 0;
+    while (drill.phase !== 'done') {
+      if (drill.phase === 'prompt') {
+        now += 320;
+        drill.press(controlForBest(drill), now);
+        drill.release(controlForBest(drill));
+      } else if (drill.phase === 'shimmyConfirm' && drill.shimmyPrompt) {
+        now += 150;
+        const req = drill.shimmyPrompt.requiredControl;
+        drill.press(req, now);
+        drill.release(req);
+      } else {
+        now += drill.resultDurationMs() + 10;
+        drill.tick(now);
+      }
+    }
+
+    const summary = drill.summarize();
+    expect(summary.totalAttempts).toBe(5);
+    expect(summary.correctCount).toBe(5);
+    expect(summary.accuracy).toBe(1);
+    expect(summary.bestStreak).toBe(5);
+    expect(summary.avgMs).toBeGreaterThanOrEqual(300);
+  });
+
+  it('queues an immediate retry on miss without incrementing completed', () => {
+    const drill = new Drill(sf6, 'intro', 'reflex', 7, 0, 3);
+    let now = 0;
+    // Force a timeout miss on the first habit.
+    const missedHabit = drill.habitId;
+    now += drill.promptLimitMs() + 10;
+    drill.tick(now);
+
+    expect(drill.phase).toBe('result');
+    expect(drill.lastRecord()?.correct).toBe(false);
+    expect(drill.lastRecord()?.verdict).toBe('timeout');
+    expect(drill.completed).toBe(0);
+    expect(drill.streak).toBe(0);
+
+    // Advance into retry prompt — must repeat the exact missed habit.
+    now += drill.resultDurationMs() + 10;
+    drill.tick(now);
+    expect(drill.phase).toBe('prompt');
+    expect(drill.isRetry).toBe(true);
+    expect(drill.habitId).toBe(missedHabit);
+
+    // Passing the retry clears retry flag, does not count as a fresh rep.
+    now += 280;
+    const ctrl = controlForBest(drill);
+    drill.press(ctrl, now);
+    drill.release(ctrl);
+    if (drill.phase === 'shimmyConfirm' && drill.shimmyPrompt) {
+      const req = drill.shimmyPrompt.requiredControl;
+      now += 120;
+      drill.press(req, now);
+      drill.release(req);
+    }
+    expect(drill.lastRecord()?.correct).toBe(true);
+    expect(drill.lastRecord()?.isRetry).toBe(true);
+    expect(drill.completed).toBe(0);
+  });
+
+  it('supports shimmyConfirm success and failure, and delayed strike on middle', () => {
+    const drill = new Drill(sf6, 'middle', 'reflex', 11, 0, 4);
+    let now = 0;
+
+    // 1) Force reversal + shimmyConfirm success
+    drill.habitId = 'reversal';
+    now += 260;
+    drill.press('back', now);
+    drill.release('back');
+    expect(drill.phase).toBe('shimmyConfirm');
+    expect(drill.shimmyPrompt?.requiredControl).toBe('heavy');
+    now += 140;
+    drill.press('heavy', now);
+    drill.release('heavy');
+    expect(drill.lastRecord()?.correct).toBe(true);
+    expect(drill.lastRecord()?.shimmyConfirmed).toBe(true);
+
+    // Advance
+    now += drill.resultDurationMs() + 10;
+    drill.tick(now);
+
+    // 2) Force delayTech + shimmyConfirm wrong button fail
+    drill.habitId = 'delayTech';
+    now += 260;
+    drill.press('back', now);
+    drill.release('back');
+    expect(drill.phase).toBe('shimmyConfirm');
+    now += 140;
+    drill.press('throw', now);
+    drill.release('throw');
+    expect(drill.lastRecord()?.correct).toBe(false);
+    expect(drill.lastRecord()?.shimmyFailed).toBe('wrongButton');
+
+    // Advance (retry delayTech)
+    now += drill.resultDurationMs() + 10;
+    drill.tick(now);
+
+    // 3) Dedicated heavy button submits delayed immediately on middle; late light stays meaty!
+    expect(drill.habitId).toBe('delayTech');
+    now += 250;
+    drill.press('heavy', now);
+    drill.release('heavy');
+    expect(drill.lastRecord()?.option).toBe('delayed');
+    expect(drill.lastRecord()?.correct).toBe(true);
+
+    // Advance into next prompt and verify pressing light past 1200ms NEVER morphs into delayed.
+    now += drill.resultDurationMs() + 10;
+    drill.tick(now);
+    now += 1200;
+    drill.press('light', now);
+    drill.release('light');
+    expect(drill.lastRecord()?.option).toBe('meaty');
+
+    // Verify heavy is ignored on intro.
+    const introDrill = new Drill(sf6, 'intro', 'reflex', 5, 0, 3);
+    introDrill.press('heavy', 250);
+    expect(introDrill.phase).toBe('prompt');
+    expect(introDrill.records).toHaveLength(0);
+  });
+});
+
+describe('Drill (memory mode)', () => {
+  it('seeds scout observations, cycles slots, and sorts habitStats weakest-first', () => {
+    const drill = new Drill(sf6, 'middle', 'memory', 99, 0, 4);
+    expect(drill.phase).toBe('scout');
+    expect(drill.slotHistory('A')).toHaveLength(1);
+    expect(drill.slotHistory('B')).toHaveLength(1);
+
+    let now = drillTiming.scout + 10;
+    drill.tick(now);
+    expect(drill.phase).toBe('prompt');
+
+    let step = 0;
+    while (drill.phase !== 'done') {
+      if (drill.phase === 'prompt') {
+        now += 350;
+        // Alternate options so we exercise adaptation and mixed accuracy.
+        const ctrl: Control = step % 2 === 0 ? 'throw' : 'light';
+        drill.press(ctrl, now);
+        drill.release(ctrl);
+        step += 1;
+      } else if (drill.phase === 'shimmyConfirm' && drill.shimmyPrompt) {
+        now += 150;
+        const req = drill.shimmyPrompt.requiredControl;
+        drill.press(req, now);
+        drill.release(req);
+      } else {
+        now += drill.resultDurationMs() + 10;
+        drill.tick(now);
+      }
+    }
+
+    const summary = drill.summarize();
+    expect(summary.totalAttempts).toBe(4);
+    expect(summary.targetReps).toBe(4);
+    for (let i = 1; i < summary.habitStats.length; i += 1) {
+      const prev = summary.habitStats[i - 1]!;
+      const cur = summary.habitStats[i]!;
+      expect(prev.accuracy).toBeLessThanOrEqual(cur.accuracy);
+    }
+  });
+
+  it('filters dealt habits to custom habitIds and auto-enables delayed when advanced habits are selected', () => {
+    const custom = ['parry', 'fastJump'] as const;
+    const drill = new Drill(sf6, 'intro', 'reflex', 77, 0, 6, custom);
+    expect(drill.level.optionIds).toContain('delayed');
+    expect(Object.keys(drill.level.habitWeights).sort()).toEqual(['fastJump', 'parry']);
+    const seen = new Set<string>();
+    for (let i = 0; i < 12; i += 1) {
+      seen.add(drill.habitId);
+      drill.press('light', i * 3000 + 200);
+      drill.release('light');
+      drill.tick(i * 3000 + 2500);
+    }
+    for (const h of seen) expect(custom).toContain(h);
+
+    const basic = new Drill(sf6, 'expert', 'reflex', 12, 0, 4, drillPresets.basic.habitIds);
+    expect(basic.level.optionIds).toEqual(['meaty', 'throw', 'shimmy']);
+    expect(Object.keys(basic.level.habitWeights).sort()).toEqual([...drillPresets.basic.habitIds].sort());
+  });
+});

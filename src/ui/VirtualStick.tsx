@@ -51,7 +51,7 @@ export function VirtualStick({
   paused,
   dim,
 }: {
-  match: Match;
+  match: Pick<Match, 'gate' | 'press' | 'release'>;
   clock: { current: number };
   paused: { current: boolean };
   /** Directions to show as unavailable right now (e.g. up/down/forward during decide). */

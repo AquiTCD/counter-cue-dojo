@@ -155,17 +155,21 @@ function runBot(
     }
 
     if (match.phase === 'decide') {
-      // Scheduled only once we're actually in 'decide' (not 'cutIn'), so delayedFrom's 900ms is
-      // measured from the same phaseStartedAt press() itself checks it against.
       if (pendingDecideAt === null && match.slot) {
         const option = bestOptionFor(match.slot.id);
         pendingDecideOption = option;
         const deliberation = 150 + botRng() * 250;
-        pendingDecideAt =
-          option === 'delayed' ? match.phaseStartedAt + timing.delayedFrom + deliberation : now + deliberation;
+        pendingDecideAt = now + deliberation;
       }
       if (pendingDecideAt !== null && now >= pendingDecideAt) {
-        const control = pendingDecideOption === 'throw' ? 'throw' : pendingDecideOption === 'shimmy' ? 'back' : 'light';
+        const control =
+          pendingDecideOption === 'throw'
+            ? 'throw'
+            : pendingDecideOption === 'shimmy'
+              ? 'back'
+              : pendingDecideOption === 'delayed'
+                ? 'heavy'
+                : 'light';
         match.press(control, now);
         match.release(control);
       }

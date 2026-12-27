@@ -59,6 +59,7 @@ export const sf6: Pack = {
       optionIds: ['meaty', 'throw', 'shimmy'],
       habitWeights: { guard: 28, delayTech: 28, mash: 29, reversal: 15 },
       adaptProfile: { bigFirstChance: 0, bigRepeatChance: 0.25, repeatChancePerStreak: 0.25 },
+      assist: { showHistoryStrip: true, foeTextMode: 'immediate', coachMode: 'always' },
     },
     {
       id: 'middle',
@@ -67,6 +68,7 @@ export const sf6: Pack = {
       // Middle adds delayed strike and parry; jumps unlock at advanced.
       habitWeights: { guard: 18, delayTech: 19, mash: 19, fuzzyMash: 17, reversal: 12, parry: 15 },
       adaptProfile: { bigFirstChance: 0.35, bigRepeatChance: 0.8, repeatChancePerStreak: 0.35 },
+      assist: { showHistoryStrip: false, foeTextMode: 'immediate', coachMode: 'missOnly' },
     },
     {
       id: 'advanced',
@@ -83,6 +85,7 @@ export const sf6: Pack = {
         parry: 12,
       },
       adaptProfile: { bigFirstChance: 0.65, bigRepeatChance: 0.95, repeatChancePerStreak: 0.45 },
+      assist: { showHistoryStrip: false, foeTextMode: 'delayed', coachMode: 'never' },
     },
     {
       id: 'expert',
@@ -101,6 +104,7 @@ export const sf6: Pack = {
       },
       adaptProfile: { bigFirstChance: 0.85, bigRepeatChance: 1.0, repeatChancePerStreak: 0.55 },
       taskLimitScale: 0.85,
+      assist: { showHistoryStrip: false, foeTextMode: 'hidden', coachMode: 'never' },
     },
   ],
 };

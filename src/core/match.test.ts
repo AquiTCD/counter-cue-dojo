@@ -73,13 +73,24 @@ describe('match flow', () => {
     }
   });
 
-  test('a late strike is delayed only where the level has it', () => {
-    for (const [levelId, expected] of [['intro', 'meaty'], ['middle', 'delayed']] as const) {
+  test('light is always meaty regardless of timing; heavy is delayed only where the level has it', () => {
+    for (const levelId of ['intro', 'middle'] as const) {
       const match = new Match(sf6, { ...config, levelId }, 0);
       const now = autoplayUntil(match, 0, () => match.phase === 'decide');
       match.press('light', now + timing.delayedFrom);
-      expect(match.lastDecision()?.option).toBe(expected);
+      expect(match.lastDecision()?.option).toBe('meaty');
     }
+
+    const intro = new Match(sf6, { ...config, levelId: 'intro' }, 0);
+    const introNow = autoplayUntil(intro, 0, () => intro.phase === 'decide');
+    intro.press('heavy', introNow + 200);
+    expect(intro.phase).toBe('decide');
+    expect(intro.decisions).toHaveLength(0);
+
+    const middle = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    const middleNow = autoplayUntil(middle, 0, () => middle.phase === 'decide');
+    middle.press('heavy', middleNow + 200);
+    expect(middle.lastDecision()?.option).toBe('delayed');
   });
 
   test('a paused interrupt is dropped without being recorded', () => {
