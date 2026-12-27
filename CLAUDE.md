@@ -22,9 +22,10 @@ mise run expose:stop                                     # プレビュー停止
 - **`src/core/` は純粋ロジック**: DOM・PixiJS・Audio・localStorage を持ち込まず、決定論的クロックと RNG でテスト可能に保つこと。
 - **反応ゲーム化の禁止**: `decide` フェーズ（読み合い入力待ち）で攻撃ボタンを光らせないこと。
 - **3フォント役割の維持**: 装飾和文は `Yuji Syuku`、装飾英字・HUD数字は `Righteous`、本文・対戦カード・等級記号・ボタンは `Noto Sans JP`（700/900、`font-synthesis-weight: none`）。
+- **フォントは自前配信**: `public/fonts/` に同梱。和文は使う文字だけのサブセットなので、UI の文言を足して `src/fonts.test.ts` が落ちたら `scripts/subset-fonts.mjs` で作り直すこと。`Righteous` は予約フォント名があるため改変しない。
 - **ツール版の3箇所同期**: Node / pnpm のバージョンを変える際は `mise.toml`・`.node-version`・`package.json`（`packageManager`）を同時に更新すること。
 - **検証を必須とする**: ロジック変更は `mise run check`、UI変更は実ブラウザ描画＋スクリーンショット確認（`scripts/smoke.mjs` 等）を必ず通すこと。
-- **PWA更新互換性**: `registerType: 'prompt'` 前提。`vite.config.ts` の Google Fonts `runtimeCaching` と `src/pwaUpdate.ts` の手動更新・iOS フォールバックリロードを壊さないこと。
+- **PWA更新互換性**: `registerType: 'prompt'` 前提。フォントの事前キャッシュ（`vite.config.ts` の `globPatterns`）と `src/pwaUpdate.ts` の手動更新・iOS フォールバックリロードを壊さないこと。
 
 ## ブランチ運用
 

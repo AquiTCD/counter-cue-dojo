@@ -1,3 +1,32 @@
+/* Self-hosted (SIL OFL 1.1, licenses in public/fonts/) so the installed app has them offline. */
+@font-face {
+  font-family: 'Yuji Syuku';
+  src: url('/fonts/yuji-syuku.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans JP';
+  src: url('/fonts/noto-sans-jp-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans JP';
+  src: url('/fonts/noto-sans-jp-900.woff2') format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Righteous';
+  src: url('/fonts/Righteous-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   --lacquer: #18120c;
   --lacquer-deep: #0c0906;

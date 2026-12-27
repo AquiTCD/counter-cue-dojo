@@ -14,7 +14,7 @@
 - **コンセプト**: 格闘ゲームの差し合い（ニュートラル）をさばきながら、状況ごとの相手の手癖を観察・記憶・対策し、さらには相手の行動変化（適応）まで読む認知トレーニング PWA です。
 - **対象環境**:
   - モバイル横画面の固定ステージ **`844 × 390`**（`ResizeObserver` による等倍スケーリング、縦画面表示時は `.rotate` 案内画面をオーバーレイ表示）
-  - オフライン動作対応（Service Worker 事前キャッシュ＋Google Fonts ランタイムキャッシュ）
+  - オフライン動作対応（Service Worker 事前キャッシュ。フォントも同梱）
   - 配信先想定: Cloudflare Pages
 - **学習導線**:
   1. `基本ガイド`（4ステップの対話型チュートリアル）
@@ -235,6 +235,7 @@ roundStart
 ### 5.1 テーマ＆タイポグラフィ（`src/styles.css`, `index.html`）
 
 - **カラーテーマ（和風格闘）**: 漆（`--lacquer: #18120c`）、和紙（`--washi-text: #f6eedc`）、朱（`--shu: #d42a1e`）、金（`--gold: #e8b84b`）、藍（`--ai: #2d669e`）、翡翠（`--jade: #2eb872`）。
+- フォントは `public/fonts/` から自前配信（SIL OFL 1.1）。`Yuji Syuku` / `Noto Sans JP` は使う文字だけのサブセットで、`src/fonts.test.ts` が収録漏れを検出し、`scripts/subset-fonts.mjs` で再生成する。`Righteous` は無改変の TTF。
 - **3フォント役割構成（`font-synthesis-weight: none` で擬似ボールド禁止）**:
   - `Yuji Syuku`（`--font-brush`）: 装飾和文（タイトル和名・バナー・印章・見出し・キャラタグ）
   - `Righteous`（`--font-latin` / `--font-num`）: 装飾英字・HUD数字・時計・連撃数
@@ -269,10 +270,7 @@ roundStart
 ### 5.4 PWA & 更新フロー（`vite.config.ts`, `src/pwaUpdate.ts`, `src/ui/UpdateToast.tsx`）
 
 - `vite-plugin-pwa`: `registerType: 'prompt'`, `injectRegister: false`。
-- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3}`（現行ビルド **79エントリ**）。
-- Google Fonts ランタイムキャッシュ:
-  - `fonts.googleapis.com` → `StaleWhileRevalidate`（`google-fonts-stylesheets`）
-  - `fonts.gstatic.com` → `CacheFirst`（`google-fonts-webfonts`、最大60件・365日）
+- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`。外部への実行時キャッシュはありません。
 - ビルド識別子: `vite.config.ts` の `define.__BUILD_STAMP__` で `MM/DD HH:MM` を注入し、タイトル画面右上に `ver. MM/DD HH:MM` 表示。
 - `src/pwaUpdate.ts` リアクティブ状態ストア（`idle` / `checking` / `downloading` / `ready` / `upToDate` / `offline` / `error`）:
   - 自動更新チェック: 起動時・`visibilitychange`（visible）・`focus`・`pageshow`・`online`・試合開始時（クールダウン `10_000ms`）。

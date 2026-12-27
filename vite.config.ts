@@ -33,26 +33,7 @@ export default defineConfig({
       // Default globPatterns only cover js/css/html; sprites (and their atlas JSON, once Unit D2
       // adds one) need to be precached too, or they'd be missing when the installed PWA is offline.
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,webp,json,mp3}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'StaleWhileRevalidate',
-            options: {
-              cacheName: 'google-fonts-stylesheets',
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-webfonts',
-              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        globPatterns: ['**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}'],
       },
       manifest: {
         name: 'COUNTER-CUE',
