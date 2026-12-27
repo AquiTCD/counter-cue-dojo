@@ -24,10 +24,10 @@ export const stepNames: Record<ActionStep, string> = {
   rushChase: '追う',
   whiff: '差し返し',
   whiffChase: '追う',
-  poke: '弱で触る',
-  pokeChase: '固める',
-  heavy: '強で当てる',
-  heavyChase: '倒す',
+  poke: '弱を振る',
+  pokeChase: 'ガードなら固める',
+  heavy: '強を振る',
+  heavyChase: 'ヒットなら倒す',
 };
 
 export const stepLines: Record<ActionStep, Lines> = {
@@ -42,9 +42,9 @@ export const stepLines: Record<ActionStep, Lines> = {
   rushChase: { task: '止めた！ここでも【追】', why: '突進を止めたあとも追撃できる。' },
   whiff: { task: '大振りをスカした！【◀】で下がって【強】', why: '空振りの隙には一番大きい強。これが差し返し。' },
   whiffChase: { task: '差し返した！これも【追】', why: '立ち回りで返せたら、いつでも追撃。' },
-  poke: { task: '相手が様子見。自分から【弱】を当てに行く', why: '近ければ届く。当たるか防がれるかは相手次第。' },
+  poke: { task: '相手が様子見。自分から【弱】を当てに行く', why: '弱でも強でも、ヒットかガードかは振るまで分からない。' },
   pokeChase: { task: '防がれた！それでも【追】', why: '固めて有利を取る。自分からの追撃はゲージを1本使う。' },
-  heavy: { task: '少し遠い。【強】を当てる', why: '強は出が遅いぶん、弱より遠くに届く。' },
+  heavy: { task: '少し遠い。今度は【強】を当てに行く', why: '強は出が遅いぶん、弱より遠くに届く。' },
   heavyChase: { task: '当たった！【追】', why: 'ヒットしたら追撃でダウンを取る。' },
 };
 
@@ -59,10 +59,10 @@ export const reviewLines: Partial<Record<ActionStep, string>> = {
   rushChase: 'ダウン！ここからまた起き上がりの読み合い。',
   whiff: '差し返し成功。これも【追】につながる。',
   whiffChase: '対空・ラッシュ止め・差し返し。どれも【追】でダウンまで取れる。',
-  poke: 'ガードされても【追】が光る。',
+  poke: '今回はガード。弱がヒットすることもある。どちらでも【追】が光る。',
   pokeChase: '有利を取った！相手は固まっていて、ここでも読み合いを仕掛けられる。',
-  heavy: 'ヒット！【追】が光る。',
-  heavyChase: 'ヒットはダウン、ガードは有利。届かない間合いで振ると空振りの隙になる。',
+  heavy: '今回はヒット。強がガードされることもある。どちらでも【追】が光る。',
+  heavyChase: '弱でも強でも、ヒットならダウン、ガードなら有利。届かないと空振りの隙。',
 };
 
 /** The headline for a success that has no opponent choice to name. */
@@ -72,9 +72,9 @@ export const reviewTitles: Partial<Record<ActionStep, string>> = {
   rushChase: '追撃成功！',
   whiff: '差し返し！',
   whiffChase: '追撃成功！',
-  poke: 'ガードされた！',
+  poke: '今回はガード！',
   pokeChase: '有利！',
-  heavy: 'ヒット！',
+  heavy: '今回はヒット！',
   heavyChase: 'ダウン！',
 };
 

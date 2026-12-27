@@ -260,7 +260,9 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
             <p className="tutorial-lead">
               相手が動かない時は、こちらから当てに行く。
               <br />
-              ヒットすればダウン、ガードされても有利が取れる。
+              弱でも強でも、ヒットならダウン、ガードでも有利。
+              <br />
+              どちらになるかは、相手次第で決まる。
             </p>
             <button
               className="button primary large"
