@@ -16,6 +16,10 @@ const sections: { title: string; body: string }[] = [
     body: 'リンク先は Google フォームです。そこに入力した内容は Google に送信されます。',
   },
   {
+    title: '広告',
+    body: '結果画面の「PR」は楽天アフィリエイトのリンクです。リンク先の楽天市場では、Cookie などが使われます。',
+  },
+  {
     title: 'フォント',
     body: 'Yuji Syuku / Noto Sans JP / Righteous（いずれも SIL Open Font License 1.1）。',
   },

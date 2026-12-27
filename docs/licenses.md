@@ -8,7 +8,7 @@ checked: 2026-12-27
 
 | 素材 | 生成・入手元 | 利用条件の要点 | 必要な対応 |
 | --- | --- | --- | --- |
-| 効果音 `public/sfx/` | Stable Audio 3 Small-SFX（ComfyUI で生成） | [Community License](https://stability.ai/community-license-agreement): 出力は利用者に帰属。年間収益 100万米ドル未満は商用可。表示義務はモデルや派生物を配布する場合で、出力のみの配布は対象外 | **商用目的で使う場合は Stability AI への登録が必要**。アフィリエイト掲載（Unit 8）の前に登録する |
+| 効果音 `public/sfx/` | Stable Audio 3 Small-SFX（ComfyUI で生成） | [Community License](https://stability.ai/community-license-agreement): 出力は利用者に帰属。年間収益 100万米ドル未満は商用可。表示義務はモデルや派生物を配布する場合で、出力のみの配布は対象外 | 商用目的の利用に必要な Stability AI への登録は完了（2026-12-27） |
 | 画像 `public/sprites/`, `public/bg/`, アイコン | Google の画像生成（NanoBanana、Antigravity CLI 経由） | [Google 利用規約](https://policies.google.com/terms): Google は生成物の所有権を主張しない。AI 生成物を人が作ったと誤認させることは禁止 | 手描きと称さない |
 | フォント `public/fonts/` | [google/fonts](https://github.com/google/fonts/tree/main/ofl) | SIL Open Font License 1.1（全文を同梱） | `Righteous` は改変しない（予約フォント名） |
 

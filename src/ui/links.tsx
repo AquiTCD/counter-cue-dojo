@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { affiliateLabel, affiliateUrl, feedbackUrl, prLink } from '../links';
+import { useState, useSyncExternalStore } from 'react';
+import { affiliateLabel, affiliateUrl, feedbackUrl, pickLead, prLink } from '../links';
 
 function subscribeOnline(listener: () => void) {
   window.addEventListener('online', listener);
@@ -29,12 +29,14 @@ export function FeedbackLink({ className = '' }: { className?: string }) {
 
 export function PrLink() {
   const online = useOnline();
+  const [lead] = useState(() => pickLead(Math.random));
   const url = prLink(affiliateUrl, online);
   if (url === null) return null;
   return (
     <span className="pr-link">
       <span className="pr-mark">PR</span>
-      <a className="text-link" href={url} target="_blank" rel="sponsored noopener">
+      {lead}{' '}
+      <a className="text-link" href={url} target="_blank" rel="nofollow sponsored noopener">
         {affiliateLabel}
       </a>
     </span>
