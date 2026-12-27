@@ -1,182 +1,180 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { advise, candidates, commonBest, type Observed } from './judge';
-import { Quiz, recommend, setSize, type Explanation } from './quiz';
-import type { OptionId } from './types';
+import { bestChoices, counterHabits, expectedValues, initialMix, nextMix, percents, Quiz, type Mix } from './quiz';
+import { mulberry32, type Rng } from './scheduler';
+import type { Level, OptionId } from './types';
 
-const intro = sf6.levels[0]!;
-const seeds = Array.from({ length: 200 }, (_, i) => i + 1);
+const level = (id: string): Level => sf6.levels.find((l) => l.id === id)!;
+const intro = level('intro');
+const seeds = Array.from({ length: 100 }, (_, i) => i + 1);
 
-type Choose = (quiz: Quiz, advised: OptionId[]) => OptionId;
-const first: Choose = (_, advised) => advised[0]!;
-const last: Choose = (_, advised) => advised[advised.length - 1]!;
-const wrong: Choose = (quiz, advised) => quiz.level.optionIds.find((o) => !advised.includes(o))!;
+const total = (mix: Mix) => Object.values(mix).reduce((a, b) => a + b, 0);
+const live = (mix: Mix) => Object.keys(mix).filter((habit) => mix[habit]! > 0);
 
-/** Plays a whole set the way the screen does, including the opening demonstration of a new slot. */
-function playSet(quiz: Quiz, choose: Choose): Explanation[] {
-  const graded: Explanation[] = [];
-  for (let step = 0; !quiz.done; step++) {
-    if (step > 100) throw new Error('the set never ends');
-    if (quiz.seen.length === 0) {
-      quiz.answer('meaty', { scouted: true });
-      quiz.next();
-      continue;
+/** A mix with everything on one habit, so the sampled habit is known. */
+const only = (l: Level, habit: string): Mix =>
+  Object.fromEntries(Object.keys(l.habitWeights).map((id) => [id, id === habit ? 1 : 0]));
+
+/** Draws that land on the given habits in turn. */
+function rigged(quiz: Quiz, habits: string[]): Rng {
+  return () => {
+    const habit = habits.shift()!;
+    let below = 0;
+    for (const [id, p] of Object.entries(quiz.mix)) {
+      if (id === habit) return below + p / 2;
+      below += p;
     }
-    const result = quiz.answer(choose(quiz, recommend(quiz.pack, quiz.level, quiz.seen)));
-    graded.push(result);
-    quiz.next();
-  }
-  return graded;
+    throw new Error(`unknown habit: ${habit}`);
+  };
 }
 
-describe('advise', () => {
-  test('accepts anything before anything is seen', () => {
-    expect(advise(sf6, intro, [])).toEqual(intro.optionIds);
+describe('the opponent mix', () => {
+  test('starts from the normalised weights of the level', () => {
+    for (const l of sf6.levels) {
+      const mix = initialMix(l);
+      expect(Object.keys(mix)).toEqual(Object.keys(l.habitWeights));
+      expect(total(mix)).toBeCloseTo(1);
+    }
+    expect(initialMix(intro).guard).toBeCloseTo(0.28);
   });
 
-  test('gives the answer once the habit is known', () => {
-    expect(advise(sf6, intro, [{ option: 'throw', observation: 'teched' }])).toEqual(['shimmy']);
+  test('weighs each option by what it wins and loses', () => {
+    const values = expectedValues(sf6, intro, initialMix(intro));
+    expect(Object.keys(values)).toEqual(intro.optionIds);
+    // mash is worth 2, the reversal costs 1.
+    expect(values.meaty).toBeCloseTo(0.29 * 2 - 0.15);
+    expect(values.throw).toBeCloseTo(0.28 + 0.29 - 0.15);
+    expect(values.shimmy).toBeCloseTo(0.28 * 2 - 0.29 + 0.15 * 2);
   });
 
-  test('suggests the safe cover while two habits remain', () => {
-    // Guard or mash: neither a meaty strike nor a throw can lose.
-    expect(advise(sf6, intro, [{ option: 'throw', observation: 'thrown' }])).toEqual(['meaty', 'throw']);
-    expect(advise(sf6, intro, [{ option: 'meaty', observation: 'blocked' }])).toEqual(['throw']);
+  test('marks every option that ties at the precision shown', () => {
+    expect(bestChoices(sf6, intro, initialMix(intro))).toEqual(['shimmy']);
+    expect(bestChoices(sf6, intro, only(intro, 'reversal'))).toEqual(['shimmy']);
+    expect(bestChoices(sf6, intro, only(intro, 'guard'))).toEqual(['throw']);
+    // 0.43 and 0.42 both read as 0.4 on screen.
+    const mix: Mix = { guard: 0.28, delayTech: 0.28, mash: 0.29, reversal: 0.15 };
+    const values = expectedValues(sf6, intro, mix);
+    expect(values.meaty).not.toBeCloseTo(values.throw!);
+    expect(bestChoices(sf6, { ...intro, optionIds: ['meaty', 'throw'] }, mix)).toEqual(['meaty', 'throw']);
+  });
+
+  test('rounds the shares so they add up to 100', () => {
+    expect(Object.values(percents({ a: 1 / 3, b: 1 / 3, c: 1 / 3 }))).toEqual([34, 33, 33]);
+    for (const l of sf6.levels) {
+      expect(total(percents(initialMix(l)))).toBe(100);
+    }
+  });
+
+  test('takes the counters from the adaptation rules, or guard and mash without one', () => {
+    expect(counterHabits(sf6, intro, 'guard', 'throw')).toEqual(['delayTech']);
+    // Parry is not part of the intro level.
+    expect(counterHabits(sf6, intro, 'mash', 'meaty')).toEqual(['guard', 'reversal']);
+    expect(counterHabits(sf6, level('advanced'), 'fastJump', 'meaty')).toEqual(['guard', 'mash']);
+  });
+
+  test('leans to the counter after the player scores', () => {
+    const next = nextMix(sf6, intro, only(intro, 'guard'), 'guard', 'throw');
+    expect(next).toEqual({ guard: expect.closeTo(0.3), delayTech: expect.closeTo(0.7), mash: 0, reversal: 0 });
+  });
+
+  test('drops the habit entirely after a big punish', () => {
+    const next = nextMix(sf6, intro, initialMix(intro), 'delayTech', 'shimmy');
+    expect(next).toEqual({ guard: expect.closeTo(0.5), delayTech: 0, mash: expect.closeTo(0.5), reversal: 0 });
+  });
+
+  test('keeps the habit that just worked for the opponent', () => {
+    const next = nextMix(sf6, intro, initialMix(intro), 'reversal', 'meaty');
+    expect(next.reversal).toBeCloseTo(0.6);
+    expect(next.guard).toBeCloseTo((0.4 * 28) / 85);
+    expect(next.mash).toBeCloseTo((0.4 * 29) / 85);
+  });
+
+  test('changes nothing when nobody scores', () => {
+    const mix = initialMix(intro);
+    expect(nextMix(sf6, intro, mix, 'guard', 'meaty')).toEqual(mix);
+  });
+
+  test('always adds up to one', () => {
+    for (const l of sf6.levels) {
+      for (const habit of Object.keys(l.habitWeights)) {
+        for (const option of l.optionIds) {
+          const next = nextMix(sf6, l, initialMix(l), habit, option);
+          expect(total(next), `${l.id} ${habit} ${option}`).toBeCloseTo(1, 10);
+          expect(Object.keys(next)).toEqual(Object.keys(l.habitWeights));
+          expect(Math.min(...Object.values(next))).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
   });
 });
 
 describe('quiz', () => {
-  test('does not grade or count a round with nothing to go on', () => {
-    const quiz = new Quiz(sf6, 'intro', 3);
-    const demo = quiz.answer('meaty');
-    expect(quiz.answer('throw')).toBe(demo);
-    expect(demo.informed).toBe(false);
-    expect(demo.solved).toBe(false);
-    expect(quiz.answered).toBe(0);
-    expect(quiz.log).toEqual([]);
-  });
+  test('keeps the read going: thrown, so they tech; shimmied, so they stop teching', () => {
+    const quiz = new Quiz(sf6, 'intro', 1);
+    const rng = rigged(quiz, ['guard', 'delayTech']);
 
-  test('explains each answer with what had been seen before it', () => {
-    const quiz = new Quiz(sf6, 'intro', 3);
-    const demo = quiz.answer('meaty', { scouted: true });
-    expect(demo.seen).toEqual([]);
+    const thrown = quiz.choose('throw', rng);
+    expect(thrown).toMatchObject({ habit: 'guard', grade: 'gain', observation: 'thrown', counters: ['delayTech'] });
+    expect(thrown.after.delayTech).toBeCloseTo(0.7);
+    // The table still shows what the choice was made against.
+    expect(quiz.mix).toEqual(initialMix(intro));
     quiz.next();
-    while (quiz.seen.length === 0) {
-      quiz.answer('meaty', { scouted: true });
-      quiz.next();
-    }
-    const before = [...quiz.seen];
-    const result = quiz.answer('throw');
-    expect(result.seen).toEqual(before);
-    expect(result.slotId).toBe(quiz.slot.id);
-    expect(result.candidates).toContain(result.habitId);
+    expect(quiz.mix).toEqual(thrown.after);
+    expect(quiz.cause).toBe(thrown);
+    expect(bestChoices(sf6, intro, quiz.mix)).toContain('shimmy');
+
+    const punished = quiz.choose('shimmy', rng);
+    expect(punished).toMatchObject({ habit: 'delayTech', grade: 'big' });
+    quiz.next();
+    expect(quiz.mix.delayTech).toBe(0);
   });
 
-  test('keeps the habit whatever the player answers', () => {
-    for (const level of sf6.levels) {
-      for (const seed of seeds.slice(0, 40)) {
-        const graded = playSet(new Quiz(sf6, level.id, seed), wrong);
-        expect(graded.some((r) => r.solved)).toBe(false);
-        for (const slot of sf6.slots) {
-          expect(new Set(graded.filter((r) => r.slotId === slot.id).map((r) => r.habitId)).size).toBeLessThanOrEqual(1);
+  test('ignores a second choice and a next without a choice', () => {
+    const quiz = new Quiz(sf6, 'intro', 1);
+    quiz.next();
+    expect(quiz.turn).toBeNull();
+    expect(quiz.cause).toBeNull();
+    const turn = quiz.choose('throw');
+    expect(quiz.choose('meaty')).toBe(turn);
+  });
+
+  test('only draws habits the opponent may actually have', () => {
+    for (const l of sf6.levels) {
+      for (const seed of seeds.slice(0, 20)) {
+        const quiz = new Quiz(sf6, l.id, seed);
+        const rng = mulberry32(seed + 1000);
+        for (let step = 0; step < 100; step++) {
+          const turn = quiz.choose(l.optionIds[Math.floor(rng() * l.optionIds.length)]!);
+          expect(live(turn.before)).toContain(turn.habit);
+          expect(total(turn.after)).toBeCloseTo(1, 10);
+          quiz.next();
         }
       }
     }
   });
 
-  test('moves to the next opponent only on a correct answer that beats every candidate', () => {
-    for (const level of sf6.levels) {
+  test('never lets one option stay the single best', () => {
+    for (const l of sf6.levels) {
       for (const seed of seeds) {
-        for (const result of playSet(new Quiz(sf6, level.id, seed), last)) {
-          const beatsAll = commonBest(sf6, level, result.candidates).includes(result.option);
-          expect(result.solved).toBe(beatsAll);
+        const quiz = new Quiz(sf6, l.id, seed);
+        const seen = new Set<string>();
+        let previous: OptionId | null = null;
+        let run = 0;
+        let longest = 0;
+        // Always taking the recommended option is the strongest way to try to hold the opponent still.
+        for (let step = 0; step < 300; step++) {
+          const best = bestChoices(sf6, l, quiz.mix);
+          const single = best.length === 1 ? best[0]! : null;
+          run = single && single === previous ? run + 1 : single ? 1 : 0;
+          longest = Math.max(longest, run);
+          previous = single;
+          seen.add(best.join());
+          quiz.choose(best[0]!);
+          quiz.next();
         }
+        expect(seen.size, `${l.id} seed ${seed}`).toBeGreaterThan(1);
+        expect(longest, `${l.id} seed ${seed}`).toBeLessThan(30);
       }
-    }
-  });
-
-  test('solves an opponent whose remaining habits cannot be told apart', () => {
-    const results = seeds.flatMap((seed) => playSet(new Quiz(sf6, 'advanced', seed), first));
-    expect(results.some((r) => r.solved && r.candidates.length > 1)).toBe(true);
-  });
-
-  test('forgets what was seen when the opponent changes', () => {
-    const quiz = new Quiz(sf6, 'intro', 3);
-    for (let step = 0; step < 50; step++) {
-      const scouted = quiz.seen.length === 0;
-      const result = quiz.answer(scouted ? 'meaty' : advise(sf6, intro, quiz.seen)[0]!, { scouted });
-      quiz.next();
-      if (result.solved) {
-        expect(quiz.seen).toEqual([]);
-        return;
-      }
-    }
-    throw new Error('never solved');
-  });
-
-  test('never comes back to the same question and answer, for every level and habit', () => {
-    for (const level of sf6.levels) {
-      for (const habit of Object.keys(level.habitWeights)) {
-        // Every history the screen can reach: the demonstration, then any choices, right or wrong.
-        const walk = (history: Observed[]) => {
-          const pool = candidates(sf6, level, history);
-          const picks = recommend(sf6, level, history);
-          expect(picks.length).toBeGreaterThan(0);
-          const beatsAll = commonBest(sf6, level, pool);
-          for (const option of level.optionIds) {
-            if (history.some((seen) => seen.option === option)) continue;
-            walk([...history, { option, observation: sf6.matrix[habit]![option].observation }]);
-          }
-          // Each recommended choice either ends the opponent or leaves fewer candidates.
-          for (const option of picks) {
-            if (beatsAll.includes(option)) continue;
-            const after = [...history, { option, observation: sf6.matrix[habit]![option].observation }];
-            expect(candidates(sf6, level, after).length, `${level.id} ${habit} [${pool}] ${option}`).toBeLessThan(
-              pool.length,
-            );
-          }
-        };
-        walk([{ option: 'meaty', observation: sf6.matrix[habit]!.meaty.observation, scouted: true }]);
-      }
-    }
-  });
-
-  test('stops recommending a safe cover once it has nothing left to show', () => {
-    const middle = sf6.levels[1]!;
-    const history = [
-      { option: 'meaty' as const, observation: 'blocked', scouted: true },
-      { option: 'throw' as const, observation: 'thrown' },
-    ];
-    expect(candidates(sf6, middle, history)).toEqual(['guard', 'fuzzyMash']);
-    expect(recommend(sf6, middle, history)).toEqual(['delayed']);
-  });
-
-  test('ends the set after ten graded questions', () => {
-    const quiz = new Quiz(sf6, 'middle', 7);
-    playSet(quiz, first);
-    expect(setSize).toBe(10);
-    expect(quiz.answered).toBe(10);
-    const final = quiz.explanation!;
-    const slot = quiz.slot;
-    quiz.next();
-    expect(quiz.explanation).toBe(final);
-    expect(quiz.slot).toBe(slot);
-    expect(quiz.answer('throw')).toBe(final);
-    expect(quiz.answered).toBe(10);
-  });
-
-  test('logs every graded answer for the summary', () => {
-    const quiz = new Quiz(sf6, 'expert', 11);
-    let turn = 0;
-    const graded = playSet(quiz, (q, advised) => (turn++ % 2 ? wrong(q, advised) : advised[0]!));
-    expect(quiz.log).toEqual(graded);
-    expect(quiz.log).toHaveLength(10);
-    expect(quiz.correct).toBe(quiz.log.filter((r) => r.correct).length);
-    expect(quiz.correct).toBeLessThan(10);
-    for (const entry of quiz.log) {
-      expect(entry.informed).toBe(true);
-      expect(Object.keys(quiz.level.habitWeights)).toContain(entry.habitId);
-      expect(sf6.slots.map((s) => s.id)).toContain(entry.slotId);
     }
   });
 });

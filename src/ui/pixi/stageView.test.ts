@@ -3,7 +3,7 @@ import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
 import { autoplayStep, clearTask } from '../../core/testSupport';
 import { sf6 } from '../../packs/sf6';
-import { projectObservation, projectShimmyOutcome, quizStageView, stageView, toBasePose } from './stageView';
+import { projectObservation, projectShimmyOutcome, stageView, toBasePose } from './stageView';
 
 const config: MatchConfig = { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 3 };
 
@@ -313,7 +313,9 @@ describe('stageView', () => {
     expect(downView.foe.y).toBe(0);
   });
 
-  it('projects expanded sprite poses and dedicated VFX for all 18 SF6 observations via quizStageView', () => {
+  it('projects expanded sprite poses and dedicated VFX for all 18 SF6 observations via projectObservation', () => {
+    const at = (observation: string, read: boolean, ms: number) =>
+      projectObservation(observation, read ? 'read' : 'miss', ms / 950, ms);
     const obsKeys = [
       'blocked',
       'guarding',
@@ -335,25 +337,25 @@ describe('stageView', () => {
       'parryWhiff',
     ];
     for (const obs of obsKeys) {
-      const mid = quizStageView('A', obs, obs === 'techWhiff' || obs === 'reversalWhiff', 420);
+      const mid = at(obs, obs === 'techWhiff' || obs === 'reversalWhiff', 420);
       expect(mid.me.pose).toBeDefined();
       expect(mid.foe.pose).toBeDefined();
       expect(mid.vfx.length).toBeGreaterThan(0);
     }
 
-    expect(quizStageView('A', 'techWhiff', true, 300).foe.pose).toBe('throw-whiff');
-    expect(quizStageView('A', 'techWhiff', true, 300).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'whiff')).toBe(true);
-    expect(quizStageView('A', 'parried', false, 300).foe.pose).toBe('parry');
-    expect(quizStageView('A', 'parried', false, 300).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'parry')).toBe(true);
-    expect(quizStageView('A', 'parryThrown', true, 500).me.pose).toBe('throw');
-    expect(quizStageView('A', 'parryThrown', true, 500).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'shatter')).toBe(true);
-    expect(quizStageView('A', 'parryWhiff', true, 750).foePunishable).toBe(true);
-    expect(quizStageView('A', 'reversal', false, 350).foe.pose).toBe('reversal');
-    expect(quizStageView('A', 'reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
-    expect(quizStageView('A', 'reversalWhiff', true, 780).foePunishable).toBe(true);
-    expect(quizStageView('A', 'jumpCaught', true, 400).me.pose).toBe('heavy');
-    expect(quizStageView('A', 'teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
-    const jabBlock = quizStageView('A', 'jabHit', false, 400);
+    expect(at('techWhiff', true, 300).foe.pose).toBe('throw-whiff');
+    expect(at('techWhiff', true, 300).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'whiff')).toBe(true);
+    expect(at('parried', false, 300).foe.pose).toBe('parry');
+    expect(at('parried', false, 300).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'parry')).toBe(true);
+    expect(at('parryThrown', true, 500).me.pose).toBe('throw');
+    expect(at('parryThrown', true, 500).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'shatter')).toBe(true);
+    expect(at('parryWhiff', true, 750).foePunishable).toBe(true);
+    expect(at('reversal', false, 350).foe.pose).toBe('reversal');
+    expect(at('reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
+    expect(at('reversalWhiff', true, 780).foePunishable).toBe(true);
+    expect(at('jumpCaught', true, 400).me.pose).toBe('heavy');
+    expect(at('teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
+    const jabBlock = at('jabHit', false, 400);
     expect(jabBlock.me.pose).toBe('guard');
     expect(jabBlock.meHitFlash).toBe(0);
     expect(jabBlock.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);

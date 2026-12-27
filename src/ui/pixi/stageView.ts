@@ -199,7 +199,7 @@ interface ObservationResult {
 
 /**
  * Pure projection for all 18 SF6-style observation outcomes (`p` in `0..1`).
- * Shared between live `stageView()` and `QuizScreen` live replay.
+ * Shared between the live match and drill stages.
  */
 export function projectObservation(
   observation: string,
@@ -763,41 +763,6 @@ export function projectShimmyOutcome(
   if (foeHitFlash > 0) foe = { ...foe, hitFlash: foeHitFlash };
 
   return { me, foe, vfx, speedlines, darkness, meHitFlash, foeHitFlash, foePunishable };
-}
-
-/**
- * Pure projection for `QuizScreen`, reusing the exact same sumi-e sprites and
- * 18-observation choreography as the live battle stage.
- */
-export function quizStageView(
-  slotId: string,
-  observation: string | null,
-  correct: boolean | null,
-  elapsedMs: number,
-  now = elapsedMs,
-): StageView {
-  if (observation !== null) {
-    const p = clamp01(elapsedMs / 950);
-    const res = projectObservation(observation, correct ? 'read' : 'miss', p, now);
-    return { ...res, preview: null };
-  }
-  const foePose = slotPoses[slotId] ?? 'stand';
-  const isGuardSlot = slotId === 'B';
-  const vfx: StageVfx[] = isGuardSlot
-    ? [{ kind: 'shield', x: 404, y: -96, radius: 48, color: guardBlue, progress: ((now % 900) / 900) * 0.35, style: 'guard' }]
-    : [];
-  return {
-    me: breathingStand(280, now),
-    foe: { ...defaultFighter(foePose, 430), rimColor: isGuardSlot ? guardBlue : goldColor },
-    preview: null,
-    vfx,
-    speedlines: 0,
-    darkness: 0.12,
-    meHitFlash: 0,
-    foeHitFlash: 0,
-    foePunishable: false,
-    floorHint: isGuardSlot ? 'guard' : 'down',
-  };
 }
 
 const reflexCueVisuals: Record<string, { pose: StagePose; rimColor: number; shield?: boolean }> = {

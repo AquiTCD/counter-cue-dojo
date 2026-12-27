@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { observationLabels, sf6 } from '../packs/sf6';
-import { bestOptions, candidates, cellOf, judge, readRate, type Observed, type Verdict } from './judge';
+import { advise, bestOptions, candidates, cellOf, judge, readRate, type Observed, type Verdict } from './judge';
 import { dealHabits, mulberry32, pickSlot, slotsFor } from './scheduler';
 import type { Level, OptionId } from './types';
 
@@ -142,5 +142,21 @@ describe('balance', () => {
     const shown: string[] = [];
     for (let i = 0; i < 2000; i++) shown.push(pickSlot(slotsFor(sf6, 3), shown, rng).id);
     expect(shown.join('')).not.toMatch(/(.)\1\1/);
+  });
+});
+
+describe('advise', () => {
+  test('accepts anything before anything is seen', () => {
+    expect(advise(sf6, intro, [])).toEqual(intro.optionIds);
+  });
+
+  test('gives the answer once the habit is known', () => {
+    expect(advise(sf6, intro, [{ option: 'throw', observation: 'teched' }])).toEqual(['shimmy']);
+  });
+
+  test('suggests the safe cover while two habits remain', () => {
+    // Guard or mash: neither a meaty strike nor a throw can lose.
+    expect(advise(sf6, intro, [{ option: 'throw', observation: 'thrown' }])).toEqual(['meaty', 'throw']);
+    expect(advise(sf6, intro, [{ option: 'meaty', observation: 'blocked' }])).toEqual(['throw']);
   });
 });
