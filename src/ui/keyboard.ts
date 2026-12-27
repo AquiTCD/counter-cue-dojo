@@ -37,10 +37,21 @@ if (typeof window !== 'undefined') {
   });
 }
 
+let pointerList: MediaQueryList | undefined;
+/** One live list for the page: every pad button asks on every frame. */
+const finePointerList = () => (pointerList ??= window.matchMedia(finePointer));
+
 function subscribe(listener: () => void) {
+  const list = finePointerList();
   listeners.add(listener);
-  return () => void listeners.delete(listener);
+  // A paused screen does not redraw, so a mouse plugged in then has to be announced.
+  list.addEventListener('change', listener);
+  return () => {
+    listeners.delete(listener);
+    list.removeEventListener('change', listener);
+  };
 }
 
-export const useShowKeys = (): boolean =>
-  useSyncExternalStore(subscribe, () => keyUsed || window.matchMedia(finePointer).matches);
+const showKeys = () => keyUsed || finePointerList().matches;
+
+export const useShowKeys = (): boolean => useSyncExternalStore(subscribe, showKeys);

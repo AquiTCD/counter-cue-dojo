@@ -887,17 +887,25 @@ export type MatchStageInput = Pick<
 /** Where the foe ends up after its reversal is blocked. */
 const blockedReversalX = 358;
 
+/** How long the foe slides back from a blow. */
+const pushMs = { counter: 360, poke: 320 } as const;
+
+const counterPush = (elapsed: number): number => 48 * easeOutCubic(clamp01(elapsed / pushMs.counter));
+
+function pokePush(keisei: NonNullable<MatchStageInput['lastKeisei']>, elapsed: number): number {
+  const [light, heavy] = keisei.result === 'hit' ? [22, 44] : [12, 24];
+  return (keisei.strength === 'heavy' ? heavy : light) * easeOutCubic(clamp01(elapsed / pushMs.poke));
+}
+
 /** How far the blow has pushed the foe by `now`. A countered jump is knocked down on the spot instead. */
 function knockback(
   action: NonNullable<MatchStageInput['playerAction']>,
   keisei: MatchStageInput['lastKeisei'],
   now: number,
 ): number {
-  const ease = (ms: number) => easeOutCubic(clamp01((now - action.at) / ms));
-  if (action.kind === 'counter') return action.taskKind === 'jump' ? 0 : 48 * ease(360);
+  if (action.kind === 'counter') return action.taskKind === 'jump' ? 0 : counterPush(now - action.at);
   if ((action.kind !== 'poke' && action.kind !== 'heavyHit') || !keisei) return 0;
-  const [light, heavy] = keisei.result === 'hit' ? [22, 44] : [12, 24];
-  return (keisei.strength === 'heavy' ? heavy : light) * ease(320);
+  return pokePush(keisei, now - action.at);
 }
 
 /**
@@ -1239,8 +1247,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         auraColor: crimsonColor,
       };
       if (q > 0.35) vfx.push({ kind: 'dust', x: baseMeX - 10, y: 0, dir: -1, progress: (q - 0.35) / 0.65 });
-    } else if (action && action.kind === 'heavyHit' && now >= action.at && now - action.at < 340) {
-      const p = clamp01((now - action.at) / 340);
+    } else if (action && action.kind === 'heavyHit' && now >= action.at && now - action.at < blowMs.heavyHit) {
+      const p = clamp01((now - action.at) / blowMs.heavyHit);
       const step = chaseOpen || p < 0.75 ? Math.min(1, heavyStartupShare + p / 0.3) : stepIn(p);
       me = {
         // The wind-up already played during the startup, so the hit is out at once.
@@ -1318,8 +1326,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       if (now - action.at < 360) {
         vfx.push({ kind: 'dust', x: baseMeX + 10, y: 0, dir: 1, progress: clamp01((now - action.at) / 360) });
       }
-    } else if (action && action.kind === 'counter' && now >= action.at && now - action.at < 380) {
-      const p = clamp01((now - action.at) / 380);
+    } else if (action && action.kind === 'counter' && now >= action.at && now - action.at < blowMs.counter) {
+      const p = clamp01((now - action.at) / blowMs.counter);
       const isAntiAir = action.taskKind === 'jump';
       const isRushStop = action.taskKind === 'rush';
       const counterPose: StagePose = isAntiAir
@@ -1361,8 +1369,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         vfx.push({ kind: 'impact', x: impactX, y: impactY, color: goldColor, progress: clamp01(p / 0.78), big: true });
         vfx.push({ kind: 'ring', x: impactX, y: impactY, radius: 110, color: cyanColor, progress: clamp01(p / 0.78) });
       }
-    } else if (action && action.kind === 'poke' && now >= action.at && now - action.at < 260) {
-      const p = clamp01((now - action.at) / 260);
+    } else if (action && action.kind === 'poke' && now >= action.at && now - action.at < blowMs.poke) {
+      const p = clamp01((now - action.at) / blowMs.poke);
       me = defaultFighter(chaseOpen || p < 0.8 ? 'light' : 'stand', baseMeX + lunge * planted(p));
       if (lastKeisei?.result === 'hit' && p < 0.36) foeHitFlash = Math.max(foeHitFlash, 1 - p / 0.36);
       if (p < 0.8) {
@@ -1494,7 +1502,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     } else if (
       lastTask?.result === 'hit' &&
       now >= lastTask.at &&
-      ((lastTask.kind === 'jump' && now - lastTask.at < 1050) || now - lastTask.at < 360)
+      ((lastTask.kind === 'jump' && now - lastTask.at < 1050) || now - lastTask.at < pushMs.counter)
     ) {
       const elapsed = now - lastTask.at;
       if (lastTask.kind === 'jump') {
@@ -1523,20 +1531,19 @@ export function stageView(match: MatchStageInput, now: number): StageView {
           foe = defaultFighter(gp < 0.7 ? 'windup' : 'stand', baseFoeX + 42 * (1 - gp));
         }
       } else {
-        const p = clamp01(elapsed / 360);
-        foe = defaultFighter('reel', baseFoeX + 48 * easeOutCubic(p));
+        foe = defaultFighter('reel', baseFoeX + counterPush(elapsed));
       }
     } else if (
       lastKeisei &&
       (lastKeisei.result === 'hit' || lastKeisei.result === 'guard') &&
       now >= lastKeisei.at &&
-      now - lastKeisei.at < 320
+      now - lastKeisei.at < pushMs.poke
     ) {
-      const p = clamp01((now - lastKeisei.at) / 320);
-      const ease = easeOutCubic(p);
+      const p = clamp01((now - lastKeisei.at) / pushMs.poke);
+      const pushedX = baseFoeX + pokePush(lastKeisei, now - lastKeisei.at);
       const heavy = lastKeisei.strength === 'heavy';
       if (lastKeisei.result === 'hit') {
-        foe = defaultFighter('reel', baseFoeX + (heavy ? 44 : 22) * ease);
+        foe = defaultFighter('reel', pushedX);
         if (!heavy && p < 0.78) {
           vfx.push({
             kind: 'impact',
@@ -1547,7 +1554,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
           });
         }
       } else {
-        foe = { ...defaultFighter('guard', baseFoeX + (heavy ? 24 : 12) * ease), rimColor: guardBlue };
+        foe = { ...defaultFighter('guard', pushedX), rimColor: guardBlue };
         if (p < 0.78) {
           vfx.push({
             kind: 'shield',

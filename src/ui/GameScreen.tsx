@@ -300,17 +300,17 @@ export function GameScreen({
   };
 
   useGameLoop((delta) => {
-    if (!paused.current) {
-      clock.current += delta;
-      decayJuice(delta);
-      match.tick(clock.current);
-      match.drainEvents().forEach(handleEvent);
-      comboBeats(clock.current);
-      neutralCues(clock.current);
-      if (match.phase === 'matchResult' && !finished.current) {
-        finished.current = true;
-        onFinish(match, { runId, hintsUsed: hintsUsed.current });
-      }
+    // Pausing and resuming redraw by themselves, and nothing moves in between.
+    if (paused.current) return;
+    clock.current += delta;
+    decayJuice(delta);
+    match.tick(clock.current);
+    match.drainEvents().forEach(handleEvent);
+    comboBeats(clock.current);
+    neutralCues(clock.current);
+    if (match.phase === 'matchResult' && !finished.current) {
+      finished.current = true;
+      onFinish(match, { runId, hintsUsed: hintsUsed.current });
     }
     setFrame((n) => n + 1);
   }, match);

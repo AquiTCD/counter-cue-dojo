@@ -138,12 +138,12 @@ export function DrillScreen({
   }, [drill, running]);
   useGameLoop(
     (delta) => {
-      if (!paused.current) {
-        clock.current += delta;
-        decayJuice(delta);
-        drill.tick(clock.current);
-        drill.drainEvents().forEach(handleEvent);
-      }
+      // Pausing and resuming redraw by themselves, and nothing moves in between.
+      if (paused.current) return;
+      clock.current += delta;
+      decayJuice(delta);
+      drill.tick(clock.current);
+      drill.drainEvents().forEach(handleEvent);
       setFrame((n) => n + 1);
     },
     drill,

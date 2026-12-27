@@ -364,20 +364,7 @@ function ArenaAtmosphere({ now, width, height, floorY }: { now: number; width: n
         const y = height - (((now / seed.speed) * 95 + seed.phase * 38) % (height - 20));
         const x = (seed.x / 844) * width + Math.sin(t) * seed.drift;
         const alpha = 0.16 + 0.15 * (0.5 + 0.5 * Math.sin(t * 1.4));
-        return (
-          <pixiGraphics
-            key={i}
-            x={x}
-            y={y}
-            draw={(g) => {
-              g.clear();
-              g.circle(0, 0, seed.size).fill({
-                color: i % 3 === 0 ? 0xffd670 : i % 3 === 1 ? 0xfff3d6 : 0xff6842,
-                alpha,
-              });
-            }}
-          />
-        );
+        return <pixiGraphics key={i} x={x} y={y} alpha={alpha} draw={seed.draw} />;
       })}
     </pixiContainer>
   );
@@ -799,12 +786,17 @@ interface PixiSceneProps {
 }
 
 const moteCount = 24;
+const moteColors = [0xffd670, 0xfff3d6, 0xff6842] as const;
 const moteSeeds = Array.from({ length: moteCount }, (_, i) => ({
   x: 36 + ((i * 131) % 780),
   phase: i * 0.65,
   speed: 3400 + (i % 5) * 800,
   drift: 11 + (i % 4) * 6,
-  size: 1.4 + (i % 3) * 0.75,
+  /** Made once per mote: a new `draw` rebuilds the geometry, and only position and alpha change per frame. */
+  draw: (g: Graphics) => {
+    g.clear();
+    g.circle(0, 0, 1.4 + (i % 3) * 0.75).fill({ color: moteColors[i % 3]! });
+  },
 }));
 
 function PixiScene({
