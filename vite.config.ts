@@ -12,11 +12,18 @@ function previewHosts(): string[] {
   return domain ? [`.dev.${domain}`] : [];
 }
 
-/** Compact local build stamp (`MM/DD HH:MM`) displayed on the Title screen. */
+/** Compact build stamp (`MM/DD HH:MM`, Japan time whatever the build host uses) for the Title screen. */
 function makeBuildStamp(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Tokyo',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)!.value;
+  return `${get('month')}/${get('day')} ${get('hour')}:${get('minute')}`;
 }
 
 export default defineConfig({
