@@ -14,6 +14,7 @@ import {
 import { type Share } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, unlockAudio } from './audio';
+import { withLevel } from './customRules';
 import { InstallButton } from './InstallButton';
 import { FeedbackLink, PrLink, useOnline } from './links';
 import { habitTrail } from './records';
@@ -404,7 +405,7 @@ export function Setup(props: {
               name="レベル"
               value={settings.levelId}
               options={sf6.levels.map((l) => [l.id, l.label])}
-              onChange={(levelId) => onChange({ ...settings, levelId })}
+              onChange={(levelId) => onChange(withLevel(settings, levelId))}
             />
             <p className="level-assist-note" role="note">
               {settings.levelId === 'intro'

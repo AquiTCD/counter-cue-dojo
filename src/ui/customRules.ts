@@ -1,7 +1,7 @@
 import type { MatchConfig } from '../core/match';
 import { timing } from '../core/match';
 import { taskKinds } from '../core/neutral';
-import { levelFor, type CustomRules } from '../core/presets';
+import { levelFor, presetFor, type CustomRules } from '../core/presets';
 import { canDeal, slotsFor } from '../core/scheduler';
 import { sf6 } from '../packs/sf6';
 import type { Settings } from '../storage';
@@ -31,10 +31,10 @@ export function withRules(settings: Settings, patch: Partial<CustomRules>): Sett
   return { ...settings, customRules: untouched ? null : next };
 }
 
-/** Picking another base level starts over from its habits. */
+/** Picking another base level starts over from its habits and tempo. */
 export function withLevel(settings: Settings, levelId: string): Settings {
   if (levelId === settings.levelId) return settings;
-  const next = { ...settings, levelId };
+  const next = { ...settings, levelId, tempo: presetFor(levelId).tempo };
   return settings.customRules ? withRules(next, { habits: habitsOfLevel(levelId) }) : next;
 }
 

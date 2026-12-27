@@ -28,6 +28,13 @@ test('a new base level brings its habits and keeps the other choices', () => {
   expect(withLevel(changed, 'intro')).toEqual(changed);
 });
 
+test('a new base level brings its tempo, whether or not rules were changed', () => {
+  expect(withLevel(settings(), 'expert').tempo).toBe('fast');
+  expect(withLevel(settings({ levelId: 'expert', tempo: 'fast' }), 'intro').tempo).toBe('slow');
+  // Tapping the level already chosen keeps a hand-picked tempo.
+  expect(withLevel(settings({ tempo: 'fast' }), 'intro').tempo).toBe('fast');
+});
+
 test('a match from the custom screen carries its rules even when nothing was changed', () => {
   expect(customMatch(settings({ rounds: 3, tempo: 'fast' }), 7)).toEqual({
     levelId: 'intro',
