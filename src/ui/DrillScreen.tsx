@@ -4,6 +4,7 @@ import { bestOptions } from '../core/judge';
 import type { OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
+import { canDeal } from '../core/scheduler';
 import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
@@ -68,6 +69,8 @@ export function DrillScreen({
     }),
     [levelId, mode, reps, runKey, selectedHabits],
   );
+  // A memory run on such a set would be won by holding one button.
+  const blocked = mode === 'memory' && !canDeal(sf6, drill.level, drill.slots);
   const clock = useRef(0);
   const paused = useRef(false);
   const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
@@ -285,8 +288,8 @@ export function DrillScreen({
             </div>
 
             <div className="drill-setup-row col">
-              <span className="drill-setup-label">
-                出題する手癖（{selectedHabits.length}種選択中 / 最低2種・{hasDelayedOption ? '4択：遅らせ含む' : '3択：重ね・投げ・シミー'}）
+              <span className={blocked ? 'drill-setup-label blocked' : 'drill-setup-label'} role="status">
+                {blocked ? '1つの手で全部取れる組です。手癖を足してください / ' : ''}出題する手癖（{selectedHabits.length}種選択中 / 最低2種・{hasDelayedOption ? '4択：遅らせ含む' : '3択：重ね・投げ・シミー'}）
               </span>
               <div className="drill-habit-grid">
                 {sf6.habits.map((h) => {
@@ -323,6 +326,7 @@ export function DrillScreen({
             </button>
             <button
               className="button primary large"
+              disabled={blocked}
               onClick={() => {
                 unlockAudio();
                 play('uiConfirm');

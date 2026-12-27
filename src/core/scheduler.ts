@@ -28,12 +28,23 @@ export function slotsFor(pack: Pack, rounds: number): Slot[] {
   return pack.slots.slice(0, Math.min(pack.slots.length, rounds === 1 ? 2 : 3));
 }
 
-/** One habit per slot, never all answerable by the same option. */
+/** Whether the level's habits can fill the slots so that no one option answers all of them. */
+export function canDeal(pack: Pack, level: Level, slots: readonly Slot[]): boolean {
+  const ids = Object.keys(level.habitWeights);
+  const fill = (dealt: string[]): boolean =>
+    dealt.length === slots.length
+      ? commonBest(pack, level, dealt).length === 0
+      : ids.some((id) => fill([...dealt, id]));
+  return fill([]);
+}
+
+/** One habit per slot, never all answerable by the same option where the level allows that. */
 export function dealHabits(pack: Pack, level: Level, slots: readonly Slot[], rng: Rng): Record<string, string> {
   const ids = Object.keys(level.habitWeights);
+  const apart = canDeal(pack, level, slots);
   for (;;) {
     const dealt = slots.map(() => weightedPick(ids, (id) => level.habitWeights[id]!, rng));
-    if (commonBest(pack, level, dealt).length === 0) {
+    if (!apart || commonBest(pack, level, dealt).length === 0) {
       return Object.fromEntries(slots.map((slot, i) => [slot.id, dealt[i]!]));
     }
   }
