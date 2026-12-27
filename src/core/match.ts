@@ -353,12 +353,7 @@ export class Match {
   /** Opponent walk direction during neutral: -1 closing, 1 retreating, 0 still. */
   get foeMoveDir(): -1 | 0 | 1 {
     if (this.phase !== 'neutral') return 0;
-    const foeBusy =
-      this.task !== null ||
-      this.pendingHeavyPoke !== null ||
-      this.inWindup(this.neutralTickAt) ||
-      (this.offenseWindowUntil !== null && this.neutralTickAt <= this.offenseWindowUntil);
-    if (foeBusy) return 0;
+    if (this.foeHeldAt(this.neutralTickAt)) return 0;
     const nowDist = this.spacing.distanceAt(this.neutralElapsedMs);
     const prevDist = this.spacing.distanceAt(Math.max(0, this.neutralElapsedMs - 50));
     const delta = nowDist - prevDist;
@@ -552,17 +547,23 @@ export class Match {
     return u !== null && now >= u.at - u.windupMs && now < u.at;
   }
 
+  /** Whether the opponent stands its ground at `now`, so its own spacing does not advance. */
+  private foeHeldAt(now: number): boolean {
+    return (
+      this.task !== null ||
+      this.pendingHeavyPoke !== null ||
+      this.inWindup(now) ||
+      (this.offenseWindowUntil !== null && now <= this.offenseWindowUntil)
+    );
+  }
+
   private tickNeutral(now: number): void {
     // neutralTickAt is always re-anchored to `now` by enterNeutral/interrupt, so this adds
     // exactly the real time elapsed since neutral was (re-)entered, with no cadence-dependent
     // rounding: the delta here is never skipped, unlike an earlier version that used -Infinity
     // as a "first tick, add nothing" sentinel and dropped up to one tick's worth each re-entry.
     const dt = now - this.neutralTickAt;
-    const foeBusy =
-      this.task !== null ||
-      this.inWindup(now) ||
-      (this.offenseWindowUntil !== null && now <= this.offenseWindowUntil);
-    if (!foeBusy) this.neutralElapsedMs += dt;
+    if (!this.foeHeldAt(now)) this.neutralElapsedMs += dt;
     this.neutralTickAt = now;
 
     if (dt > 0 && !this.isCrouching && now >= this.whiffLockUntil && this.pendingHeavyPoke === null) {

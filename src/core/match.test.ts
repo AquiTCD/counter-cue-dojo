@@ -1040,3 +1040,21 @@ describe('interrupting', () => {
     expect(match.drainEvents()).toEqual([]);
   });
 });
+
+describe('a heavy poke starting up', () => {
+  test.each([1, 2, 3, 11, 42])('holds the distance until it lands (seed %i)', (seed) => {
+    const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+    let now = 0;
+    match.begin(now);
+    while (!match.canHeavyPokeNow(now)) match.tick((now += 10));
+    const before = match.distance;
+    match.press('heavy', now);
+    const { landsAt } = match.heavyPokeStartup!;
+    while (now + 10 <= landsAt) {
+      match.tick((now += 10));
+      expect(match.distance).toBe(before);
+      expect(match.foeMoveDir).toBe(0);
+    }
+    expect(match.heavyPokeStartup).toBeNull();
+  });
+});
