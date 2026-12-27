@@ -342,7 +342,7 @@ mise run expose:stop
 
 ### 8.1 ブランチ
 
-- `main` が基点。作業は論理単位ごとのブランチで行います（リモートは `origin` = GitHub の `AquiTCD/counter-cue-dojo`。Cloudflare Pages と連携した後は、`main` への push がそのまま本番に反映されます）。
+- `main` が基点。作業は論理単位ごとのブランチで行います（リモートは `origin` = GitHub の公開リポジトリ `AquiTCD/counter-cue-dojo`。`main` への push は Cloudflare Pages の本番に反映されます）。
 - `tokon` / `tekken` パックは `feature/tokon-tekken-packs` にあり、`main` には未統合です。設計メモは `.scratch/fighting-genres/notes.md` を参照。
 
 ### 8.2 既知の検討事項・未着手タスク
