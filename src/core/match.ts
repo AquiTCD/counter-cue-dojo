@@ -18,7 +18,7 @@ import {
   type TaskKind,
 } from './neutral';
 import { levelFor, type CustomRules } from './presets';
-import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
+import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
 import { judgeShimmyConfirm } from './shimmy';
 import { Spacing } from './spacing';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
@@ -42,6 +42,8 @@ export const timing = {
   result: 1400,
   introResult: 2400,
   resume: 300,
+  /** The least time after a pause before the foe's next motion can show, so resuming is no ambush. */
+  resumeMargin: 600,
   roundBreak: 4000,
   taskGap: [500, 1100] as const,
   /** How long the offense button stays lit after winning a neutral exchange. */
@@ -182,7 +184,9 @@ export class Match {
     taskKind?: TaskKind;
   } | null = null;
   /** The next task's kind and timing, drawn before the task exists, so its wind-up can be a real tell. */
-  private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number } | null = null;
+  private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number; eased?: boolean } | null = null;
+  /** When a chase window dropped by a pause would have closed: no new poke before then, as if it were still open. */
+  private droppedWindowUntil = -Infinity;
   private taskShownAt = -Infinity;
   private decideFrom = 0;
   private offenseSlotId: string | null = null;
@@ -474,6 +478,7 @@ export class Match {
    * Drops an interrupt cut short by a pause, so it never counts as seen.
    * Pausing by hand would buy thinking time: while a choice is pending it voids the match,
    * and once the foe's neutral motion shows (the task or its wind-up) it counts as a miss.
+   * What the player cannot see yet, or is still committed to, carries on after the pause.
    */
   interrupt(now: number, byHand = false): void {
     this.gate.reset();
@@ -495,18 +500,16 @@ export class Match {
         this.events.push({ type: 'task', result: 'miss' });
       }
       this.task = null;
+      this.droppedWindowUntil = this.offenseWindowUntil ?? this.droppedWindowUntil;
       this.offenseWindowUntil = null;
       this.offenseSlotId = null;
       this.offenseCutInKind = null;
       this.offenseWindowCost = 0;
-      this.whiffLockUntil = -Infinity;
-      this.whiffLockDurationMs = 0;
-      this.pendingHeavyPoke = null;
       // Re-anchors the distance clock at this instant: GameScreen doesn't call tick() while
       // paused, so there is no real-world gap to skip, just a baseline to restart counting from.
       this.neutralTickAt = now;
-      // A longer-than-usual gap after an interrupt, so resuming doesn't ambush the player.
-      this.scheduleUpcoming(now, taskGapByTempo[this.config.tempo].base[1]);
+      if (seen) this.scheduleUpcoming(now);
+      else this.easeUpcoming(now);
     }
   }
 
@@ -536,11 +539,26 @@ export class Match {
     this.scheduleUpcoming(now);
   }
 
+  /**
+   * Puts off a motion that would show right after a pause. Once per task, or pausing again and
+   * again would keep it away; a recovery running into it moves along, so the pause does not
+   * shorten it. A heavy poke in progress needs no margin: the task waits for it to land anyway.
+   */
+  private easeUpcoming(now: number): void {
+    const u = this.upcomingTaskInfo;
+    if (!u || u.eased || this.pendingHeavyPoke) return;
+    const wait = now + timing.resumeMargin - (u.at - u.windupMs);
+    if (wait <= 0) return;
+    this.upcomingTaskInfo = { ...u, at: u.at + wait, eased: true };
+    if (now < this.whiffLockUntil) this.whiffLockUntil += wait;
+    if (now < this.droppedWindowUntil) this.droppedWindowUntil += wait;
+  }
+
   /** Draws the next task's kind and wind-up length now, before it's shown, and schedules it. */
-  private scheduleUpcoming(now: number, gapOverride?: number): void {
+  private scheduleUpcoming(now: number): void {
     const kind = pickTaskKind(this.rng, this.distance, this.config.custom?.taskKinds);
     const windupMs = drawWindupMs(kind, this.rng);
-    const gap = gapOverride ?? nextTaskGap(this.rng, this.config.tempo);
+    const gap = nextTaskGap(this.rng, this.config.tempo);
     this.upcomingTaskInfo = { kind, at: now + gap, windupMs };
   }
 
@@ -615,6 +633,7 @@ export class Match {
       this.pendingHeavyPoke === null &&
       now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
+      now > this.droppedWindowUntil &&
       !this.inWindup(now) &&
       canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
     );
@@ -628,6 +647,7 @@ export class Match {
       this.pendingHeavyPoke === null &&
       now >= this.whiffLockUntil &&
       (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
+      now > this.droppedWindowUntil &&
       !this.inWindup(now) &&
       now - (this.lastTask?.at ?? -Infinity) >= keiseiCooldownAfterTask &&
       now - this.lastHeavyPokeAt >= heavyPokeCooldown &&

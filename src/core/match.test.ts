@@ -1120,6 +1120,152 @@ describe('interrupting', () => {
     expect(match.lastTask).toBeNull();
     expect(match.drainEvents()).toEqual([]);
   });
+
+  /** Whether the foe's next motion is already on screen. */
+  const showing = (match: Match, now: number) => {
+    const u = match.upcomingTask;
+    return match.task !== null || (u !== null && u.windupMs > 0 && now >= u.at - u.windupMs);
+  };
+
+  test.each([false, true])('a pause before anything shows keeps the scheduled task (by hand: %s)', (byHand) => {
+    const { match, until, now } = start();
+    const before = match.upcomingTask!;
+    until(() => now() >= 1000);
+    match.interrupt(now(), byHand);
+    expect(match.upcomingTask).toMatchObject(before);
+  });
+
+  test.each([false, true])('a task about to show is put off once, by no more than the margin (by hand: %s)', (byHand) => {
+    const { match, until, now } = start();
+    const { kind, at, windupMs } = match.upcomingTask!;
+    const showsAt = at - windupMs;
+    until(() => now() >= showsAt - 50);
+    const pausedAt = now();
+    match.interrupt(pausedAt, byHand);
+    expect(match.upcomingTask).toMatchObject({ kind, windupMs });
+    expect(match.upcomingTask!.at - windupMs).toBeCloseTo(pausedAt + timing.resumeMargin);
+    const eased = match.upcomingTask!.at;
+    until(() => now() >= pausedAt + timing.resumeMargin - 100);
+    match.interrupt(now(), byHand);
+    expect(match.upcomingTask!.at).toBe(eased);
+    until(() => match.task !== null);
+    expect(match.task!.kind).toBe(kind);
+  });
+
+  test.each([50, 300, 2000])('pausing by hand every %ims cannot keep the tasks away', (every) => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const shown = (pausing: boolean) => {
+        const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+        match.begin(0);
+        let count = 0;
+        let task: unknown = null;
+        for (let now = 10; match.phase === 'neutral'; now += 10) {
+          match.tick(now);
+          if (match.task && match.task !== task) count += 1;
+          task = match.task;
+          if (pausing && now % every === 0 && !showing(match, now)) match.interrupt(now, true);
+        }
+        return count;
+      };
+      expect(shown(false)).toBeGreaterThan(8);
+      expect(shown(true)).toBeGreaterThanOrEqual(shown(false) * 0.7);
+    }
+  });
+
+  /** Walks to the given distance or closer, with a poke ready and nothing about to show for a while. */
+  const readyToPoke = ({ match, until, now }: ReturnType<typeof start>, reach: number, control: 'back' | 'forward') => {
+    match.press(control, now());
+    until(() => {
+      if (match.task) clearTask(match, now());
+      match.offenseWindowUntil = null;
+      const placed = control === 'forward' ? match.distance <= reach - 4 : match.distance >= reach + 4;
+      const u = match.upcomingTask;
+      return placed && match.canPokeNow(now()) && match.canHeavyPokeNow(now()) && u !== null && u.at - now() > 2500;
+    });
+    match.release(control);
+  };
+
+  test.each([false, true])('a pause does not cut the recovery from a whiff short (by hand: %s)', (byHand) => {
+    const run = start();
+    const { match, now } = run;
+    readyToPoke(run, keiseiReach, 'back');
+    match.press('light', now());
+    const endsAt = match.whiffLockEndsAt;
+    expect(endsAt).toBeGreaterThan(now());
+    match.interrupt(now(), byHand);
+    expect(match.whiffLockEndsAt).toBe(endsAt);
+    expect(match.whiffLockDuration).toBeGreaterThan(0);
+  });
+
+  test('a recovery is put off along with the task that was about to punish it', () => {
+    const run = start();
+    const { match, until, now } = run;
+    match.press('back', now());
+    until(() => {
+      if (match.task) clearTask(match, now());
+      match.offenseWindowUntil = null;
+      const u = match.upcomingTask;
+      return match.distance > keiseiReach && match.canPokeNow(now()) && u !== null && u.at - u.windupMs - now() < 200;
+    });
+    match.press('light', now());
+    const gap = match.upcomingTask!.at - match.whiffLockEndsAt;
+    match.interrupt(now(), true);
+    expect(match.upcomingTask!.at - match.whiffLockEndsAt).toBeCloseTo(gap);
+  });
+
+  test.each([false, true])('a heavy poke in progress still lands after a pause (by hand: %s)', (byHand) => {
+    const run = start();
+    const { match, until, now } = run;
+    readyToPoke(run, heavyPokeReach, 'back');
+    match.press('heavy', now());
+    const startup = match.heavyPokeStartup!;
+    until(() => now() >= startup.startedAt + 100);
+    match.interrupt(now(), byHand);
+    expect(match.heavyPokeStartup).toEqual(startup);
+    until(() => match.heavyPokeStartup === null);
+    expect(match.lastKeisei).toMatchObject({ result: 'whiff', strength: 'heavy' });
+    expect(match.whiffLockedAt(now())).toBe(true);
+  });
+
+  test('a chase window dropped by a pause does not free the next poke early', () => {
+    const run = start();
+    const { match, until, now } = run;
+    readyToPoke(run, keiseiReach, 'forward');
+    match.press('light', now());
+    match.release('light');
+    const closesAt = match.offenseWindowUntil!;
+    match.interrupt(now(), true);
+    expect(match.offenseWindowUntil).toBeNull();
+    until(() => {
+      expect(match.canPokeNow(now()) || match.canHeavyPokeNow(now())).toBe(false);
+      return now() >= closesAt - 10;
+    });
+  });
+
+  test('poking and pausing in turn cannot keep the tasks away', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const match = new Match(sf6, { ...config, levelId: 'middle', seed }, 0);
+      match.begin(0);
+      match.press('forward', 0);
+      let count = 0;
+      let task: unknown = null;
+      for (let now = 10; match.phase === 'neutral'; now += 10) {
+        match.tick(now);
+        if (match.task && match.task !== task) count += 1;
+        task = match.task;
+        const button = match.canPokeNow(now) ? 'light' : match.canHeavyPokeNow(now) ? 'heavy' : null;
+        if (button && match.distance <= keiseiReach) {
+          match.press(button, now);
+          match.release(button);
+        }
+        if (match.offenseWindowUntil !== null) {
+          match.interrupt(now, true);
+          match.press('forward', now);
+        }
+      }
+      expect(count).toBeGreaterThan(6);
+    }
+  });
 });
 
 describe('a heavy poke starting up', () => {

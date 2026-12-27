@@ -84,7 +84,7 @@ describe('custom match', () => {
           expect(match.roundEndsAt).toBe(now + 30_000);
         }
         if (match.upcomingTask) kinds.add(match.upcomingTask.kind);
-        // Interrupting redraws the next task, which must be filtered too.
+        // Interrupting a shown task draws another, which must be filtered too.
         if (match.phase === 'neutral' && now % 5000 === 0) match.interrupt(now);
         if (match.phase === 'decide') {
           match.press('heavy', now);
