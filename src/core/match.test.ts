@@ -961,3 +961,57 @@ test('the player stays planted while the chase window is open', () => {
   expect(match.moveDir).toBe(0);
   expect(match.distance).toBe(from);
 });
+
+describe('interrupting', () => {
+  const start = () => {
+    const match = new Match(sf6, { ...config, levelId: 'middle' }, 0);
+    let now = 0;
+    match.begin(now);
+    const until = (done: () => boolean) => {
+      while (!done()) {
+        now += 10;
+        match.tick(now);
+        if (now > 1_000_000) throw new Error('match stalled');
+      }
+    };
+    return { match, until, now: () => now };
+  };
+
+  /** Walks in, lands a light poke and takes the chase, which spends one bar. */
+  const paidCutIn = () => {
+    const run = start();
+    const { match, until, now } = run;
+    match.press('forward', now());
+    until(() => {
+      if (match.task) clearTask(match, now());
+      match.offenseWindowUntil = null;
+      return match.distance <= keiseiReach - 4 && match.canPokeNow(now());
+    });
+    match.release('forward');
+    match.press('light', now());
+    match.press('offense', now());
+    expect(match.phase).toBe('cutIn');
+    expect(match.offenseGauge).toBe(1);
+    return run;
+  };
+
+  test.each(['cutIn', 'decide'] as const)('a paid chase cut short in %s gives the gauge back', (phase) => {
+    for (const byHand of [false, true]) {
+      const { match, until, now } = paidCutIn();
+      until(() => match.phase === phase);
+      match.interrupt(now(), byHand);
+      expect(match.offenseGauge).toBe(2);
+    }
+  });
+
+  test('a free chase cut short refunds nothing', () => {
+    const { match, until, now } = start();
+    until(() => match.task !== null);
+    clearTask(match, now());
+    match.press('offense', now());
+    expect(match.phase).toBe('cutIn');
+    match.offenseGauge = 1;
+    match.interrupt(now());
+    expect(match.offenseGauge).toBe(1);
+  });
+});

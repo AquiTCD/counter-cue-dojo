@@ -187,6 +187,8 @@ export class Match {
   private offenseCutInKind: CutInKind | null = null;
   private activeCutInKind: CutInKind | null = null;
   private offenseWindowCost: 0 | 1 = 0;
+  /** What the running chase paid, to give back if an interrupt discards the exchange. */
+  private chaseCost: 0 | 1 = 0;
   private pendingShimmy: {
     slot: Slot;
     habitId: string;
@@ -479,6 +481,7 @@ export class Match {
     this.gate.reset();
     if (this.phase === 'cutIn' || this.phase === 'decide' || this.phase === 'shimmyConfirm') {
       if (byHand) this.voided = true;
+      this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + this.chaseCost);
       this.shimmyPrompt = null;
       this.pendingShimmy = null;
       this.shown.pop();
@@ -732,6 +735,7 @@ export class Match {
       return;
     }
     this.offenseGauge = Math.max(0, this.offenseGauge - this.offenseWindowCost);
+    this.chaseCost = this.offenseWindowCost;
     const slotId = this.offenseSlotId!;
     const cutInKind = this.offenseCutInKind ?? (slotId === 'B' ? 'guardString' : 'sweepCombo');
     this.offenseWindowUntil = null;
