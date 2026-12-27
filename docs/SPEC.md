@@ -17,7 +17,7 @@
   - オフライン動作対応（Service Worker 事前キャッシュ。フォントも同梱）
   - 配信先: Cloudflare Workers（静的配信。`wrangler.jsonc`）
 - **学習導線**:
-  1. `基本ガイド`（4ステップの対話型チュートリアル）
+  1. `体験チュートリアル`（約2分・時間制限なし。実際のパッドで操作する）
   2. `座学クイズ`（時間無制限・初回自動観察デモ付き）
   3. `打ち込みドリル`（型打ち / 記憶連戦・ニュートラルなし）
   4. `稽古（実戦）`（90秒×1〜3戦・差し合い＋記憶＋適応のスコアアタック）
@@ -35,10 +35,11 @@
 
 | View 名 | 役割 | 主な遷移 |
 | --- | --- | --- |
-| `title` | タイトル画面 | 中央主 CTA `稽古を始める` → 初回のみ `howTo`、以降 `setup` |
-| `howTo` | 遊び方解説（初回自動表示・`seenHowTo` で制御） | `わかった` → 遷移元（`title` または `setup`） |
+| `title` | タイトル画面 | 中央主 CTA `稽古を始める` → `seenTutorial` がなければ `tutorial`、以降 `setup`（遊び方が未読なら `howTo` を挟む） |
+| `tutorial` | 体験チュートリアル（4.3） | 稽古から: スキップ → 遊び方が未読なら `howTo` → `setup` / 修了 → `setup`。座学から: `quiz` に戻る |
+| `howTo` | 遊び方解説（早見表。チュートリアルをスキップした初回は自動表示・`seenHowTo` で制御） | `わかった` → 遷移元（`title` または `setup`） |
 | `setup` | 稽古の設定（レベル / 本数 / 展開 / 移動方式 / ボタン配置入替） | `始め` → `game` / `戻る` → `title` |
-| `quiz` | `基本ガイド` / `座学クイズ` の2タブ画面 | 最終ステップから `打ち込みドリルへ` → `drill` / `終わる` → `title` |
+| `quiz` | `基本ガイド`（入口） / `座学クイズ` の2タブ画面 | `体験チュートリアルを始める` → `tutorial` / `打ち込みドリルへ` → `drill` / `終わる` → `title` |
 | `drill` | `DRILL SETUP` → `型打ち` / `記憶連戦` → `苦手カルテ` | `実戦へ（稽古）` → `game` / `やめる` → `title` |
 | `game` | 実戦モード（`Match` エンジン駆動） | 終了 → `result` / `やめる` → `title` |
 | `result` | 試合結果（読み率・差し合い率・スロット別履歴・JSONコピー） | `もう一度` → `game` / `タイトルへ` → `title` |
@@ -219,11 +220,7 @@ roundStart
 
 2タブ構成の学習画面です。
 
-- **`基本ガイド` タブ（4ステップ）**:
-  1. 2つの有利状況（`起` 起き攻め・赤リング / `守` ガード有利・青盾）
-  2. 読み合いの4択（ボタン配置とシミー確反）
-  3. 見て → 覚えて → 刺す（事前偵察・記憶・変化への対応）
-  4. おすすめの上達ルート（座学 → ドリル → 実戦。最終ステップに `打ち込みドリルへ` ボタン）
+- **`基本ガイド` タブ**: 説明は持たず入口だけ（`体験チュートリアルを始める` / `座学クイズへ` / `打ち込みドリルへ`）。
 - **`座学クイズ` タブ**（当てる場ではなく学ぶ場。正解数・区切りはない）:
   - 場面は起き攻めのみ。相手の状態は「レベルの手癖の確率分布」で、初期値は `habitWeights` の正規化。
   - 表: 行 = 自分の択（行がそのまま選択ボタン）、列 = 確率が 0 より大きい相手の手癖と割合、マス = `◎○△×`、右端 = 期待値（`◎2 ○1 △0 ×-1` の加重平均。目安）。表示上（小数1桁）で最大の択すべてに `★`。
@@ -239,6 +236,23 @@ roundStart
 
   - 対抗手は `sf6.adaptations` の（自分の択, 相手の手癖）に一致する規則の `to`（レベル内に限る）。該当がなければ `ガード` と `最速暴れ`。ただし `重ね打撃` が `最速ジャンプ` を落とした場合は `ガード` と `パリィ`（レベルにない手は除く。最速暴れは同じ重ね打撃に負けるため対抗手にしない）。
   - 簡略版である旨（実戦では同じ手を重ねると相手が変わり、`シミー` は観察後ほど高く評価される）を表の下に明記。
+
+### 4.3 体験チュートリアル（`src/core/tutorial.ts`, `src/ui/TutorialScreen.tsx`）
+
+初めての人が操作しながら学ぶ台本です。時間制限はなく、誤入力は同じ段に留まって一言のヒントを出します。各段は「すること」と「理由」を1行ずつ示します。
+
+| 段 | 正解入力 | 相手の反応（`sf6.matrix`） |
+| --- | --- | --- |
+| 返す（飛び） | `▼` を押したまま `強` | 浮いた姿勢で静止して待つ |
+| 追う | `追` | カットイン（`antiairDash`）。演出中の入力は無視 |
+| 見る | `打撃`（`弱`） | ガード（`blocked`）。`次へ` まで表示 |
+| 刺す | `投げ` | 投げ成立（`thrown`）。`次へ` まで表示 |
+| 読み替える | `◀`（シミー） | 投げ抜けスカり（`techWhiff`） |
+| 確反 | `強`（`judgeShimmyConfirm`） | 確反成立。`次へ` で修了 |
+
+- 読み合いの選択中（見る・刺す・読み替える）は、どのボタンも光らせません。実行の段（返す・追う・確反）は実戦の入門と同じく光ります。
+- 舞台は `tutorialStageInput`（`src/ui/tutorialStage.ts`）が実戦の `MatchStageInput` を組み立て、`stageView` で描きます。
+- `スキップ` はどの段からも押せます。修了とスキップのどちらでも `settings.seenTutorial` を保存し、未保存の既存利用者にも1回だけ勧めます。修了した場合は `seenHowTo` も保存します。
 
 ---
 
@@ -293,6 +307,7 @@ roundStart
 
 - `localStorage` キープレフィックス: `ccd.v1.`（`settings`, `bests`, `logs`）
 - `logs` は最新 `50` 試合を保持。結果画面の「記録をコピー」で JSON クリップボード出力が可能。
+- `settings.seenTutorial` は体験チュートリアルを修了かスキップすると `true`。
 - `settings.layoutVersion` によるボタン配置マイグレーション（現行 `2`、旧既定配置のみ新既定へ自動移行）。
 
 ---
@@ -310,15 +325,15 @@ roundStart
 
 | パス | 責務 |
 | --- | --- |
-| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `judge`, `neutral`, `spacing`, `scheduler`, `summary`, `types`, `balance.sim.test`） |
+| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `summary`, `types`, `balance.sim.test`） |
 | `src/input/` | 押しっぱなし無効化付き入力ゲート（`gate.ts`） |
 | `src/packs/` | タイトル別読み合いパック（現行: `sf6.ts`） |
-| `src/ui/` | React画面（`GameScreen`, `DrillScreen`, `QuizScreen`, `screens`, `UpdateToast`, `VirtualStick`, `Fighter`）、音声/演出（`audio`, `feedback`, `scenes`, `text`） |
+| `src/ui/` | React画面（`GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `screens`, `UpdateToast`, `VirtualStick`, `Fighter`）、音声/演出（`audio`, `feedback`, `scenes`, `text`） |
 | `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`, `stageView.test.ts`） |
 | `src/storage.ts` | `localStorage` 永続化・マイグレーション |
 | `src/pwaUpdate.ts` | Service Worker 更新監視・適用ストア |
 | `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、PWAアイコン |
-| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証 |
+| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路） |
 | `.scratch/` | 過去の設計メモ・作業ログ（`fighting-genres/notes.md` 等） |
 
 ---

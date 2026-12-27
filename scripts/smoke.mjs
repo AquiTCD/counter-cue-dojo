@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Runtime smoke test: drives a real (headless) browser through Title -> HowTo -> Setup -> a few
-// seconds of play, and fails if the Pixi stage never renders or the page logs any error. This is
+// Runtime smoke test: drives a real (headless) browser through both first-run paths (skipping the
+// tutorial: Title -> HowTo -> Setup -> a few seconds of play; completing it: every step, then Setup),
+// and fails if the Pixi stage never renders, a path stalls, or the page logs any error. This is
 // the check mise run check can't do on its own (tsc/vitest/vite build never execute in a browser).
 //
 // Needs a Chromium build cached locally: `pnpm exec playwright install chromium` once.
@@ -14,31 +15,69 @@ const consoleErrors = [];
 const pageErrors = [];
 
 const browser = await chromium.launch();
-try {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
+
+// Each path gets its own context, so both start as a first-time visitor.
+async function firstVisit() {
+  const context = await browser.newContext({ viewport: { width: 1000, height: 600 } });
+  const page = await context.newPage();
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
   page.on('pageerror', (err) => pageErrors.push(String(err)));
-
+  page.setDefaultTimeout(10_000);
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.getByText('稽古を始める').click();
-  await page.waitForTimeout(300);
-  const howTo = page.getByText('わかった');
-  if (await howTo.isVisible().catch(() => false)) {
-    await howTo.click(); // first-time HowTo screen, before Setup
-    await page.waitForTimeout(300);
-  }
-  await page.getByText('始め', { exact: true }).click();
-  await page.waitForTimeout(3000); // well into neutral, several task cycles
+  return page;
+}
 
+const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
+
+async function skipPath() {
+  const page = await firstVisit();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await click(page, '始め');
+  await page.waitForTimeout(3000); // well into neutral, several task cycles
   const canvasCount = await page.locator('.pixi-stage canvas').count();
   const svgFallbackCount = await page.locator('svg.fighter').count();
+  return { canvasCount, svgFallbackCount };
+}
 
-  const result = { url, canvasCount, svgFallbackCount, consoleErrors, pageErrors };
+async function completePath() {
+  const page = await firstVisit();
+  await click(page, 'はじめる');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('j'); // a wrong input stays on the step and explains
+  await page.locator('.tutorial-hint').waitFor();
+  await page.keyboard.down('s');
+  await page.keyboard.press('k');
+  await page.keyboard.up('s');
+  await page.keyboard.press('i');
+  await page.locator('.controls:not(.locked)').waitFor(); // the cut-in has played out
+  await page.keyboard.press('j');
+  await click(page, '次へ');
+  await page.keyboard.press('l');
+  await click(page, '次へ');
+  await page.keyboard.press('a');
+  await page.keyboard.press('k');
+  await click(page, '次へ');
+  await click(page, '稽古へ進む');
+  await page.getByText('稽古の設定').waitFor();
+  // Offered once: the next start goes straight to setup.
+  await click(page, '戻る');
+  await page.getByText('稽古を始める').click();
+  await page.getByText('稽古の設定').waitFor();
+  return true;
+}
+
+try {
+  const skip = await skipPath();
+  const completed = await completePath();
+
+  const result = { url, ...skip, completed, consoleErrors, pageErrors };
   console.log(JSON.stringify(result, null, 2));
 
-  const ok = canvasCount > 0 && svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;
+  const ok = skip.canvasCount > 0 && skip.svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;
   if (!ok) {
     console.error('SMOKE TEST FAILED: Pixi did not render cleanly (see fields above).');
     process.exitCode = 1;

@@ -9,6 +9,7 @@ import { DrillScreen } from './ui/DrillScreen';
 import { GameScreen } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
+import { TutorialScreen } from './ui/TutorialScreen';
 import { UpdateToast } from './ui/UpdateToast';
 
 const WIDTH = 844;
@@ -17,6 +18,7 @@ const HEIGHT = 390;
 type View =
   | { name: 'title' | 'setup' | 'drill' | 'quiz' | 'about' }
   | { name: 'howTo'; next: 'title' | 'setup' }
+  | { name: 'tutorial'; from: 'setup' | 'quiz' }
   | { name: 'game'; config: MatchConfig }
   | { name: 'result'; config: MatchConfig; summary: Summary; previousBest: number | null };
 
@@ -92,7 +94,16 @@ export function App() {
     setView({ name: 'result', config: match.config, summary, previousBest });
   };
 
-  const openSetup = () => setView(settings.seenHowTo ? { name: 'setup' } : { name: 'howTo', next: 'setup' });
+  const setupView = (s: Settings): View => (s.seenHowTo ? { name: 'setup' } : { name: 'howTo', next: 'setup' });
+  const openSetup = () =>
+    setView(settings.seenTutorial ? setupView(settings) : { name: 'tutorial', from: 'setup' });
+
+  // Completing the tutorial stands in for the first-time how-to; skipping it does not.
+  const leaveTutorial = (from: 'setup' | 'quiz', completed: boolean) => {
+    const next = { ...settings, seenTutorial: true, seenHowTo: settings.seenHowTo || completed };
+    update(next);
+    setView(from === 'quiz' ? { name: 'quiz' } : setupView(next));
+  };
 
   return (
     <div className="frame" ref={frame}>
@@ -136,7 +147,18 @@ export function App() {
           <QuizScreen
             levelId={settings.levelId}
             onGoDrill={() => setView({ name: 'drill' })}
+            onTutorial={() => setView({ name: 'tutorial', from: 'quiz' })}
             onQuit={() => setView({ name: 'title' })}
+          />
+        )}
+        {view.name === 'tutorial' && (
+          <TutorialScreen
+            scale={scale}
+            controlScheme={settings.controlScheme}
+            buttonLayout={settings.buttonLayout}
+            doneLabel={view.from === 'quiz' ? '座学へ戻る' : '稽古へ進む'}
+            onSkip={() => leaveTutorial(view.from, false)}
+            onFinish={() => leaveTutorial(view.from, true)}
           />
         )}
         {view.name === 'game' && (

@@ -3880,10 +3880,6 @@ button.quiz-row:active:enabled > .quiz-option {
   gap: 8px;
 }
 
-.tutorial-grid.cols-2 {
-  grid-template-columns: repeat(2, 1fr);
-}
-
 .tutorial-grid.cols-3 {
   grid-template-columns: repeat(3, 1fr);
 }
@@ -3896,22 +3892,6 @@ button.quiz-row:active:enabled > .quiz-option {
   display: flex;
   flex-direction: column;
   gap: 5px;
-}
-
-.tutorial-box.slot-a {
-  border-color: rgb(217 43 30 / 68%);
-  background: rgb(44 14 10 / 80%);
-}
-
-.tutorial-box.slot-b {
-  border-color: rgb(69 132 196 / 68%);
-  background: rgb(14 30 50 / 80%);
-}
-
-.tutorial-box-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .tutorial-box strong {
@@ -3936,6 +3916,91 @@ button.quiz-row:active:enabled > .quiz-option {
 .tutorial-foot {
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* === Hands-on tutorial === */
+.tutorial-guide {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: 560px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 14px 5px;
+  border-radius: 6px;
+  border: 1.5px solid rgb(232 184 75 / 62%);
+  background: rgb(16 11 7 / 92%);
+  font-family: var(--font-ui);
+  text-align: center;
+}
+
+.tutorial-guide p {
+  margin: 0;
+}
+
+.tutorial-progress {
+  display: flex;
+  gap: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--washi-muted);
+}
+
+.tutorial-progress .current {
+  color: var(--gold-bright);
+  font-weight: 900;
+  border-bottom: 2px solid var(--gold-bright);
+}
+
+.tutorial-task {
+  font-size: 17px;
+  font-weight: 900;
+  color: #fff6de;
+}
+
+.tutorial-why {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--washi-muted);
+}
+
+.tutorial-hint {
+  font-size: 12px;
+  font-weight: 900;
+  color: #ff9c8e;
+}
+
+.tutorial-skip {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  z-index: 4;
+}
+
+.tutorial-next {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 5;
+}
+
+.tutorial-lead {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--washi-text);
+}
+
+.tutorial-actions {
+  gap: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {

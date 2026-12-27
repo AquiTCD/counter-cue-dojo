@@ -238,3 +238,11 @@ test('corrupted or foreign history values are ignored and can be saved over', ()
   });
   expect(loadHistory(mixed, matchCondition)).toEqual([good]);
 });
+
+test('the tutorial is unseen for new and existing players until it is saved', () => {
+  expect(loadSettings(memory()).seenTutorial).toBe(false);
+  const existing = memory({ 'ccd.v1.settings': JSON.stringify({ seenHowTo: true, layoutVersion: 2 }) });
+  expect(loadSettings(existing).seenTutorial).toBe(false);
+  saveSettings(existing, { ...loadSettings(existing), seenTutorial: true });
+  expect(loadSettings(existing).seenTutorial).toBe(true);
+});

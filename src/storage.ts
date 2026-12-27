@@ -30,6 +30,8 @@ export interface Settings {
   sound: boolean;
   hints: boolean;
   seenHowTo: boolean;
+  /** Set by finishing or skipping the tutorial, so it is offered only once. */
+  seenTutorial: boolean;
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
   layoutVersion: number;
@@ -42,6 +44,7 @@ export const defaultSettings: Settings = {
   sound: true,
   hints: true,
   seenHowTo: false,
+  seenTutorial: false,
   controlScheme: 'lever',
   buttonLayout: defaultButtonLayout,
   layoutVersion: currentLayoutVersion,
