@@ -1,5 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkForPwaUpdate, setSwRegistration } from './pwaUpdate';
+import { checkForPwaUpdate, getPwaUpdateStatus, setSwRegistration } from './pwaUpdate';
+
+function makeMockReg(overrides: Partial<ServiceWorkerRegistration> = {}) {
+  const listeners = new Map<string, Set<() => void>>();
+  return {
+    update: vi.fn().mockResolvedValue(undefined),
+    waiting: null,
+    installing: null,
+    addEventListener: (type: string, cb: () => void) => {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type)!.add(cb);
+    },
+    emit: (type: string) => {
+      for (const cb of listeners.get(type) ?? []) cb();
+    },
+    ...overrides,
+  };
+}
 
 describe('pwaUpdate', () => {
   afterEach(() => {
@@ -8,30 +25,78 @@ describe('pwaUpdate', () => {
     vi.restoreAllMocks();
   });
 
-  it('skips update checks completely while offline', async () => {
-    const update = vi.fn().mockResolvedValue(undefined);
-    setSwRegistration({ update } as unknown as ServiceWorkerRegistration);
+  it('skips update checks completely while offline and reports offline when forced', async () => {
+    const reg = makeMockReg();
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
     vi.stubGlobal('navigator', { onLine: false });
 
     expect(await checkForPwaUpdate()).toBe(false);
-    expect(update).not.toHaveBeenCalled();
+    expect(reg.update).not.toHaveBeenCalled();
+    expect(getPwaUpdateStatus()).toBe('idle');
+
+    expect(await checkForPwaUpdate({ force: true })).toBe(false);
+    expect(getPwaUpdateStatus()).toBe('offline');
   });
 
-  it('calls reg.update() when online', async () => {
-    const update = vi.fn().mockResolvedValue(undefined);
-    setSwRegistration({ update } as unknown as ServiceWorkerRegistration);
+  it('calls reg.update() when online and transitions to upToDate', async () => {
+    const reg = makeMockReg();
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
     vi.stubGlobal('navigator', { onLine: true });
 
     expect(await checkForPwaUpdate()).toBe(true);
-    expect(update).toHaveBeenCalledTimes(1);
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    expect(getPwaUpdateStatus()).toBe('upToDate');
   });
 
-  it('swallows rejected update() calls without throwing', async () => {
-    const update = vi.fn().mockRejectedValue(new Error('network error'));
-    setSwRegistration({ update } as unknown as ServiceWorkerRegistration);
+  it('immediately marks status ready when reg.waiting already exists', async () => {
+    const waiting = { state: 'installed' } as ServiceWorker;
+    const reg = makeMockReg({ waiting });
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
+    vi.stubGlobal('navigator', { onLine: true });
+
+    expect(getPwaUpdateStatus()).toBe('ready');
+    expect(await checkForPwaUpdate()).toBe(true);
+    expect(reg.update).not.toHaveBeenCalled();
+  });
+
+  it('tracks downloading -> ready through installing worker statechange', async () => {
+    let onState: (() => void) | undefined;
+    const sw = {
+      state: 'installing',
+      addEventListener: (_type: string, cb: () => void) => {
+        onState = cb;
+      },
+    } as unknown as ServiceWorker;
+    const reg = makeMockReg({ installing: sw });
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: {} } });
+
+    expect(getPwaUpdateStatus()).toBe('downloading');
+    (sw as unknown as { state: string }).state = 'installed';
+    onState?.();
+    expect(getPwaUpdateStatus()).toBe('ready');
+  });
+
+  it('swallows rejected update() calls and reports error', async () => {
+    const reg = makeMockReg({ update: vi.fn().mockRejectedValue(new Error('network error')) });
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
     vi.stubGlobal('navigator', { onLine: true });
 
     expect(await checkForPwaUpdate()).toBe(false);
-    expect(update).toHaveBeenCalledTimes(1);
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    expect(getPwaUpdateStatus()).toBe('error');
+  });
+
+  it('throttles automatic checks with a 10s cooldown unless force is true', async () => {
+    const reg = makeMockReg();
+    setSwRegistration(reg as unknown as ServiceWorkerRegistration);
+    vi.stubGlobal('navigator', { onLine: true });
+
+    expect(await checkForPwaUpdate()).toBe(true);
+    expect(await checkForPwaUpdate()).toBe(false);
+    expect(reg.update).toHaveBeenCalledTimes(1);
+
+    expect(await checkForPwaUpdate({ force: true })).toBe(true);
+    expect(reg.update).toHaveBeenCalledTimes(2);
   });
 });

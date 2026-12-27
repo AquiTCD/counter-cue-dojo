@@ -1,5 +1,6 @@
+import { useSyncExternalStore } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { checkForPwaUpdate, setSwRegistration } from '../pwaUpdate';
+import { applyPwaUpdate, checkForPwaUpdate, getPwaUpdateStatus, setSwRegistration, subscribePwaUpdate } from '../pwaUpdate';
 
 /**
  * registerType is 'prompt': a waiting service worker never takes over on its own, so without
@@ -7,6 +8,7 @@ import { checkForPwaUpdate, setSwRegistration } from '../pwaUpdate';
  * only ever user-triggered (never automatic), so it never cuts in mid-match.
  */
 export function UpdateToast() {
+  const status = useSyncExternalStore(subscribePwaUpdate, getPwaUpdateStatus);
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
@@ -17,14 +19,24 @@ export function UpdateToast() {
     },
   });
 
-  if (!needRefresh) return null;
+  if (needRefresh || status === 'ready') {
+    return (
+      <div className="update-toast" role="status">
+        <span>新しいバージョンがあります</span>
+        <button className="button primary" onClick={() => applyPwaUpdate(updateServiceWorker)}>
+          更新する
+        </button>
+      </div>
+    );
+  }
 
-  return (
-    <div className="update-toast" role="status">
-      <span>新しいバージョンがあります</span>
-      <button className="button primary" onClick={() => void updateServiceWorker(true)}>
-        更新する
-      </button>
-    </div>
-  );
+  if (status === 'downloading') {
+    return (
+      <div className="update-toast downloading" role="status">
+        <span>更新をダウンロード中…</span>
+      </div>
+    );
+  }
+
+  return null;
 }
