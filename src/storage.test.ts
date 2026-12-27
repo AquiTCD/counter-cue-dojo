@@ -101,6 +101,7 @@ const drill = (runId: string, over: Partial<Parameters<typeof recordDrill>[1]> =
   runId,
   playedAt: '2026-01-01T00:00:00.000Z',
   summary: drillSummary,
+  packVersion: 3,
   preset: 'standard' as const,
   cheatSheet: false,
   ...over,
@@ -120,6 +121,7 @@ const drillCondition: DrillCondition = {
   mode: 'memory',
   preset: 'standard',
   levelId: 'middle',
+  packVersion: 3,
   cheatSheet: false,
 };
 
@@ -159,6 +161,15 @@ test('drill history separates the cheat sheet and skips custom sets', () => {
   ]);
   expect(loadHistory(store, { ...drillCondition, cheatSheet: true }).map((e) => e.runId)).toEqual(['b']);
   expect(listConditions(store)).toHaveLength(2);
+});
+
+test('drill history separates pack versions', () => {
+  const store = memory();
+  recordDrill(store, drill('a'));
+  recordDrill(store, drill('b', { packVersion: 4 }));
+  expect(loadHistory(store, drillCondition).map((e) => e.runId)).toEqual(['a']);
+  expect(loadHistory(store, { ...drillCondition, packVersion: 4 }).map((e) => e.runId)).toEqual(['b']);
+  expect(listConditions(store)).toEqual([drillCondition, { ...drillCondition, packVersion: 4 }]);
 });
 
 test('the cheat sheet does not split reflex drills, which never show it', () => {

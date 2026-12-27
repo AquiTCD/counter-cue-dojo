@@ -132,6 +132,7 @@ export interface DrillCondition {
   mode: DrillMode;
   preset: DrillPresetId;
   levelId: string;
+  packVersion: number;
   cheatSheet: boolean;
 }
 
@@ -166,7 +167,7 @@ function conditionKey(c: HistoryCondition): string {
   return JSON.stringify(
     c.kind === 'match'
       ? [c.kind, c.levelId, c.rounds, c.tempo, c.packVersion, c.hints]
-      : [c.kind, c.mode, c.preset, c.levelId, c.cheatSheet],
+      : [c.kind, c.mode, c.preset, c.levelId, c.packVersion, c.cheatSheet],
   );
 }
 
@@ -177,12 +178,11 @@ const isNumberOrNull = (value: unknown): boolean => value === null || Number.isF
 function isCondition(value: unknown): value is HistoryCondition {
   if (!isObject(value)) return false;
   const c = value as Fields;
-  if (typeof c.levelId !== 'string') return false;
+  if (typeof c.levelId !== 'string' || !Number.isFinite(c.packVersion)) return false;
   if (c.kind === 'match') {
     return (
       Number.isFinite(c.rounds) &&
       typeof c.tempo === 'string' &&
-      Number.isFinite(c.packVersion) &&
       typeof c.hints === 'boolean'
     );
   }
@@ -242,14 +242,21 @@ export function recordMatch(
 /** Adds a finished drill. `preset` is null for a custom set, which is not saved. */
 export function recordDrill(
   store: Store,
-  run: Run & { summary: DrillSummary; preset: DrillPresetId | null; cheatSheet: boolean },
+  run: Run & { summary: DrillSummary; packVersion: number; preset: DrillPresetId | null; cheatSheet: boolean },
 ): void {
   if (run.preset === null) return;
   const { mode, levelId, accuracy, avgMs } = run.summary;
   addEntry(
     store,
     // Only memory drills show the cheat sheet, whatever the toggle was left at.
-    { kind: 'drill', mode, preset: run.preset, levelId, cheatSheet: mode === 'memory' && run.cheatSheet },
+    {
+      kind: 'drill',
+      mode,
+      preset: run.preset,
+      levelId,
+      packVersion: run.packVersion,
+      cheatSheet: mode === 'memory' && run.cheatSheet,
+    },
     { runId: run.runId, playedAt: run.playedAt, accuracy, avgMs },
   );
 }
