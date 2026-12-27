@@ -232,9 +232,11 @@ export function recordMatch(
   const { readRate, neutralRate, official } = run.summary;
   if (!official || readRate === null) return;
   const { levelId, rounds, tempo } = run.config;
+  // Only the intro level shows hints, so elsewhere the toggle must not split the series.
+  const hints = levelId === 'intro' && run.hintsUsed;
   addEntry(
     store,
-    { kind: 'match', levelId, rounds, tempo, packVersion: run.packVersion, hints: run.hintsUsed },
+    { kind: 'match', levelId, rounds, tempo, packVersion: run.packVersion, hints },
     { runId: run.runId, playedAt: run.playedAt, readRate, neutralRate },
   );
 }

@@ -143,6 +143,16 @@ test('match history is kept per condition, hints included, in saved order', () =
   ]);
 });
 
+test('hints do not split records on levels where they have no effect', () => {
+  const store = memory();
+  const config = { levelId: 'middle', rounds: 2, tempo: 'slow' as const, seed: 1 };
+  recordMatch(store, match('a', { config, hintsUsed: true }));
+  recordMatch(store, match('b', { config, hintsUsed: false }));
+  const condition: MatchCondition = { ...matchCondition, levelId: 'middle' };
+  expect(listConditions(store)).toEqual([condition]);
+  expect(loadHistory(store, condition).map((e) => e.runId)).toEqual(['a', 'b']);
+});
+
 test('unofficial matches and matches without a read rate are not saved', () => {
   const store = memory();
   recordMatch(store, match('a', { summary: summary({ readRate: null }) }));
