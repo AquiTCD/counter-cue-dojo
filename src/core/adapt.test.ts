@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { judge, readRate, remember, type Observed, type Verdict } from './judge';
+import { adaptedHabit, judge, readRate, remember, streak, type Observed, type Verdict } from './judge';
 import { Match } from './match';
 import { dealHabits, mulberry32, pickSlot, slotsFor } from './scheduler';
 import { autoplayStep } from './testSupport';
@@ -101,6 +101,28 @@ test('shimmying a reversal on middle/advanced causes the opponent to adapt away 
   for (const target of switched) {
     expect(['guard', 'mash']).toContain(target);
   }
+});
+
+describe('scouting is not the player attacking', () => {
+  const middle = sf6.levels.find((l) => l.id === 'middle')!;
+  const scouted: Observed = { option: 'meaty', observation: 'counterHit', scouted: true };
+  const own: Observed = { option: 'meaty', observation: 'counterHit' };
+  /** Between bigFirstChance (0.35) and bigRepeatChance (0.8): only a repeat punish switches habit. */
+  const roll = () => 0.5;
+
+  test("the first own choice after a scout adapts at the first-time chance", () => {
+    expect(adaptedHabit(sf6, middle, 'mash', [scouted, own], 'meaty', roll)).toBe('mash');
+    expect(adaptedHabit(sf6, middle, 'mash', [scouted, own, own], 'meaty', roll)).not.toBe('mash');
+  });
+
+  test('a scout does not count toward a repetition streak', () => {
+    expect(streak([scouted, own], 'meaty')).toBe(1);
+  });
+
+  test.each(sf6.levels)('$id: match scouting is marked', (level) => {
+    const match = new Match(sf6, { levelId: level.id, rounds: 1, tempo: 'fast', seed: 1 }, 0);
+    expect(Object.values(match.scout).every((seen) => seen.scouted)).toBe(true);
+  });
 });
 
 test('only a pause by hand during a choice voids the match', () => {

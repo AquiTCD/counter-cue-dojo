@@ -44,7 +44,8 @@ export class Quiz {
     return this.history[this.slot.id] ?? [];
   }
 
-  answer(option: OptionId): Explanation {
+  /** `scouted` marks the opening demonstration, which the player did not choose. */
+  answer(option: OptionId, { scouted = false } = {}): Explanation {
     if (this.explanation) return this.explanation;
     const history = this.seen;
     const habitId = this.habits[this.slot.id]!;
@@ -62,7 +63,7 @@ export class Quiz {
       candidates: pool,
       informed,
     };
-    const next = remember(this.pack, this.level, history, { option, observation });
+    const next = remember(this.pack, this.level, history, { option, observation, scouted });
     this.history[this.slot.id] = next;
     this.habits[this.slot.id] = adaptedHabit(this.pack, this.level, habitId, next, option, this.rng);
     // A first look has no wrong answer, so it is not counted.

@@ -5,6 +5,8 @@ export type Verdict = 'read' | 'safe' | 'probe' | 'repeat' | 'lucky' | 'miss' | 
 export interface Observed {
   option: OptionId;
   observation: string;
+  /** Shown by the game, not chosen by the player: it informs reads but never counts as an attack. */
+  scouted?: boolean;
 }
 
 const value: Record<Grade, number> = { loss: -1, none: 0, gain: 1, big: 2 };
@@ -35,10 +37,14 @@ export function commonBest(pack: Pack, level: Level, habitIds: readonly string[]
   );
 }
 
-/** How many times in a row the slot has just seen this option. */
+/** How many times in a row the player has just used this option in the slot. */
 export function streak(history: readonly Observed[], option: OptionId): number {
   let count = 0;
-  while (count < history.length && history[history.length - 1 - count]!.option === option) count += 1;
+  while (count < history.length) {
+    const seen = history[history.length - 1 - count]!;
+    if (seen.option !== option || seen.scouted) break;
+    count += 1;
+  }
   return count;
 }
 
@@ -67,7 +73,7 @@ export function adaptedHabit(
     const cell = cellOf(pack, habitId, option);
     const painful = cell.grade === 'big' || cell.observation === 'parryWhiff';
     if (!painful) return habitId;
-    const hitCount = Math.max(1, history.filter((seen) => seen.option === option).length);
+    const hitCount = Math.max(1, history.filter((seen) => seen.option === option && !seen.scouted).length);
     chance = hitCount === 1 ? level.adaptProfile.bigFirstChance : level.adaptProfile.bigRepeatChance;
   } else {
     chance = Math.min(0.85, level.adaptProfile.repeatChancePerStreak * (streak(history, option) - 1));

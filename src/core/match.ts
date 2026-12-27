@@ -209,7 +209,7 @@ export class Match {
     const probe: OptionId = level.optionIds.includes('meaty') ? 'meaty' : level.optionIds[0]!;
     for (const slot of this.slots) {
       const { observation } = cellOf(pack, this.habits[slot.id]!, probe);
-      const seen: Observed = { option: probe, observation };
+      const seen: Observed = { option: probe, observation, scouted: true };
       this.scout[slot.id] = seen;
       this.history[slot.id] = [seen];
     }

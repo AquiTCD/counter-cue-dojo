@@ -64,7 +64,7 @@ export function QuizScreen({
 
   const runOpeningDemo = (withAudio: boolean) => {
     if (quiz.seen.length > 0 || quiz.explanation) return;
-    const res = quiz.answer(demoProbe);
+    const res = quiz.answer(demoProbe, { scouted: true });
     answeredAt.current = clockRef.current;
     const fb = observationFeedback(res.observation, null);
     if (withAudio) playScheduled(fb.sounds);

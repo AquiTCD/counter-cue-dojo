@@ -154,7 +154,7 @@ export class Drill {
       const probe: OptionId = this.level.optionIds.includes('meaty') ? 'meaty' : this.level.optionIds[0]!;
       for (const s of this.slots) {
         const { observation } = cellOf(pack, this.habits[s.id]!, probe);
-        const seen: Observed = { option: probe, observation };
+        const seen: Observed = { option: probe, observation, scouted: true };
         this.scout[s.id] = seen;
         this.history[s.id] = [seen];
       }
