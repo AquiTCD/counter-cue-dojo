@@ -11,7 +11,9 @@ interface Lines {
 }
 
 export const stepNames: Record<ActionStep, string> = {
-  task: '返す',
+  rush: 'ラッシュ止め',
+  whiff: '差し返し',
+  task: '対空',
   chase: '追う',
   probe: '見る',
   exploit: '刺す',
@@ -21,6 +23,8 @@ export const stepNames: Record<ActionStep, string> = {
 };
 
 export const stepLines: Record<ActionStep, Lines> = {
+  rush: { task: '突っ込んできた！【弱】で止める', why: '立ち回りの突進は、出が早い弱で触って止める。' },
+  whiff: { task: '大振りをスカした！【◀】で下がって【強】', why: '空振りの隙には一番大きい強。これが差し返し。' },
   task: { task: '飛んできた！【▼】を押したまま【強】', why: '飛びは斜め下の強で落とす。返せば攻めるチャンス。' },
   chase: { task: '落とした！【追】で追撃する', why: '課題を返した直後の追撃はゲージを使わず、起き攻めに持ち込める。' },
   probe: { task: '起き攻め。まず【打撃】を重ねて反応を見る', why: '相手の癖はまだ分からない。最初の一手で情報を集める。' },
@@ -32,16 +36,23 @@ export const stepLines: Record<ActionStep, Lines> = {
 
 /** Shown under the reaction, after the steps that stop to watch it. */
 export const reviewLines: Partial<Record<ActionStep, string>> = {
+  rush: '止めた！本番ではこのあと【追】が光り、攻めを続けられる。',
+  whiff: '差し返し成功！これも【追】につながる。',
   probe: 'ガードか投げ抜けのどちらか。暴れではなさそう。損はしていない。',
   exploit: '根拠を使って勝てた。これで相手はガードしていたと分かる。',
   again: '同じ投げを続けると抜けに来る。痛手はないが、相手は変わった。',
   confirm: '見る → 根拠で勝つ → 相手の次を読む。これが読み合いの回し方。',
 };
 
+/** The headline for a success that has no opponent choice to name. */
+export const reviewTitles: Partial<Record<ActionStep, string>> = { rush: 'ラッシュ止め！', whiff: '差し返し！' };
+
 const earlyShimmy = '抜けに来る根拠がまだない。投げならガードに勝ち、抜けられても損はない。';
 const punishOnly = '投げスカりの確反は【強】だけ。ほかのボタンは確反ミスになる（中級からのパリィ空振りは【投】）。';
 
 const hints: Record<ActionStep, Partial<Record<Control, string>> & { other: string }> = {
+  rush: { heavy: '強は出が遅く間に合わない。【弱】', other: '突進には【弱】。' },
+  whiff: { heavy: '先に【◀】で下がってから【強】', other: '差し返しは【◀】→【強】。' },
   task: { heavy: '立ったままでは届かない。【▼】を押したまま【強】', other: '飛びには【▼】＋【強】。' },
   chase: { other: '追撃は【追】。ほかの攻撃では起き攻めにならない。' },
   probe: {
@@ -72,6 +83,10 @@ export const hintFor = (step: ActionStep, miss: Control): string => hints[step][
 /** Extra button classes per step. Execution steps light the input, as the intro match does; reads never do. */
 export function padMarks(step: TutorialStep): Partial<Record<Control, string>> {
   switch (step) {
+    case 'rush':
+      return { light: 'hint' };
+    case 'whiff':
+      return { back: 'hint', heavy: 'hint' };
     case 'task':
       return { down: 'hint', heavy: 'hint' };
     case 'chase':

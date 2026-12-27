@@ -9,7 +9,7 @@ import { keyMap } from './keyboard';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { tutorialView } from './tutorialStage';
-import { hintFor, padMarks, reviewLines, stepLines, stepNames } from './tutorialText';
+import { hintFor, padMarks, reviewLines, reviewTitles, stepLines, stepNames } from './tutorialText';
 import { VirtualStick } from './VirtualStick';
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -40,6 +40,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
     if (moved && step === 'task') play('antiair');
     else if (moved && step === 'chase') playScheduled(comboCutInSounds('antiairDash'));
     else if (moved && step === 'shimmy') play('whiffSwing');
+    else if (!reviewing && tutorial.reviewing && !reaction) play('hit');
     else if (!reviewing && tutorial.reviewing && reaction) {
       const fb =
         step === 'confirm'
@@ -118,7 +119,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
           </div>
           {reviewing ? (
             <>
-              <p className="tutorial-task">{reaction && observationLabels[reaction.observation]}</p>
+              <p className="tutorial-task">{reaction ? observationLabels[reaction.observation] : reviewTitles[acting]}</p>
               <p className="tutorial-why">{reviewLines[acting]}</p>
             </>
           ) : (
@@ -198,9 +199,9 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
             <span className="panel-en">TUTORIAL</span>
             <h2 className="overlay-title">体験チュートリアル</h2>
             <p className="tutorial-lead">
-              約2分・時間制限なし。実際のボタンで
+              約3分・時間制限なし。実際のボタンで
               <br />
-              「返す → 追う → 見る → 刺す → 読み替える」を体験します。
+              「ラッシュ止め → 差し返し → 対空 → 追う → 読み合い」を体験します。
             </p>
             <div className="row tutorial-actions">
               <button className="button" onClick={click(onSkip)}>
@@ -228,7 +229,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
             <p className="tutorial-lead">
               相手は結果を受けて手を変える。反応を根拠に、次を読もう。
               <br />
-              実戦の差し合いには【突】＝弱、【振】＝◀→強 もあります（遊び方で確認）。
+              立ち回りで返せたら【追】で攻めに持ち込もう。
             </p>
             <button className="button primary large" onClick={click(onFinish)}>
               {doneLabel}

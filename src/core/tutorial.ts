@@ -4,13 +4,15 @@ import { timing } from './match';
 import { judgeShimmyConfirm } from './shimmy';
 import type { Grade, OptionId, Pack } from './types';
 
-export type TutorialStep = 'intro' | 'task' | 'chase' | 'probe' | 'exploit' | 'again' | 'shimmy' | 'confirm' | 'done';
+export type TutorialStep = 'intro' | 'rush' | 'whiff' | 'task' | 'chase' | 'probe' | 'exploit' | 'again' | 'shimmy' | 'confirm' | 'done';
 
 /** The steps the player acts in, in order. */
-export const tutorialSteps = ['task', 'chase', 'probe', 'exploit', 'again', 'shimmy', 'confirm'] as const;
+export const tutorialSteps = ['rush', 'whiff', 'task', 'chase', 'probe', 'exploit', 'again', 'shimmy', 'confirm'] as const;
 
 const following: Record<TutorialStep, TutorialStep> = {
-  intro: 'task',
+  intro: 'rush',
+  rush: 'whiff',
+  whiff: 'task',
   task: 'chase',
   chase: 'probe',
   probe: 'exploit',
@@ -51,13 +53,15 @@ export class Tutorial {
   /** When the current step, or its review, began. */
   enteredAt = 0;
   readonly gate = new InputGate();
+  /** Stepped back on the whiff step, so the heavy may follow without holding. */
+  private backed = false;
 
   constructor(readonly pack: Pack) {}
 
   /** What the opponent did about this step's choice. */
   get reaction(): Reaction | null {
     const { step } = this;
-    if (step === 'intro' || step === 'task' || step === 'chase' || step === 'done') return null;
+    if (step !== 'probe' && step !== 'exploit' && step !== 'again' && step !== 'shimmy' && step !== 'confirm') return null;
     if (!this.reviewing && step !== 'confirm') return null;
     const { option, habit } = tutorialReads[step];
     const { grade, observation } = cellOf(this.pack, habit, option);
@@ -70,7 +74,7 @@ export class Tutorial {
   }
 
   start(now: number): void {
-    if (this.step === 'intro') this.enter('task', now);
+    if (this.step === 'intro') this.enter('rush', now);
   }
 
   next(now: number): void {
@@ -83,11 +87,14 @@ export class Tutorial {
     if (step === 'intro' || step === 'done' || this.reviewing || this.cutting(now)) return;
 
     const read = step === 'probe' || step === 'exploit' || step === 'again' || step === 'shimmy';
+    if (step === 'whiff' && control === 'back') this.backed = true;
     // Back is the shimmy, so it is a choice only while choosing; other movement is free.
     if (control === 'forward' || control === 'down' || control === 'up' || (control === 'back' && !read)) return;
 
     let right: boolean;
-    if (step === 'task') right = control === 'heavy' && this.gate.held('down');
+    if (step === 'rush') right = control === 'light';
+    else if (step === 'whiff') right = control === 'heavy' && (this.backed || this.gate.held('back'));
+    else if (step === 'task') right = control === 'heavy' && this.gate.held('down');
     else if (step === 'chase') right = control === 'offense';
     else if (step === 'confirm') right = judgeShimmyConfirm(tutorialReads.confirm.control, control).confirmed;
     else right = control === tutorialReads[step].control;
@@ -113,6 +120,7 @@ export class Tutorial {
     this.step = step;
     this.reviewing = false;
     this.miss = null;
+    this.backed = false;
     this.enteredAt = now;
     this.gate.invalidate();
   }

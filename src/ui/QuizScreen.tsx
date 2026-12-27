@@ -5,7 +5,7 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { play, unlockAudio } from './audio';
 import { observationFeedback, playScheduled } from './feedback';
 import { QuizTable } from './QuizTable';
-import { choiceNote, habitLabel, reasonText, takeaways } from './quizText';
+import { choiceNote, habitLabel, reasonSteps, reasonText, takeaways } from './quizText';
 import { gradeMarks } from './text';
 
 /** The table and what it says about the last choice. */
@@ -22,7 +22,13 @@ export function QuizLesson({
   return (
     <div className="quiz-learn">
       {/* Once answered, the room goes to the takeaway; the reason for these odds has been read. */}
-      {!turn && <p className="quiz-why">{reasonText(sf6, quiz.cause)}</p>}
+      {!turn && (
+        <ol className="quiz-why">
+          {reasonSteps(sf6, quiz.cause).map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      )}
       <QuizTable pack={sf6} level={level} mix={mix} turn={turn} onChoose={onChoose} />
       {turn ? (
         <div className="quiz-feedback">
@@ -217,7 +223,7 @@ export function QuizScreen({
                   onTutorial();
                 }}
               >
-                体験チュートリアルを始める（約2分）
+                体験チュートリアルを始める（約3分）
               </button>
             </div>
           </div>

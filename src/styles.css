@@ -1868,6 +1868,61 @@ button {
   color: var(--gold-bright);
 }
 
+.scout-card.with-guide {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas:
+    'title guide'
+    'rows guide'
+    'start start';
+  column-gap: 16px;
+  justify-items: center;
+}
+
+.with-guide .scout-title {
+  grid-area: title;
+}
+
+.with-guide .scout-rows {
+  grid-area: rows;
+}
+
+.with-guide .scout-start {
+  grid-area: start;
+}
+
+.scout-card .neutral-guide {
+  grid-area: guide;
+  margin: 0;
+  padding-left: 14px;
+  border-left: 1px solid rgb(232 184 75 / 40%);
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.neutral-guide-title {
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+.neutral-move {
+  display: grid;
+  grid-template-columns: 9em auto;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.neutral-move dt {
+  color: var(--washi-muted);
+}
+
+.neutral-move dd {
+  margin: 0;
+  font-weight: 900;
+  color: #fff6de;
+}
+
 .scout-rows {
   display: flex;
   flex-direction: column;
@@ -2521,9 +2576,36 @@ button {
   text-wrap: pretty;
 }
 
+/* One step per line, numbered, read top to bottom. */
 .quiz-why {
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 12.5px;
+  line-height: 1.35;
   color: var(--gold-bright);
+  text-align: left;
+}
+
+.quiz-why li {
+  counter-increment: step;
+}
+
+.quiz-why li::before {
+  content: counter(step);
+  display: inline-block;
+  width: 1.4em;
+  margin-right: 0.5em;
+  border: 1px solid currentcolor;
+  border-radius: 99px;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .quiz-table {
@@ -4235,7 +4317,8 @@ button.quiz-row:active:enabled > .quiz-option {
 
 .tutorial-progress {
   display: flex;
-  gap: 10px;
+  white-space: nowrap;
+  gap: 9px;
   font-size: 10px;
   font-weight: 700;
   color: var(--washi-muted);

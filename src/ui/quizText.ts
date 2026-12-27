@@ -31,6 +31,17 @@ export function reasonText(pack: Pack, cause: Turn | null): string {
   return `${seen} → 相手は次、${wants}（${rest}）`;
 }
 
+/** The same reason before a choice, as short steps in the order they happened. */
+export function reasonSteps(pack: Pack, cause: Turn | null): string[] {
+  if (!cause) return ['相手を転ばせた（起き攻め）', '相手はこのレベルのふだんの割合で動く', 'あなたの番：下の表から1つ押す'];
+  const habit = habitLabel(pack, cause.habit);
+  const done = `あなた：${optionLabel(pack, cause.option)} → ${observationLabels[cause.observation]}`;
+  if (cause.grade === 'none') return [done, '相手：どちらも得をしていない', '次の相手：割合はそのまま'];
+  if (cause.grade === 'loss') return [done, '相手：うまくいって味をしめた', `次の相手：${habit}を続けたい`];
+  const felt = cause.grade === 'big' ? `痛かったので${habit}はもうしない` : `まだ${habit}のままかも`;
+  return [done, `相手：${felt}`, `次の相手：${cause.counters.map((id) => wishes[id]).join('／')}`];
+}
+
 /** For each option worth taking at these odds, the habits it wins against: "when this, do that". */
 export function takeaways(pack: Pack, level: Level, mix: Mix): { when: string; then: string }[] {
   const shares = percents(mix);

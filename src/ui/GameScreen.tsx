@@ -60,6 +60,29 @@ interface Props {
   onToggleHints: () => void;
 }
 
+/** What can be done before anyone is knocked down, one situation per line. */
+const neutralMoves: readonly [string, string][] = [
+  ['飛んできた', '▼＋強で落とす'],
+  ['突っ込んできた', '弱で止める'],
+  ['大振りをスカした', '◀→強で差し返す'],
+  ['何もないとき', '◀▶で間合い／弱・強で牽制'],
+  ['返した・当たった', '追が光ったら押して攻める'],
+];
+
+function NeutralGuide() {
+  return (
+    <dl className="neutral-guide">
+      <div className="neutral-guide-title">立ち回りでできること</div>
+      {neutralMoves.map(([when, then]) => (
+        <div key={when} className="neutral-move">
+          <dt>{when}</dt>
+          <dd>{then}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function GameScreen({
   config,
   onFinish,
@@ -485,7 +508,7 @@ export function GameScreen({
         <span className="banner-en">いざ尋常に</span>
         <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
         {showScout && (
-          <div className="scout-card" role="status">
+          <div className="scout-card with-guide" role="status">
             <span className="scout-title">相手の癖</span>
             <div className="scout-rows">
               {match.slots.map((s) => {
@@ -502,6 +525,7 @@ export function GameScreen({
                 );
               })}
             </div>
+            <NeutralGuide />
             <button
               className="button primary scout-start"
               autoFocus

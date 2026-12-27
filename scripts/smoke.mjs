@@ -53,8 +53,13 @@ async function completePath() {
   const page = await firstVisit();
   await click(page, 'はじめる');
   await page.waitForTimeout(300);
-  await page.keyboard.press('u'); // a wrong input stays on the step and explains
+  await page.keyboard.press('j'); // a wrong input stays on the step and explains
   await page.locator('.tutorial-hint').waitFor();
+  await page.keyboard.press('u'); // rush stop
+  await click(page, '次へ');
+  await page.keyboard.press('a'); // step back, then punish
+  await page.keyboard.press('i');
+  await click(page, '次へ');
   await page.keyboard.down('s');
   await page.keyboard.press('i');
   await page.keyboard.up('s');

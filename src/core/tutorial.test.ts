@@ -19,6 +19,21 @@ function at(step: TutorialStep): Tutorial {
   const script: [TutorialStep, () => void][] = [
     ['intro', () => t.start(0)],
     [
+      'rush',
+      () => {
+        tap(t, 'light', 1);
+        t.next(1);
+      },
+    ],
+    [
+      'whiff',
+      () => {
+        tap(t, 'back', 2);
+        tap(t, 'heavy', 3);
+        t.next(3);
+      },
+    ],
+    [
       'task',
       () => {
         t.press('down', 10);
@@ -69,6 +84,8 @@ function at(step: TutorialStep): Tutorial {
 }
 
 const wrongInputs: Partial<Record<TutorialStep, Control[]>> = {
+  rush: ['heavy', 'throw', 'offense'],
+  whiff: ['light', 'heavy', 'throw', 'offense'],
   task: ['light', 'heavy', 'throw', 'offense'],
   chase: ['light', 'heavy', 'throw'],
   probe: ['heavy', 'throw', 'back'],
@@ -185,4 +202,16 @@ test('the opponent turns to teching only once the same throw is repeated', () =>
   expect(after([blocked, thrown])).toBe('guard');
   expect(after([blocked, thrown, thrown])).toBe('delayTech');
   expect(judge(sf6, intro, [blocked, thrown, thrown], 'delayTech', 'shimmy')).toBe('read');
+});
+
+test('the whiff punish takes a step back and then heavy, held or one after the other', () => {
+  const held = at('whiff');
+  held.press('back', 10);
+  held.press('heavy', 10);
+  expect([held.step, held.reviewing]).toEqual(['whiff', true]);
+  const inTurn = at('whiff');
+  tap(inTurn, 'back', 10);
+  expect([inTurn.reviewing, inTurn.miss]).toEqual([false, null]);
+  tap(inTurn, 'heavy', 20);
+  expect(inTurn.reviewing).toBe(true);
 });

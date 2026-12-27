@@ -5,6 +5,8 @@ import { stageView, type MatchStageInput, type StageView } from './pixi/stageVie
 
 /** The jump is held on its way down, low enough to clear the guide card, so no clock is needed. */
 const jumpHeldAt = 0.76;
+/** The rush and the big miss are held halfway. */
+const taskHeldAt = 0.5;
 
 /** Reduced motion shows one settled frame per step: every time-based pose has played out by then. */
 const settledMs = 2000;
@@ -45,6 +47,19 @@ export function tutorialStageInput(tutorial: Tutorial, now: number): MatchStageI
     lastDecision: () => undefined,
   };
 
+  if (step === 'rush' || step === 'whiff') {
+    // Farther out than the rest, so the step into the counter shows.
+    const apart = { ...input, distance: 45 };
+    if (!reviewing) {
+      return { ...apart, task: { kind: step, shownAt: now - taskLimits[step] * taskHeldAt, backed: false } };
+    }
+    return {
+      ...apart,
+      playerAction: { kind: 'counter', at: enteredAt, taskKind: step },
+      lastTask: { result: 'hit', at: enteredAt, kind: step },
+      offenseWindowUntil: Math.max(now + 1, enteredAt + timing.offenseWindow),
+    };
+  }
   if (step === 'task') {
     return {
       ...input,

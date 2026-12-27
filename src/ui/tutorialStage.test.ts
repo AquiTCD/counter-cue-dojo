@@ -5,11 +5,22 @@ import { Tutorial } from '../core/tutorial';
 import { stageView } from './pixi/stageView';
 import { tutorialStageInput, tutorialView } from './tutorialStage';
 
+function toAntiAir(t: Tutorial): void {
+  t.start(0);
+  for (const controls of [['light'], ['back', 'heavy']] as const) {
+    for (const control of controls) {
+      t.press(control, 0);
+      t.release(control);
+    }
+    t.next(0);
+  }
+}
+
 const view = (t: Tutorial, now: number) => stageView(tutorialStageInput(t, now), now);
 
 test('the jump hangs in the air for as long as the player needs', () => {
   const t = new Tutorial(sf6);
-  t.start(0);
+  toAntiAir(t);
   for (const now of [0, 500, 60_000]) {
     expect(view(t, now).foe.pose).toBe('jump');
     expect(view(t, now).foe.y).toBeLessThan(-50);
@@ -24,6 +35,15 @@ test('the stage follows the exchange to the punish', () => {
     t.release(control);
   };
   t.start(now);
+  expect(view(t, now).foe.pose).toBe('rush');
+  tap('light');
+  expect(view(t, now + 100).me.pose).toBe('light');
+  t.next(now);
+  expect(view(t, now).foe.pose).toBe('windup');
+  tap('back');
+  tap('heavy');
+  expect(view(t, now + 100).me.pose).toBe('heavy');
+  t.next(now);
   t.press('down', now);
   tap('heavy');
   t.release('down');
@@ -49,7 +69,7 @@ test('the stage follows the exchange to the punish', () => {
 
 test('with reduced motion the frozen frame still has the foe in the air', () => {
   const t = new Tutorial(sf6);
-  t.start(5_000);
+  toAntiAir(t);
   for (const now of [5_000, 60_000]) {
     const still = tutorialView(t, now, true);
     expect(still.foe.pose).toBe('jump');

@@ -1,7 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import { initialMix, Quiz, type Mix } from '../core/quiz';
 import { sf6 } from '../packs/sf6';
-import { choiceNote, reasonText, takeaways } from './quizText';
+import { choiceNote, reasonSteps, reasonText, takeaways } from './quizText';
+
+test('lays out how the current odds came about, in the order it happened', () => {
+  expect(reasonSteps(sf6, null)).toHaveLength(3);
+  expect(reasonSteps(sf6, turnOf('throw', 'guard'))).toEqual([
+    'あなた：投げ → 投げが決まった',
+    '相手：まだガードのままかも',
+    '次の相手：投げを抜けたい',
+  ]);
+  expect(reasonSteps(sf6, turnOf('meaty', 'guard'))[2]).toBe('次の相手：割合はそのまま');
+  expect(reasonSteps(sf6, turnOf('meaty', 'reversal'))[2]).toBe('次の相手：無敵暴れを続けたい');
+});
 
 const intro = sf6.levels[0]!;
 
