@@ -179,7 +179,7 @@ roundStart
 | `big` | `throw` | `parry` | `delayTech`, `mash`, `fastJump` |
 | `big` | `shimmy` | `parry` | `guard`, `mash` |
 
-- `big` トリガー: セルが `grade === 'big'` または `observation === 'parryWhiff'` のとき発火。`history` 内の同択回数 `hitCount` が `1` なら `bigFirstChance`、`2` 以上なら `bigRepeatChance` の確率で `to` のうち現在レベルに存在する手癖へ切替。
+- `big` トリガー: セルが `grade === 'big'` または `observation === 'parryWhiff'` のとき発火。`history` 内でプレイヤー自身が選んだ同択の回数（偵察・お手本の観察は数えない） `hitCount` が `1` なら `bigFirstChance`、`2` 以上なら `bigRepeatChance` の確率で `to` のうち現在レベルに存在する手癖へ切替。
 - `repeat` トリガー: `Math.min(0.85, repeatChancePerStreak * (streak(history, option) - 1))` の確率で切替。
 
 #### 難易度比較表
