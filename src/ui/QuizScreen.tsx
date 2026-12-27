@@ -205,7 +205,7 @@ export function QuizScreen({
               onQuit();
             }}
           >
-            終わる
+            終了
           </button>
         </div>
 
