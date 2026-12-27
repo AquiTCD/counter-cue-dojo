@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
-import { autoplayStep, clearTask } from '../../core/testSupport';
+import { autoplayStep, autoplayUntil, clearTask } from '../../core/testSupport';
 import { sf6 } from '../../packs/sf6';
 import { projectObservation, projectShimmyOutcome, stageView, toBasePose } from './stageView';
 
@@ -99,6 +99,33 @@ describe('stageView', () => {
     expect(walkView.me.y).toBe(0);
     expect(['stand', 'walk-1', 'walk-2']).toContain(walkView.me.pose);
     match.release('forward');
+  });
+
+  it('after a result, resume holds the finished exchange', () => {
+    const match = new Match(sf6, config, 0);
+    let now = autoplayUntil(match, 0, () => match.phase === 'decide');
+    match.press('light', now);
+    match.release('light');
+    now = autoplayUntil(match, now, () => match.phase === 'resume');
+    expect(match.slot).not.toBeNull();
+    const { observation, verdict } = match.lastDecision()!;
+    const end = projectObservation(observation!, verdict, 1, now);
+    expect(stageView(match, now)).toMatchObject({ me: end.me, foe: end.foe });
+  });
+
+  it('a pause that drops an exchange does not bring back the one before it', () => {
+    const match = new Match(sf6, config, 0);
+    let now = autoplayUntil(match, 0, () => match.phase === 'decide');
+    match.press('light', now);
+    match.release('light');
+    now = autoplayUntil(match, now, () => match.phase === 'neutral');
+    now = autoplayUntil(match, now, () => match.phase === 'decide');
+    match.interrupt(now);
+    expect(match.phase).toBe('resume');
+    expect(match.lastDecision()).toBeDefined();
+    const withDecision = stageView(match, now);
+    match.decisions.length = 0;
+    expect(withDecision).toEqual(stageView(match, now));
   });
 
   it('jump produces a parabolic airborne arc, shrinks shadowScale, and emits takeoff dust', () => {

@@ -396,7 +396,8 @@ export function GameScreen({
   const visualNow = inHitStop ? hitStopFrozenNow.current! : now;
   const elapsed = now - match.phaseStartedAt;
   const { phase, slot, task } = match;
-  const decision = phase === 'result' || phase === 'resume' ? match.lastDecision() : undefined;
+  // A pause that drops an exchange also enters `resume`, without a slot: the last decision belongs to an earlier one.
+  const decision = slot !== null && (phase === 'result' || phase === 'resume') ? match.lastDecision() : undefined;
   const interrupted =
     slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
   const hasDelayed = match.level.optionIds.includes('delayed');
