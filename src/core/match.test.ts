@@ -397,7 +397,8 @@ describe('player movement, crouch and whiff recovery', () => {
     match.begin(now);
     while (match.phase !== 'neutral') match.tick((now += 10));
     match.press('back', now);
-    for (let i = 0; i < 200 && match.distance <= heavyPokeReach + 4; i++) {
+    // Well past the reach: the opponent may drift closer while the poke starts up.
+    for (let i = 0; i < 200 && match.distance <= heavyPokeReach + 16; i++) {
       now += 20;
       match.tick(now);
     }
@@ -816,18 +817,18 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
     match.release('forward');
   });
 
-  test('3-bar chase gauge charges 0 for task counters (+1 refill), spends 1 for pokes, and locks on empty chase', () => {
+  test('2-bar chase gauge charges 0 for task counters (+1 refill), spends 1 for pokes, and locks on empty chase', () => {
     const match = new Match(sf6, { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 13 }, 0);
     let now = 0;
     match.begin(now);
     while (match.phase !== 'neutral') match.tick((now += 10));
-    expect(match.offenseGauge).toBe(3);
+    expect(match.offenseGauge).toBe(2);
 
     // Spend down to 0 via paid offense windows.
     match.offenseGauge = 1;
     // Simulate a paid keisei window by forcing distance close and poking.
     match.press('forward', now);
-    while (match.distance > 25 && now < 5000) match.tick((now += 10));
+    while (match.distance > keiseiReach - 4 && now < 5000) match.tick((now += 10));
     match.release('forward');
     if (match.task) return;
     match.press('light', now);
@@ -847,7 +848,7 @@ describe('chase gauge, active shimmy confirm, and playerOffset', () => {
     now += 1200;
     match.tick(now);
     match.press('forward', now);
-    while (match.distance > 25 && now < 25000) match.tick((now += 10));
+    while (match.distance > keiseiReach - 4 && now < 25000) match.tick((now += 10));
     match.release('forward');
     if (match.task) return;
     match.press('light', now);

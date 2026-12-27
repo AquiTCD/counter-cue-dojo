@@ -90,7 +90,7 @@ roundStart
 | `timing.roundBreak` | `4000ms` | ラウンド間の休憩表示時間 |
 | `timing.offenseWindow` | `1400ms` | 追撃ボタン（`追`）の受付猶予時間 |
 | `timing.taskGap` | `[500, 1100]ms` | 旧定数（現行の課題間隔は `scheduler.ts` の `taskGapByTempo` を使用） |
-| `maxOffenseGauge` | `3` | 追撃ゲージ最大本数 |
+| `maxOffenseGauge` | `2` | 追撃ゲージ最大本数 |
 | `offenseEmptyLockMs` | `520ms` | ゲージ0本で自牽制→追撃を押した際の硬直時間 |
 
 ### 3.3 差し合い（`src/core/neutral.ts`, `src/core/spacing.ts`, `src/core/scheduler.ts`）
@@ -112,14 +112,15 @@ roundStart
   - 反応猶予には `level.taskLimitScale`（`expert` のみ `0.85`）が乗算されます。
   - 距離別出現重み `taskWeights(distance)`: 下限 `floor = 0.12` を保ちつつ、近距離で `jump`/`rush`（`floor + close * 0.6`）、遠距離で `whiff`（`floor + far * 0.9`）が優遇されます。
 - **能動牽制（弱 / 強）**:
-  - **弱牽制（`light`）**: リーチ `keiseiReach = 38`、空振り硬直 `keiseiWhiffLockMs = 550ms`、クールダウン `keiseiCooldown = 1000ms`（課題直後 `150ms`）。
-  - **強牽制（`heavy`）**: リーチ `heavyPokeReach = 64`、発生 `heavyPokeStartupMs = 280ms`、ヒット/ガード後硬直 `heavyPokeHitRecoveryMs = 160ms`（ただし追撃ボタンによるキャンセル可能）、空振り硬直 `heavyPokeWhiffLockMs = 950ms`、クールダウン `heavyPokeCooldown = 1800ms`。
+  - **弱牽制（`light`）**: リーチ `keiseiReach = 24`、空振り硬直 `keiseiWhiffLockMs = 550ms`、クールダウン `keiseiCooldown = 1000ms`（課題直後 `150ms`）。
+  - **強牽制（`heavy`）**: リーチ `heavyPokeReach = 47`、発生 `heavyPokeStartupMs = 280ms`、ヒット/ガード後硬直 `heavyPokeHitRecoveryMs = 160ms`（ただし追撃ボタンによるキャンセル可能）、空振り硬直 `heavyPokeWhiffLockMs = 950ms`、クールダウン `heavyPokeCooldown = 1800ms`。
   - 到達時は `pickSlot` で `A`（ヒット扱い→`sweepCombo`）または `B`（ガード扱い→`guardString`）が選ばれ、追撃窓が開きます。
-- **追撃ゲージ（3本制）**:
-  - ラウンド開始時に `3` 本へ回復。
-  - N課題返し成功時は追撃コスト `0` かつゲージ `+1` 回復（上限 `3`）。
+  - 絵はリーチに合わせて踏み込みます（`stageView.ts` の `lightLunge` / `heavyLunge`）。拳の先が相手の体に届く距離だけが当たりです。間合いで攻撃ボタンは光りません。
+- **追撃ゲージ（2本制）**:
+  - ラウンド開始時に `2` 本へ回復。
+  - N課題返し成功時は追撃コスト `0` かつゲージ `+1` 回復（上限 `2`）。
   - 自牽制（弱/強）ヒット・ガードからの追撃はコスト `1` を消費。ゲージ `0` 本で押すと `offenseEmptyLockMs = 520ms` の硬直ペナルティ。
-  - 読み切り（`verdict === 'read'`）達成時に `+1` 回復（上限 `3`）。
+  - 読み切り（`verdict === 'read'`）達成時に `+1` 回復（上限 `2`）。
 
 ### 3.4 2スロットとカットイン3ルート
 

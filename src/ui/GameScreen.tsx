@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
-import { keiseiReach, type TaskKind } from '../core/neutral';
+import type { TaskKind } from '../core/neutral';
 import { assistFor, type OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
@@ -450,7 +450,8 @@ export function GameScreen({
       return false;
     }
     if (offenseLit && !offenseOutOfGauge) return control === 'offense';
-    return control === 'light' && match.canPokeNow(now) && match.distance <= keiseiReach;
+    // No attack lights up for range: judging the distance is the player's job, for both pokes alike.
+    return false;
   };
   const decideDims: Control[] = hasDelayed
     ? ['up', 'down', 'forward', 'offense']

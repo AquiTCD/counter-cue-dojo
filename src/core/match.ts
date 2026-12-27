@@ -22,7 +22,7 @@ import { judgeShimmyConfirm } from './shimmy';
 import { Spacing } from './spacing';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
 
-export const maxOffenseGauge = 3;
+export const maxOffenseGauge = 2;
 export const offenseEmptyLockMs = 520;
 
 export const timing = {
@@ -144,7 +144,7 @@ export class Match {
   neutralMisses = 0;
   /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
   offenseWindowUntil: number | null = null;
-  /** 3-bar chase gauge: self-initiated pokes spend 1 bar; neutral task counters are free and restore +1. */
+  /** Chase gauge: self-initiated pokes spend 1 bar; neutral task counters are free and restore +1. */
   offenseGauge = maxOffenseGauge;
   lastOffenseEmptyAt = -Infinity;
   /** Active shimmy punish-confirm prompt when a bait catches throw/parry/reversal whiff. */

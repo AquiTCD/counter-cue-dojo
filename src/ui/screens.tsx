@@ -256,7 +256,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             </ul>
           </section>
           <section className="howto-card">
-            <h3>勝ったら「追」で読み合いへ（3本ゲージ）</h3>
+            <h3>勝ったら「追」で読み合いへ（2本ゲージ）</h3>
             <ul>
               <li>
                 N勝利（自弱・自強含む）で <kbd className="keycap offense">追</kbd> 発光

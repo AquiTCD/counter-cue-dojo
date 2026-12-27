@@ -1,7 +1,7 @@
 import type { Drill, DrillRecord } from '../../core/drill';
 import type { Verdict } from '../../core/judge';
 import { timing, type Decision, type Match } from '../../core/match';
-import { heavyPokeStartupMs, heavyPokeWhiffLockMs, keiseiWhiffLockMs, taskLimits } from '../../core/neutral';
+import { heavyPokeStartupMs, heavyPokeWhiffLockMs, keiseiWhiffLockMs, taskLimits, type TaskKind } from '../../core/neutral';
 import type { Slot } from '../../core/types';
 import { scenes, slotPoses, type Pose } from '../scenes';
 
@@ -135,6 +135,29 @@ export interface StageView {
 const pixelPerDist = 2.68;
 const minGapPx = 116;
 const meBaseAnchorX = 236;
+/** The furthest the foe is drawn. */
+const foeMaxX = 620;
+
+/*
+ * Attacks step in, so that the drawn fist meets the drawn body exactly where the core says a poke
+ * lands (`keiseiReach`, `heavyPokeReach`). Change these together: pokeReach.test.ts holds them.
+ */
+const lightLunge = 56;
+const heavyLunge = 100;
+/** How much of the heavy step is already taken while it starts up. */
+const heavyStartupShare = 0.7;
+/** Fist to own centre plus the foe's half body, minus a little overlap. */
+const counterContact = { jump: 105, rush: 120, whiff: 138 } as const;
+
+/** Steps in fast, stays planted while the blow is out, then steps back. */
+function stepIn(p: number): number {
+  return Math.min(1, p / 0.15, Math.max(0, 1 - (p - 0.75) / 0.25));
+}
+
+/** How far a counter steps in: at least a short step, and as far as it takes to touch the foe. */
+function counterLunge(kind: TaskKind, meX: number, foeX: number): number {
+  return Math.max(kind === 'jump' ? 22 : 34, foeX - meX - counterContact[kind]);
+}
 
 const cyanColor = 0x5ea8e6; // steel indigo blade glint
 const crimsonColor = 0xd92b1e; // vermilion crimson
@@ -931,8 +954,10 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
 
   // Decoupled positioning: player stays planted unless player walks; opponent moves relative to player.
-  const baseMeX = Math.max(128, Math.min(420, meBaseAnchorX - match.playerOffset * pixelPerDist));
-  const baseFoeX = Math.max(baseMeX + minGapPx, Math.min(620, baseMeX + minGapPx + match.distance * pixelPerDist));
+  // The gap is what reach is judged on, so at the right edge it is the player that gives way.
+  const gap = minGapPx + Math.max(0, match.distance) * pixelPerDist;
+  const baseMeX = Math.max(128, Math.min(420, foeMaxX - gap, meBaseAnchorX - match.playerOffset * pixelPerDist));
+  const baseFoeX = baseMeX + gap;
 
   let me = breathingStand(baseMeX, now);
   let foe = breathingStand(baseFoeX, now, 1.8);
@@ -1246,7 +1271,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     if (startup) {
       const q = clamp01((now - startup.startedAt) / heavyPokeStartupMs);
       me = {
-        ...defaultFighter('heavy-windup', baseMeX - 16 * q),
+        ...defaultFighter('heavy-windup', baseMeX + heavyLunge * heavyStartupShare * easeOutCubic(q)),
         aura: 0.45 + 0.48 * q,
         auraColor: crimsonColor,
         progress: q,
@@ -1254,8 +1279,9 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       if (q > 0.35) vfx.push({ kind: 'dust', x: baseMeX - 10, y: 0, dir: -1, progress: (q - 0.35) / 0.65 });
     } else if (action && action.kind === 'heavyHit' && now >= action.at && now - action.at < 340) {
       const p = clamp01((now - action.at) / 340);
+      const step = p < 0.75 ? Math.min(1, heavyStartupShare + p / 0.3) : stepIn(p);
       me = {
-        ...defaultFighter(p < 0.14 ? 'heavy-windup' : p < 0.82 ? 'heavy' : 'stand', baseMeX + 34 * (1 - p * 0.4)),
+        ...defaultFighter(p < 0.14 ? 'heavy-windup' : p < 0.82 ? 'heavy' : 'stand', baseMeX + heavyLunge * step),
         aura: 0.5 * (1 - p),
         auraColor: crimsonColor,
         progress: p,
@@ -1286,7 +1312,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       const dur = match.whiffLockDuration || heavyPokeWhiffLockMs;
       const p = clamp01(1 - (match.whiffLockEndsAt - now) / dur);
       me = {
-        ...defaultFighter(p < 0.2 ? 'heavy' : p < 0.9 ? 'whiff' : 'stand', baseMeX + 32 * (1 - p * 0.7)),
+        // Already stepped in by the startup; recovery walks it back.
+        ...defaultFighter(p < 0.2 ? 'heavy' : p < 0.9 ? 'whiff' : 'stand', baseMeX + heavyLunge * Math.min(1, 1.25 - p)),
         progress: p,
         whiffLockRatio: clamp01(1 - p),
       };
@@ -1309,7 +1336,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       const dur = match.whiffLockDuration || keiseiWhiffLockMs;
       const p = clamp01(1 - (match.whiffLockEndsAt - now) / dur);
       me = {
-        ...defaultFighter(p < 0.26 ? 'light' : p < 0.85 ? 'whiff' : 'stand', baseMeX + 20 * Math.sin(p * Math.PI * 0.8)),
+        ...defaultFighter(p < 0.26 ? 'light' : p < 0.85 ? 'whiff' : 'stand', baseMeX + lightLunge * stepIn(p)),
         progress: p,
         whiffLockRatio: clamp01(1 - p),
       };
@@ -1347,7 +1374,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
               ? 'heavy'
               : 'stand';
       me = {
-        ...defaultFighter(counterPose, baseMeX + (isAntiAir ? 22 : 34) * (1 - p * 0.35)),
+        ...defaultFighter(counterPose, baseMeX + counterLunge(action.taskKind ?? 'whiff', baseMeX, baseFoeX) * stepIn(p)),
         y: isAntiAir ? -28 * Math.sin(p * Math.PI) : 0,
         aura: 0.72 * (1 - p),
         auraColor: cyanColor,
@@ -1373,7 +1400,7 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       }
     } else if (action && action.kind === 'poke' && now >= action.at && now - action.at < 260) {
       const p = clamp01((now - action.at) / 260);
-      me = defaultFighter(p < 0.8 ? 'light' : 'stand', baseMeX + 18 * Math.sin(p * Math.PI));
+      me = defaultFighter(p < 0.8 ? 'light' : 'stand', baseMeX + lightLunge * stepIn(p));
       if (lastKeisei?.result === 'hit' && p < 0.36) foeHitFlash = Math.max(foeHitFlash, 1 - p / 0.36);
       if (p < 0.8) {
         vfx.push({
@@ -1585,13 +1612,15 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     const a = match.playerAction;
     if (a.kind === 'counter') {
       const holdPose: StagePose = a.taskKind === 'jump' ? 'antiair' : a.taskKind === 'rush' ? 'light' : 'heavy';
-      me = { ...defaultFighter(holdPose, me.x), aura: 0.42, auraColor: goldColor };
+      // The blow stays where it landed while the chase window is open.
+      const x = baseMeX + counterLunge(a.taskKind ?? 'whiff', baseMeX, baseFoeX);
+      me = { ...defaultFighter(holdPose, x), aura: 0.42, auraColor: goldColor };
       foe = defaultFighter(a.taskKind === 'jump' ? 'down' : 'reel', foe.x);
     } else if (a.kind === 'poke') {
-      me = { ...defaultFighter('light', me.x), aura: 0.42, auraColor: goldColor };
+      me = { ...defaultFighter('light', baseMeX + lightLunge), aura: 0.42, auraColor: goldColor };
       foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
     } else if (a.kind === 'heavyHit') {
-      me = { ...defaultFighter('heavy', me.x), aura: 0.42, auraColor: goldColor };
+      me = { ...defaultFighter('heavy', baseMeX + heavyLunge), aura: 0.42, auraColor: goldColor };
       foe = defaultFighter(match.lastKeisei?.result === 'guard' ? 'guard' : 'reel', foe.x);
     }
   }

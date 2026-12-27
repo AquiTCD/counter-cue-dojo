@@ -188,7 +188,7 @@ describe('stageView', () => {
     match.release('heavy');
     const windup = stageView(match, now + heavyPokeStartupMs * 0.6);
     expect(windup.me.pose).toBe('heavy-windup');
-    expect(windup.me.x).toBeLessThan(baseMeX);
+    expect(windup.me.x).toBeGreaterThan(baseMeX);
     expect(windup.me.aura).toBeGreaterThan(0.3);
 
     now += heavyPokeStartupMs;
