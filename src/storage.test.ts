@@ -117,6 +117,7 @@ const drillCondition: DrillCondition = {
   levelId: 'middle',
   packVersion: 3,
   cheatSheet: false,
+  reps: 15,
 };
 
 test('match history is kept per condition, hints included, in saved order', () => {
@@ -271,4 +272,11 @@ test('saving a match reports whether it counts as a record', () => {
   expect(recordMatch(store, match('ok'))).toBe(true);
   expect(recordMatch(store, match('reference', { summary: summary({ official: false }) }))).toBe(false);
   expect(recordMatch(store, match('unread', { summary: summary({ readRate: null }) }))).toBe(false);
+});
+
+test('10 and 20 rep drills are separate series', () => {
+  const store = memory();
+  recordDrill(store, drill('a', { summary: { ...drillSummary, targetReps: 10 } }));
+  recordDrill(store, drill('b', { summary: { ...drillSummary, targetReps: 20 } }));
+  expect(listConditions(store).map((c) => (c.kind === 'drill' ? c.reps : null))).toEqual([10, 20]);
 });

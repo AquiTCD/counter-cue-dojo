@@ -15,6 +15,7 @@ export function conditionLabel(c: HistoryCondition, packVersion: number): { titl
     title = `${c.mode === 'reflex' ? '型打ち' : '記憶連戦'}・${levelLabel(c.levelId)}`;
     detail = [drillPresets[c.preset]?.label ?? c.preset];
     if (c.mode === 'memory') detail.push(c.cheatSheet ? 'カンペあり' : 'カンペなし');
+    if (c.reps) detail.push(`${c.reps}本`);
   }
   if (c.packVersion !== packVersion) detail.push('旧版');
   return { title, detail: detail.join('・') };

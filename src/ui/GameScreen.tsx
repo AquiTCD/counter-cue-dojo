@@ -504,7 +504,10 @@ export function GameScreen({
             <button
               className="button primary scout-start"
               autoFocus
+              // A held Enter from the previous screen must not skip the briefing.
+              onKeyDown={(e) => e.repeat && e.preventDefault()}
               onClick={() => {
+                if (paused.current) return;
                 unlockAudio();
                 play('uiConfirm');
                 match.begin(clock.current);
@@ -991,6 +994,7 @@ export function GameScreen({
               </button>
               <button
                 className="button primary large"
+                autoFocus
                 onClick={() => {
                   unlockAudio();
                   play('uiConfirm');

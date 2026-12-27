@@ -480,6 +480,7 @@ export function DrillScreen({
             <button
               className="button primary scout-start"
               autoFocus
+              onKeyDown={(e) => e.repeat && e.preventDefault()}
               onClick={() => {
                 unlockAudio();
                 play('uiConfirm');

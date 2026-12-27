@@ -124,6 +124,8 @@ export interface DrillCondition {
   levelId: string;
   packVersion: number;
   cheatSheet: boolean;
+  /** Accuracy over 10 reps moves twice as far per miss as over 20. Missing on early records. */
+  reps?: number;
 }
 
 export type HistoryCondition = MatchCondition | DrillCondition;
@@ -157,7 +159,7 @@ export function conditionKey(c: HistoryCondition): string {
   return JSON.stringify(
     c.kind === 'match'
       ? [c.kind, c.levelId, c.rounds, c.tempo, c.packVersion, c.hints]
-      : [c.kind, c.mode, c.preset, c.levelId, c.packVersion, c.cheatSheet],
+      : [c.kind, c.mode, c.preset, c.levelId, c.packVersion, c.cheatSheet, c.reps ?? null],
   );
 }
 
@@ -260,7 +262,7 @@ export function recordDrill(
   run: Run & { summary: DrillSummary; packVersion: number; preset: DrillPresetId | null; cheatSheet: boolean },
 ): void {
   if (run.preset === null) return;
-  const { mode, levelId, accuracy, avgMs } = run.summary;
+  const { mode, levelId, accuracy, avgMs, targetReps } = run.summary;
   addEntry(
     store,
     // Only memory drills show the cheat sheet, whatever the toggle was left at.
@@ -271,6 +273,7 @@ export function recordDrill(
       levelId,
       packVersion: run.packVersion,
       cheatSheet: mode === 'memory' && run.cheatSheet,
+      reps: targetReps,
     },
     { runId: run.runId, playedAt: run.playedAt, accuracy, avgMs },
   );
