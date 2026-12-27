@@ -298,8 +298,8 @@ button {
 
 /* === Title Screen (Samurai Shodown Dojo Mood) === */
 .title-screen {
-  justify-content: space-between;
-  padding: 26px 28px 18px;
+  justify-content: center;
+  padding: 8px 28px;
   background: url('/bg/dojo.webp') center / cover no-repeat;
   overflow: hidden;
 }
@@ -359,8 +359,7 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 4px;
 }
 
 .title-eyebrow {
@@ -423,12 +422,12 @@ button {
 }
 
 .title-main {
-  font-size: 54px;
+  font-size: 46px;
   letter-spacing: 3px;
 }
 
 .title-sub {
-  font-size: 32px;
+  font-size: 26px;
   letter-spacing: 12px;
 }
 
@@ -469,29 +468,81 @@ button {
   text-shadow: 0 2px 6px rgb(0 0 0 / 80%);
 }
 
-.title-cta {
-  margin-top: 8px;
-  min-width: 248px;
-  position: relative;
-  overflow: hidden;
+/*
+ * One button family: same width, shape, type and frame. Priority is carried only by fill and size
+ * (filled > outlined > faint), so the four entries read as one list.
+ */
+.title-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
 }
 
-.title-cta::after {
-  content: '';
+.title-menu .title-menu-item {
+  width: 264px;
+  letter-spacing: 2px;
+}
+
+.title-menu .title-menu-item.subtle {
+  min-height: 38px;
+  font-size: 14px;
+}
+
+.title-menu .title-cta {
+  min-height: 50px;
+}
+
+.title-menu .title-menu-item.tertiary {
+  min-height: 34px;
+  border-color: rgb(232 184 75 / 22%);
+  background: rgb(18 13 9 / 48%);
+  box-shadow: none;
+  color: rgb(246 238 220 / 78%);
+  font-size: 12.5px;
+}
+
+.title-utils {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 20%, rgb(255 245 205 / 42%) 50%, transparent 72%);
-  transform: translateX(-130%);
-  animation: shimmer 3.4s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.title-bar {
-  position: relative;
-  z-index: 1;
+  top: 8px;
+  right: 12px;
+  z-index: 4;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
+}
+
+.title-util {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: rgb(18 13 9 / 48%);
+  border: 1px solid rgb(232 184 75 / 22%);
+  color: rgb(246 238 220 / 70%);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.title-util-version {
+  font-family: var(--font-num);
+  letter-spacing: 0.6px;
+}
+
+.title-util-sound[aria-pressed='false'] {
+  color: var(--washi-muted);
+}
+
+.title-util.ready {
+  border-color: var(--shu-bright);
+  background: linear-gradient(180deg, #9f1e14 0%, #5c0e08 100%);
+  color: #fff6de;
+  box-shadow: 0 0 12px rgb(255 75 54 / 52%);
 }
 
 /* === HowTo Screen (Zero Overflow at 844×390) === */
@@ -2210,30 +2261,6 @@ button {
 }
 
 /* === Update Toast & Portrait Guard === */
-.title-build-stamp {
-  position: absolute;
-  top: 10px;
-  right: 14px;
-  z-index: 4;
-  pointer-events: none;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgb(16 11 7 / 72%);
-  border: 1px solid rgb(232 184 75 / 26%);
-  font-family: var(--font-num);
-  font-weight: 400;
-  font-size: 11px;
-  letter-spacing: 0.6px;
-  color: rgb(232 184 75 / 78%);
-}
-
-.title-update-btn.ready {
-  border-color: var(--shu-bright);
-  background: linear-gradient(180deg, #9f1e14 0%, #5c0e08 100%);
-  color: #fff6de;
-  box-shadow: 0 0 12px rgb(255 75 54 / 52%);
-}
-
 .update-toast {
   position: fixed;
   left: 50%;
@@ -3323,16 +3350,7 @@ button {
   text-overflow: ellipsis;
 }
 
-/* === Title Drill Button & Setup Assist Note === */
-.title-drill-btn {
-  border-color: rgb(232 184 75 / 72%);
-  background:
-    var(--washi),
-    linear-gradient(180deg, #3f2b12 0%, #1f1407 100%);
-  color: var(--gold-bright);
-  font-weight: 900;
-}
-
+/* === Setup Assist Note === */
 .level-assist-note {
   margin: -2px 0 2px 62px;
   padding: 2px 10px;
@@ -3862,7 +3880,6 @@ button {
   .bar-alert.gold,
   .bar-alert.red,
   .cutin::before,
-  .title-cta::after,
   .result-stat strong,
   .slot-card,
   .preview-seal,

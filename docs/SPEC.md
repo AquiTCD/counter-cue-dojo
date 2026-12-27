@@ -34,7 +34,7 @@
 
 | View 名 | 役割 | 主な遷移 |
 | --- | --- | --- |
-| `title` | タイトル画面（右上 `ver. MM/DD HH:MM`） | 中央主 CTA `稽古を始める` → 初回のみ `howTo`、以降 `setup` |
+| `title` | タイトル画面 | 中央主 CTA `稽古を始める` → 初回のみ `howTo`、以降 `setup` |
 | `howTo` | 遊び方解説（初回自動表示・`seenHowTo` で制御） | `わかった` → 遷移元（`title` または `setup`） |
 | `setup` | 稽古の設定（レベル / 本数 / 展開 / 移動方式 / ボタン配置入替） | `始め` → `game` / `戻る` → `title` |
 | `quiz` | `基本ガイド` / `座学クイズ` の2タブ画面 | 最終ステップから `打ち込みドリルへ` → `drill` / `終わる` → `title` |
@@ -43,8 +43,9 @@
 | `result` | 試合結果（読み率・差し合い率・スロット別履歴・JSONコピー） | `もう一度` → `game` / `タイトルへ` → `title` |
 
 ### タイトル画面のUI階層
-- **中央ヒーロー CTA（単独）**: `稽古を始める`
-- **下部バー（`.title-bar`、5項目）**: `打ち込みドリル` / `チュートリアル/座学` / `遊び方` / `音: あり（なし）` / PWA更新確認ボタン
+- **縦4段メニュー（`.title-menu`、上から順）**: `遊び方` → `チュートリアル/座学` → `稽古を始める` → `打ち込みドリル`。初回は上から辿り、慣れたら主 CTA を直接押せる並び。
+  - 4つは同じ幅・形・書体・枠の1系統で、優先度は塗りと高さだけで表す（主 CTA: 朱の塗り / 学習・ドリル: 同一の枠ボタン / 遊び方: 薄い枠ボタン）。
+- **右上（`.title-utils`）**: `ver. MM/DD HH:MM`（タップで更新確認、更新があると `更新する`）と効果音のオン/オフアイコン。
 - **常駐オーバーレイ**: 縦画面案内（`.rotate`）、PWA更新トースト（`UpdateToast`）
 
 ---
@@ -274,7 +275,7 @@ roundStart
 - ビルド識別子: `vite.config.ts` の `define.__BUILD_STAMP__` で `MM/DD HH:MM` を注入し、タイトル画面右上に `ver. MM/DD HH:MM` 表示。
 - `src/pwaUpdate.ts` リアクティブ状態ストア（`idle` / `checking` / `downloading` / `ready` / `upToDate` / `offline` / `error`）:
   - 自動更新チェック: 起動時・`visibilitychange`（visible）・`focus`・`pageshow`・`online`・試合開始時（クールダウン `10_000ms`）。
-  - 手動強制チェック: タイトル下部ボタンから `{ force: true }` で実行。
+  - 手動強制チェック: タイトル右上の版表示ボタンから `{ force: true }` で実行。
   - 更新適用（`applyPwaUpdate`）: `SKIP_WAITING` 送信 ＋ `controllerchange` 監視 ＋ iOS Safari PWA の停止対策として `1500ms` フォールバックリロード。
 
 ### 5.5 永続化（`src/storage.ts`）

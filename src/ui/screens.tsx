@@ -44,12 +44,13 @@ function useCountUp(target: number | null, durationMs = 700, withTicks = false):
   return value;
 }
 
-const updateButtonLabels: Record<PwaUpdateStatus, string> = {
-  idle: '更新確認',
+/** Shown beside the version in the title's corner; `idle` shows the version alone. */
+const updateStatusLabels: Record<PwaUpdateStatus, string> = {
+  idle: '⟳',
   checking: '確認中…',
   downloading: 'DL中…',
-  ready: '更新あり！',
-  upToDate: '最新です',
+  ready: '更新する',
+  upToDate: '✓ 最新',
   offline: 'オフライン',
   error: '未接続',
 };
@@ -65,9 +66,43 @@ export function Title(props: {
   const updateStatus = useSyncExternalStore(subscribePwaUpdate, getPwaUpdateStatus);
   return (
     <div className="screen title-screen">
-      <span className="title-build-stamp" aria-label={`ビルド ${buildStamp}`}>
-        ver. {buildStamp}
-      </span>
+      <div className="title-utils">
+        <button
+          className={`title-util ${updateStatus === 'ready' ? 'ready' : ''}`}
+          aria-label={updateStatus === 'ready' ? '新しいバージョンに更新' : `バージョン ${buildStamp}・更新を確認`}
+          disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
+          onClick={() => {
+            unlockAudio();
+            play('uiClick');
+            if (updateStatus === 'ready') {
+              applyPwaUpdate();
+            } else {
+              void checkForPwaUpdate({ force: true });
+            }
+          }}
+        >
+          <span className="title-util-version">ver. {buildStamp}</span>
+          <span role="status">{updateStatusLabels[updateStatus]}</span>
+        </button>
+        <button
+          className="title-util title-util-sound"
+          aria-label="効果音"
+          aria-pressed={props.sound}
+          onClick={() => {
+            const turningOn = !props.sound;
+            props.onToggleSound();
+            if (turningOn) {
+              unlockAudio();
+              play('uiClick');
+            }
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 9h4l5-4v14l-5-4H4z" />
+            <path d={props.sound ? 'M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'} />
+          </svg>
+        </button>
+      </div>
       <div className="title-beam cyan" aria-hidden="true" />
       <div className="title-beam crimson" aria-hidden="true" />
       <img
@@ -100,78 +135,48 @@ export function Title(props: {
           <span className="right" />
         </div>
         <p className="lead">見る・判別する・次に活かす</p>
-        <button
-          className="button primary large title-cta"
-          onClick={() => {
-            unlockAudio();
-            play('uiConfirm');
-            props.onStart();
-          }}
-        >
-          稽古を始める
-        </button>
-      </div>
-
-      <div className="title-bar">
-        <button
-          className="button subtle title-drill-btn"
-          onClick={() => {
-            unlockAudio();
-            play('uiConfirm');
-            props.onDrill();
-          }}
-        >
-          打ち込みドリル
-        </button>
-        <button
-          className="button subtle"
-          onClick={() => {
-            unlockAudio();
-            play('uiClick');
-            props.onQuiz();
-          }}
-        >
-          チュートリアル/座学
-        </button>
-        <button
-          className="button subtle"
-          onClick={() => {
-            unlockAudio();
-            play('uiClick');
-            props.onHowTo();
-          }}
-        >
-          遊び方
-        </button>
-        <button
-          className="button subtle"
-          aria-pressed={props.sound}
-          onClick={() => {
-            const turningOn = !props.sound;
-            props.onToggleSound();
-            if (turningOn) {
+        <nav className="title-menu" aria-label="メインメニュー">
+          <button
+            className="button subtle title-menu-item tertiary"
+            onClick={() => {
               unlockAudio();
               play('uiClick');
-            }
-          }}
-        >
-          音: {props.sound ? 'あり' : 'なし'}
-        </button>
-        <button
-          className={`button subtle title-update-btn ${updateStatus === 'ready' ? 'ready' : ''}`}
-          disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
-          onClick={() => {
-            unlockAudio();
-            play('uiClick');
-            if (updateStatus === 'ready') {
-              applyPwaUpdate();
-            } else {
-              void checkForPwaUpdate({ force: true });
-            }
-          }}
-        >
-          {updateButtonLabels[updateStatus]}
-        </button>
+              props.onHowTo();
+            }}
+          >
+            遊び方
+          </button>
+          <button
+            className="button subtle title-menu-item"
+            onClick={() => {
+              unlockAudio();
+              play('uiClick');
+              props.onQuiz();
+            }}
+          >
+            チュートリアル/座学
+          </button>
+          <button
+            className="button primary large title-menu-item title-cta"
+            onClick={() => {
+              unlockAudio();
+              play('uiConfirm');
+              props.onStart();
+            }}
+          >
+            稽古を始める
+          </button>
+          <button
+            className="button subtle title-menu-item"
+            onClick={() => {
+              unlockAudio();
+              play('uiConfirm');
+              props.onDrill();
+            }}
+          >
+            打ち込みドリル
+          </button>
+        </nav>
       </div>
     </div>
   );
