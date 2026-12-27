@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { bestOptions, habitsShowing } from '../core/judge';
+import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import { keiseiReach, type TaskKind } from '../core/neutral';
 import { assistFor, type OptionId } from '../core/types';
@@ -495,24 +495,18 @@ export function GameScreen({
         <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
         {showScout && (
           <div className="scout-card" role="status">
-            <span className="scout-title">相手の癖（複数ならどれか1つ）</span>
+            <span className="scout-title">相手の癖</span>
             <div className="scout-rows">
               {match.slots.map((s) => {
                 const seen = match.scout[s.id];
-                const habits = seen ? habitsShowing(sf6, match.level, seen.option, seen.observation) : [];
+                const habit = sf6.habits.find((h) => h.id === seen?.habit);
                 return (
                   <div key={s.id} className="scout-row">
                     <span className="seal small scout-seal" style={{ background: s.color }}>
                       {s.kanji}
                     </span>
                     <span className="scout-slot">{s.label}</span>
-                    <span className="scout-habits">
-                      {habits.map((id) => (
-                        <strong key={id} className="scout-habit">
-                          {sf6.habits.find((h) => h.id === id)?.label ?? id}
-                        </strong>
-                      ))}
-                    </span>
+                    <strong className="scout-habit">{habit?.label}</strong>
                   </div>
                 );
               })}
@@ -745,11 +739,16 @@ export function GameScreen({
           {slotHistory.length === 0 ? (
             <span>初見：まずは反応を見よう</span>
           ) : (
-            <span>
-              前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
-              {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
-                observationLabels[slotHistory.at(-1)!.observation]}
-            </span>
+            slotHistory.at(-1)!.habit ? (
+              // Still only what the briefing said: nothing has been tried yet.
+              <span>相手の癖：{sf6.habits.find((h) => h.id === slotHistory.at(-1)!.habit)?.label}</span>
+            ) : (
+              <span>
+                前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
+                {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
+                  observationLabels[slotHistory.at(-1)!.observation]}
+              </span>
+            )
           )}
         </div>
       )}

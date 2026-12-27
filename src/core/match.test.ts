@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
+import { candidates } from './judge';
 import { Match, timing, type MatchConfig } from './match';
 import {
   answerTask,
@@ -490,6 +491,8 @@ describe('intro level adjustments', () => {
     const match = new Match(sf6, config, 0);
     for (const slot of match.slots) {
       expect(match.scout[slot.id]?.option).toBe('meaty');
+      // The briefing states the habit outright, so nothing else stays possible.
+      expect(candidates(sf6, match.level, match.slotHistory(slot.id))).toEqual([match.scout[slot.id]!.habit]);
       expect(match.slotHistory(slot.id)).toEqual([match.scout[slot.id]]);
       expect(match.slotStatus(slot.id)).toBe('seen');
     }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { observationLabels, sf6 } from '../packs/sf6';
-import { advise, bestOptions, candidates, cellOf, habitsShowing, judge, readRate, type Observed, type Verdict } from './judge';
+import { advise, bestOptions, candidates, cellOf, judge, readRate, type Observed, type Verdict } from './judge';
 import { dealHabits, mulberry32, pickSlot, slotsFor } from './scheduler';
 import type { Level, OptionId } from './types';
 
@@ -161,16 +161,8 @@ describe('advise', () => {
   });
 });
 
-describe('what an opening reaction says about the habit', () => {
-  const [intro, , advanced] = sf6.levels as [Level, Level, Level];
-
-  test('names the one habit that answers a meaty that way', () => {
-    expect(habitsShowing(sf6, intro, 'meaty', cellOf(sf6, 'mash', 'meaty').observation)).toEqual(['mash']);
-  });
-
-  test('lists every habit of the level when the reaction does not tell them apart', () => {
-    const { observation } = cellOf(sf6, 'guard', 'meaty');
-    expect(habitsShowing(sf6, intro, 'meaty', observation)).toEqual(['guard', 'delayTech']);
-    expect(habitsShowing(sf6, advanced, 'meaty', observation)).toEqual(['guard', 'delayTech', 'fuzzyMash', 'fuzzyJump']);
-  });
+test('a habit that was stated leaves no other candidate, even behind a shared reaction', () => {
+  const level = sf6.levels[2]!;
+  const { observation } = cellOf(sf6, 'delayTech', 'meaty');
+  expect(candidates(sf6, level, [{ option: 'meaty', observation, scouted: true, habit: 'delayTech' }])).toEqual(['delayTech']);
 });
