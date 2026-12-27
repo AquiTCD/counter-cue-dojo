@@ -237,7 +237,7 @@ roundStart
   - `scout`: 時間制限なし（`開始` ボタンか、400ms経過後のボタン押下で始める）
   - `ready: 800ms`（一時停止からの再開時だけ）
   - `promptByLevel`: `intro: 2400ms` / `middle: 2000ms` / `advanced: 1800ms` / `expert: 1800ms`
-  - `shimmyConfirm: 950ms` / `introShimmyConfirm: 1200ms`
+  - シミー確反の受付は試合と共通です（3.2、定義は `src/core/shimmy.ts`）
   - `resultCorrect: 950ms` / `resultMiss: 1500ms`（260ms経過後にボタン押下で次へスキップ可）
 - **2つのモード**:
   - **`reflex`（型打ち）**: 相手の手癖名と対応ポーズ/VFXを明示し、最適択を即答。反応時間（ms）と連続正解を計測。ミス時は直後に同じ手癖を `RETRY` 出題し、以降の再出題重みを `1 + missCounts[id] * 2.5` に増幅します。
