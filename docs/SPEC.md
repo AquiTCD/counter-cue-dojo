@@ -338,6 +338,7 @@ roundStart
 - リンクカードは静的な OGP / Twitter Card。画像 `public/ogp.png`（1200×630）は `node scripts/make-ogp.mjs` で作り直す。事前キャッシュには含めない。
 
 ---
+- オフラインのときは「シェア」ボタンを出しません。
 
 ## 6. アーキテクチャ・ディレクトリ構成・技術スタック
 

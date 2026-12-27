@@ -13,7 +13,7 @@ import {
 import { buildShare } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, unlockAudio } from './audio';
-import { FeedbackLink, PrLink } from './links';
+import { FeedbackLink, PrLink, useOnline } from './links';
 import { habitTrail } from './records';
 import { gradeMarks, percent, verdictLabels } from './text';
 
@@ -479,6 +479,7 @@ export function Result(props: {
   onRecords: () => void;
 }) {
   const { summary, previousBest } = props;
+  const online = useOnline();
   const readRate = useCountUp(summary.readRate, 700, true);
   const neutralRate = useCountUp(summary.neutralRate);
   // Drawn once, so the line does not change while the screen re-renders.
@@ -568,7 +569,7 @@ export function Result(props: {
 
         <div className="result-foot">
           <p className="legend">
-            色は判断の良さ <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全{' '}
+            判断: <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全{' '}
             <span className="legend-dot other" /> その他
           </p>
           <div className="row">
@@ -592,7 +593,7 @@ export function Result(props: {
             >
               推移を見る
             </button>
-            {share && (
+            {share && online && (
               <a
                 className="button share-button"
                 href={share.url}

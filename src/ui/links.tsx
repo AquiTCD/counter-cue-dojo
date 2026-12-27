@@ -10,6 +10,10 @@ function subscribeOnline(listener: () => void) {
   };
 }
 
+export function useOnline(): boolean {
+  return useSyncExternalStore(subscribeOnline, () => navigator.onLine);
+}
+
 export function FeedbackLink({ className = '' }: { className?: string }) {
   if (feedbackUrl === '') return null;
   return (
@@ -24,7 +28,7 @@ export function FeedbackLink({ className = '' }: { className?: string }) {
 }
 
 export function PrLink() {
-  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
+  const online = useOnline();
   const url = prLink(affiliateUrl, online);
   if (url === null) return null;
   return (
