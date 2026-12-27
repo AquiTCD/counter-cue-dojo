@@ -5,14 +5,12 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import type { ButtonLayout, ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
-import { keyMap } from './keyboard';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { Stage } from './pixi/FighterSprite';
+import { useGameLoop, usePadKeys, useReducedMotion } from './playHooks';
 import { tutorialView } from './tutorialStage';
 import { hintFor, padMarks, reviewLines, reviewTitles, partNames, stepLines, stepNames } from './tutorialText';
 import { VirtualStick } from './VirtualStick';
-
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
 interface Props {
   scale: number;
@@ -28,7 +26,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
   const [tutorial] = useState(() => new Tutorial(sf6));
   const clock = useRef(0);
   const paused = useRef(false);
-  const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
+  const reducedMotion = useReducedMotion();
   const [, setFrame] = useState(0);
   const redraw = () => setFrame((n) => n + 1);
 
@@ -53,45 +51,29 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
     redraw();
   };
 
-  useEffect(() => {
-    let frame = 0;
-    let last: number | null = null;
-    const loop = (stamp: number) => {
-      clock.current += last === null ? 0 : Math.min(stamp - last, 100);
-      last = stamp;
-      redraw();
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-
-    const onKey = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (!control || e.repeat) return;
-      unlockAudio();
-      press(control);
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (control) tutorial.release(control);
-    };
-    const onBlur = () => tutorial.gate.reset();
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tutorial]);
-
   const padInput: PadInput = {
     held: (control) => tutorial.gate.held(control),
     onPress: press,
     onRelease: (control) => tutorial.release(control),
   };
+
+  useGameLoop((delta) => {
+    clock.current += delta;
+    redraw();
+  }, tutorial);
+  usePadKeys(buttonLayout, {
+    ...padInput,
+    onPress: (control) => {
+      unlockAudio();
+      press(control);
+    },
+  });
+  // Nothing here is timed, so losing focus only lets go of the buttons.
+  useEffect(() => {
+    const onBlur = () => tutorial.gate.reset();
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [tutorial]);
 
   const click = (action: () => void) => () => {
     unlockAudio();

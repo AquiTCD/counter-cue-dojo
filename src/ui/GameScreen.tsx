@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import type { TaskKind } from '../core/neutral';
@@ -8,18 +8,11 @@ import { observationLabels, sf6 } from '../packs/sf6';
 import { newRunId, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
-import { keyMap } from './keyboard';
-import {
-  comboCutInSounds,
-  observationFeedback,
-  playScheduled,
-  shimmyOutcomeFeedback,
-  streakPitch,
-  type HitStopTarget,
-  type JuiceBurst,
-} from './feedback';
+import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback, streakPitch } from './feedback';
+import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
+import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
 import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 import { VirtualStick } from './VirtualStick';
@@ -36,9 +29,6 @@ const levelBadges: Record<string, string> = {
 const slotEnglish: Record<string, string> = { A: '起・起き攻め', B: '守・ガード有利' };
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
-
-const portraitQuery = '(orientation: portrait)';
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
 export interface MatchRun {
   runId: string;
@@ -98,10 +88,7 @@ export function GameScreen({
   const paused = useRef(false);
   const finished = useRef(false);
   const [isPaused, setPaused] = useState(false);
-  const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setFrame] = useState(0);
-  const finish = useRef(onFinish);
-  finish.current = onFinish;
 
   // Additive streak counter (visual hype only; never penalizes on miss).
   const streakRef = useRef(0);
@@ -110,13 +97,7 @@ export function GameScreen({
   const smoothFoeX = useRef<number | null>(null);
   const smoothFoeXAt = useRef<number | null>(null);
 
-  // Trauma² camera shake, visual-only hit-stop (never blocks `match.tick` or player input), and Issen flash.
-  const trauma = useRef(0);
-  const hitStopUntil = useRef(0);
-  const hitStopFrozenNow = useRef<number | null>(null);
-  const hitStopTargetRef = useRef<HitStopTarget>('foe');
-  const issenAlphaRef = useRef(0);
-  const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xffbe2e });
+  const { addJuice, decayJuice, visualNow, stageProps } = useStageJuice(clock);
 
   // Transition trackers for neutral telegraphs, combo beats, and countdown warning ticks (no src/core/ edits).
   const comboBeatRef = useRef<{ phaseStartedAt: number; fired: number }>({ phaseStartedAt: -1, fired: 0 });
@@ -124,25 +105,6 @@ export function GameScreen({
   const prevWhiffWindupAtRef = useRef<number | null>(null);
   const prevOffenseOpenRef = useRef(false);
   const prevCountdownSecRef = useRef<number | null>(null);
-
-  const addJuice = (burst: JuiceBurst) => {
-    if (reducedMotion) return;
-    trauma.current = Math.min(1, trauma.current + burst.trauma);
-    if (burst.stopMs > 0) {
-      const target = clock.current + burst.stopMs;
-      if (target >= hitStopUntil.current) {
-        hitStopUntil.current = target;
-        hitStopFrozenNow.current = clock.current;
-        hitStopTargetRef.current = burst.stopTarget;
-      }
-    }
-    if (burst.flashColor !== undefined && (burst.flashAlpha ?? 0) > flashState.current.alpha) {
-      flashState.current = { alpha: burst.flashAlpha ?? 0, color: burst.flashColor };
-    }
-    if (burst.issen) {
-      issenAlphaRef.current = 1;
-    }
-  };
 
   const handleEvent = (event: MatchEvent) => {
     if (event.type === 'roundStart') {
@@ -254,130 +216,79 @@ export function GameScreen({
     setPaused(false);
   };
 
-  useEffect(() => {
-    let frame = 0;
-    let last: number | null = null;
-    const loop = (stamp: number) => {
-      const delta = last === null ? 0 : Math.min(stamp - last, 100);
-      last = stamp;
-      if (!paused.current) {
-        clock.current += delta;
-        trauma.current = Math.max(0, trauma.current - delta * 0.0024);
-        flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.002);
-        issenAlphaRef.current = Math.max(0, issenAlphaRef.current - delta * 0.0055);
-        match.tick(clock.current);
-        match.drainEvents().forEach(handleEvent);
+  /** Combo rush micro hit-stops synced with `comboCutInSounds` (skipped on `antiairDash`). */
+  const comboBeats = (nowMs: number) => {
+    if (match.phase !== 'cutIn' || !match.slot || match.cutInKind === 'antiairDash') return;
+    if (comboBeatRef.current.phaseStartedAt !== match.phaseStartedAt) {
+      comboBeatRef.current = { phaseStartedAt: match.phaseStartedAt, fired: 0 };
+    }
+    const isGuard = match.cutInKind === 'guardString';
+    const p = (nowMs - match.phaseStartedAt) / timing.cutIn;
+    const b1 = isGuard ? 0.11 : 0.1;
+    const b2 = isGuard ? 0.3 : 0.26;
+    const b3 = isGuard ? 0.58 : 0.45;
+    if (comboBeatRef.current.fired < 1 && p >= b1) {
+      comboBeatRef.current.fired = 1;
+      addJuice({
+        trauma: isGuard ? 0.2 : 0.3,
+        stopMs: isGuard ? 22 : 28,
+        stopTarget: 'foe',
+        flashColor: isGuard ? 0x4584c4 : 0x5ea8e6,
+        flashAlpha: 0.14,
+      });
+    } else if (comboBeatRef.current.fired < 2 && p >= b2) {
+      comboBeatRef.current.fired = 2;
+      addJuice({
+        trauma: isGuard ? 0.3 : 0.45,
+        stopMs: isGuard ? 30 : 42,
+        stopTarget: 'foe',
+        flashColor: isGuard ? 0x4584c4 : 0xf0be4c,
+        flashAlpha: isGuard ? 0.14 : 0.2,
+      });
+    } else if (comboBeatRef.current.fired < 3 && p >= b3) {
+      comboBeatRef.current.fired = 3;
+      addJuice({
+        trauma: isGuard ? 0.44 : 0.72,
+        stopMs: isGuard ? 48 : 68,
+        stopTarget: 'foe',
+        flashColor: isGuard ? 0x4584c4 : 0xd92b1e,
+        flashAlpha: isGuard ? 0.2 : 0.28,
+      });
+    }
+  };
 
-        const nowMs = clock.current;
-        // Combo rush micro hit-stops synced with `comboCutInSounds` (skipped on `antiairDash`).
-        if (match.phase === 'cutIn' && match.slot && match.cutInKind !== 'antiairDash') {
-          if (comboBeatRef.current.phaseStartedAt !== match.phaseStartedAt) {
-            comboBeatRef.current = { phaseStartedAt: match.phaseStartedAt, fired: 0 };
-          }
-          const isGuard = match.cutInKind === 'guardString';
-          const p = (nowMs - match.phaseStartedAt) / timing.cutIn;
-          const b1 = isGuard ? 0.11 : 0.1;
-          const b2 = isGuard ? 0.3 : 0.26;
-          const b3 = isGuard ? 0.58 : 0.45;
-          if (comboBeatRef.current.fired < 1 && p >= b1) {
-            comboBeatRef.current.fired = 1;
-            addJuice({
-              trauma: isGuard ? 0.2 : 0.3,
-              stopMs: isGuard ? 22 : 28,
-              stopTarget: 'foe',
-              flashColor: isGuard ? 0x4584c4 : 0x5ea8e6,
-              flashAlpha: 0.14,
-            });
-          } else if (comboBeatRef.current.fired < 2 && p >= b2) {
-            comboBeatRef.current.fired = 2;
-            addJuice({
-              trauma: isGuard ? 0.3 : 0.45,
-              stopMs: isGuard ? 30 : 42,
-              stopTarget: 'foe',
-              flashColor: isGuard ? 0x4584c4 : 0xf0be4c,
-              flashAlpha: isGuard ? 0.14 : 0.2,
-            });
-          } else if (comboBeatRef.current.fired < 3 && p >= b3) {
-            comboBeatRef.current.fired = 3;
-            addJuice({
-              trauma: isGuard ? 0.44 : 0.72,
-              stopMs: isGuard ? 48 : 68,
-              stopTarget: 'foe',
-              flashColor: isGuard ? 0x4584c4 : 0xd92b1e,
-              flashAlpha: isGuard ? 0.2 : 0.28,
-            });
-          }
-        }
+  /** Neutral telegraph SFX & countdown ticks detected from state transitions. */
+  const neutralCues = (nowMs: number) => {
+    if (match.phase !== 'neutral') {
+      prevOffenseOpenRef.current = false;
+      prevCountdownSecRef.current = null;
+      return;
+    }
+    if (match.task?.kind === 'jump' && prevJumpTaskAtRef.current !== match.task.shownAt) {
+      prevJumpTaskAtRef.current = match.task.shownAt;
+      play('jumpWhoosh');
+    }
+    const up = match.upcomingTask;
+    if (up?.kind === 'whiff' && up.windupMs > 0 && nowMs >= up.at - up.windupMs && prevWhiffWindupAtRef.current !== up.at) {
+      prevWhiffWindupAtRef.current = up.at;
+      play('whiffSwing');
+    }
+    const offenseOpen = match.offenseWindowUntil !== null && nowMs <= match.offenseWindowUntil;
+    if (offenseOpen && !prevOffenseOpenRef.current) {
+      play('offenseReady');
+      addJuice({ trauma: 0.12, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.1 });
+    }
+    prevOffenseOpenRef.current = offenseOpen;
 
-        // Neutral telegraph SFX & countdown ticks detected from state transitions.
-        if (match.phase === 'neutral') {
-          if (match.task?.kind === 'jump' && prevJumpTaskAtRef.current !== match.task.shownAt) {
-            prevJumpTaskAtRef.current = match.task.shownAt;
-            play('jumpWhoosh');
-          }
-          const up = match.upcomingTask;
-          if (up?.kind === 'whiff' && up.windupMs > 0 && nowMs >= up.at - up.windupMs && prevWhiffWindupAtRef.current !== up.at) {
-            prevWhiffWindupAtRef.current = up.at;
-            play('whiffSwing');
-          }
-          const offenseOpen = match.offenseWindowUntil !== null && nowMs <= match.offenseWindowUntil;
-          if (offenseOpen && !prevOffenseOpenRef.current) {
-            play('offenseReady');
-            addJuice({ trauma: 0.12, stopMs: 0, stopTarget: 'foe', flashColor: 0xf0be4c, flashAlpha: 0.1 });
-          }
-          prevOffenseOpenRef.current = offenseOpen;
-
-          const leftMs = match.roundEndsAt === 0 ? match.roundLengthMs : match.roundEndsAt - nowMs;
-          const sec = Math.max(0, Math.ceil(leftMs / 1000));
-          if (sec !== prevCountdownSecRef.current) {
-            if (prevCountdownSecRef.current !== null && sec >= 1 && sec <= 5) {
-              play('uiClick', { rate: 1.25, gain: 0.42 });
-            }
-            prevCountdownSecRef.current = sec;
-          }
-        } else {
-          prevOffenseOpenRef.current = false;
-          prevCountdownSecRef.current = null;
-        }
-
-        if (match.phase === 'matchResult' && !finished.current) {
-          finished.current = true;
-          finish.current(match, { runId, hintsUsed: hintsUsed.current });
-        }
+    const leftMs = match.roundEndsAt === 0 ? match.roundLengthMs : match.roundEndsAt - nowMs;
+    const sec = Math.max(0, Math.ceil(leftMs / 1000));
+    if (sec !== prevCountdownSecRef.current) {
+      if (prevCountdownSecRef.current !== null && sec >= 1 && sec <= 5) {
+        play('uiClick', { rate: 1.25, gain: 0.42 });
       }
-      setFrame((n) => n + 1);
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-
-    const portrait = window.matchMedia(portraitQuery);
-    const onHidden = () => document.hidden && pause();
-    const onPortrait = () => portrait.matches && pause();
-    const onKey = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (!control || e.repeat || paused.current) return;
-      match.press(control, clock.current);
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (control) match.release(control);
-    };
-    onPortrait();
-    document.addEventListener('visibilitychange', onHidden);
-    const onBlur = () => pause();
-    window.addEventListener('blur', onBlur);
-    portrait.addEventListener('change', onPortrait);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('blur', onBlur);
-      portrait.removeEventListener('change', onPortrait);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, [match, runId]);
+      prevCountdownSecRef.current = sec;
+    }
+  };
 
   const padInput: PadInput = {
     held: (control) => match.gate.held(control),
@@ -387,9 +298,25 @@ export function GameScreen({
     onRelease: (control) => match.release(control),
   };
 
+  useGameLoop((delta) => {
+    if (!paused.current) {
+      clock.current += delta;
+      decayJuice(delta);
+      match.tick(clock.current);
+      match.drainEvents().forEach(handleEvent);
+      comboBeats(clock.current);
+      neutralCues(clock.current);
+      if (match.phase === 'matchResult' && !finished.current) {
+        finished.current = true;
+        onFinish(match, { runId, hintsUsed: hintsUsed.current });
+      }
+    }
+    setFrame((n) => n + 1);
+  }, match);
+  usePadKeys(buttonLayout, padInput);
+  useInterruption(pause, match);
+
   const now = clock.current;
-  const inHitStop = !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null;
-  const visualNow = inHitStop ? hitStopFrozenNow.current! : now;
   const elapsed = now - match.phaseStartedAt;
   const { phase, slot, task } = match;
   // A pause that drops an exchange also enters `resume`, without a slot: the last decision belongs to an earlier one.
@@ -401,7 +328,7 @@ export function GameScreen({
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? match.roundLengthMs : match.roundEndsAt - now;
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
 
-  const rawView = stageView(match, visualNow);
+  const rawView = stageView(match, visualNow());
   const u = match.upcomingTask;
   const inWindup = u !== null && u.windupMs > 0 && now >= u.at - u.windupMs && now < u.at;
   const inReaction =
@@ -446,11 +373,6 @@ export function GameScreen({
     keiseiFeedback?.result === 'hit' ? pulseFrom(keiseiFeedback.at) : 0,
     read && phase === 'result' ? pulseFrom(match.phaseStartedAt) : 0,
   );
-
-  // Smooth multi-frequency sin trauma² camera shake.
-  const t2 = reducedMotion ? 0 : trauma.current * trauma.current;
-  const shakeX = t2 * (Math.sin(now * 0.072) * 12 + Math.sin(now * 0.121) * 5);
-  const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
 
   const assist = assistFor(match.level);
   const showHints = hintsOn && match.level.id === 'intro';
@@ -669,19 +591,7 @@ export function GameScreen({
         </button>
       </div>
 
-      <Stage
-        view={view}
-        scale={scale}
-        now={reducedMotion ? 0 : visualNow}
-        realNow={reducedMotion ? 0 : now}
-        impact={reducedMotion ? 0 : impact}
-        shakeX={shakeX}
-        shakeY={shakeY}
-        flashAlpha={reducedMotion ? 0 : flashState.current.alpha}
-        flashColor={flashState.current.color}
-        hitStopTarget={inHitStop ? hitStopTargetRef.current : null}
-        issenAlpha={reducedMotion ? 0 : issenAlphaRef.current}
-      />
+      <Stage view={view} scale={scale} {...stageProps(impact)} />
 
       {view.preview && (
         <div className="preview-badge" style={{ opacity: view.preview.alpha }}>
@@ -982,36 +892,13 @@ export function GameScreen({
       </div>
 
       {isPaused && (
-        <div className="overlay">
-          <div className="overlay-card">
-            <span className="panel-en">GAME PAUSED</span>
-            <h2 className="overlay-title">一時停止中</h2>
-            {match.voided && <p className="overlay-warn">選択中に停止したため、この試合は無効です</p>}
-            <div className="row">
-              <button
-                className="button"
-                onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
-                  onQuit();
-                }}
-              >
-                試合をやめる
-              </button>
-              <button
-                className="button primary large"
-                autoFocus
-                onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
-                  resume();
-                }}
-              >
-                再開する
-              </button>
-            </div>
-          </div>
-        </div>
+        <PauseOverlay
+          eyebrow="GAME PAUSED"
+          quitLabel="試合をやめる"
+          warning={match.voided ? '選択中に停止したため、この試合は無効です' : undefined}
+          onQuit={onQuit}
+          onResume={resume}
+        />
       )}
     </div>
   );

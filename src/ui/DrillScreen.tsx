@@ -8,17 +8,16 @@ import { canDeal } from '../core/scheduler';
 import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
 import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
-import { keyMap } from './keyboard';
-import { observationFeedback, playScheduled, shimmyOutcomeFeedback, type HitStopTarget, type JuiceBurst } from './feedback';
+import { observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
+import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
+import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
 import { gradeMarks, percent, rivalActionLabels } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 import { VirtualStick } from './VirtualStick';
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
-const portraitQuery = '(orientation: portrait)';
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
 const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
 const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)?.label ?? id;
@@ -75,34 +74,8 @@ export function DrillScreen({
   const clock = useRef(0);
   const paused = useRef(false);
   const [isPaused, setPaused] = useState(false);
-  const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
   const [, setFrame] = useState(0);
-
-  const trauma = useRef(0);
-  const hitStopUntil = useRef(0);
-  const hitStopFrozenNow = useRef<number | null>(null);
-  const hitStopTargetRef = useRef<HitStopTarget>('foe');
-  const issenAlphaRef = useRef(0);
-  const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xffbe2e });
-
-  const addJuice = (burst: JuiceBurst) => {
-    if (reducedMotion) return;
-    trauma.current = Math.min(1, trauma.current + burst.trauma);
-    if (burst.stopMs > 0) {
-      const target = clock.current + burst.stopMs;
-      if (target >= hitStopUntil.current) {
-        hitStopUntil.current = target;
-        hitStopFrozenNow.current = clock.current;
-        hitStopTargetRef.current = burst.stopTarget;
-      }
-    }
-    if (burst.flashColor !== undefined && (burst.flashAlpha ?? 0) > flashState.current.alpha) {
-      flashState.current = { alpha: burst.flashAlpha ?? 0, color: burst.flashColor };
-    }
-    if (burst.issen) {
-      issenAlphaRef.current = 1;
-    }
-  };
+  const { addJuice, decayJuice, resetJuice, visualNow, stageProps } = useStageJuice(clock);
 
   const handleEvent = (event: DrillEvent) => {
     if (event.type === 'shimmyBait') {
@@ -145,69 +118,54 @@ export function DrillScreen({
     setPaused(false);
   };
 
+  const padInput: PadInput = {
+    held: (control) => drill.gate.held(control),
+    onPress: (control) => {
+      if (paused.current) return;
+      drill.press(control, clock.current);
+      drill.drainEvents().forEach(handleEvent);
+    },
+    onRelease: (control) => drill.release(control),
+  };
+
+  const running = stage === 'running';
+  // Before the hooks below: `useInterruption` may pause the new run at once.
   useEffect(() => {
-    if (stage !== 'running') return;
+    if (!running) return;
     paused.current = false;
     setPaused(false);
     clock.current = 0;
-    trauma.current = 0;
-    hitStopUntil.current = 0;
-    hitStopFrozenNow.current = null;
-    issenAlphaRef.current = 0;
-    flashState.current = { alpha: 0, color: 0xffbe2e };
-
-    let frame = 0;
-    let last: number | null = null;
-    const loop = (stamp: number) => {
-      const delta = last === null ? 0 : Math.min(stamp - last, 100);
-      last = stamp;
+    resetJuice();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drill, running]);
+  useGameLoop(
+    (delta) => {
       if (!paused.current) {
         clock.current += delta;
-        trauma.current = Math.max(0, trauma.current - delta * 0.0024);
-        flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.002);
-        issenAlphaRef.current = Math.max(0, issenAlphaRef.current - delta * 0.0055);
+        decayJuice(delta);
         drill.tick(clock.current);
         drill.drainEvents().forEach(handleEvent);
       }
       setFrame((n) => n + 1);
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-
-    const portrait = window.matchMedia(portraitQuery);
-    const onHidden = () => document.hidden && pause();
-    const onPortrait = () => portrait.matches && pause();
-    const onBlur = () => pause();
-    const onKey = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (!control || e.repeat || paused.current) return;
-      unlockAudio();
-      drill.press(control, clock.current);
-      drill.drainEvents().forEach(handleEvent);
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (control) drill.release(control);
-    };
-    onPortrait();
-    document.addEventListener('visibilitychange', onHidden);
-    window.addEventListener('blur', onBlur);
-    portrait.addEventListener('change', onPortrait);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('blur', onBlur);
-      portrait.removeEventListener('change', onPortrait);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drill, stage]);
+    },
+    drill,
+    running,
+  );
+  usePadKeys(
+    buttonLayout,
+    {
+      ...padInput,
+      onPress: (control) => {
+        if (!paused.current) unlockAudio();
+        padInput.onPress(control);
+      },
+    },
+    running,
+  );
+  useInterruption(pause, drill, running);
 
   // Only a finished run is a record; the summary is recomputed on every frame, the save happens once.
-  const done = stage === 'running' && drill.phase === 'done';
+  const done = running && drill.phase === 'done';
   useEffect(() => {
     if (!done) return;
     recordDrill(window.localStorage, {
@@ -377,19 +335,7 @@ export function DrillScreen({
     );
   }
 
-  const padInput: PadInput = {
-    held: (control) => drill.gate.held(control),
-    onPress: (control) => {
-      if (paused.current) return;
-      drill.press(control, clock.current);
-      drill.drainEvents().forEach(handleEvent);
-    },
-    onRelease: (control) => drill.release(control),
-  };
-
   const now = clock.current;
-  const inHitStop = !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null;
-  const visualNow = inHitStop ? hitStopFrozenNow.current! : now;
   const elapsed = Math.max(0, now - drill.phaseStartedAt);
   const { phase, slot } = drill;
   const record = phase === 'result' ? drill.lastRecord() : undefined;
@@ -399,10 +345,7 @@ export function DrillScreen({
   const promptLimit = drill.promptLimitMs();
   const promptRatio = Math.max(0, Math.min(1, 1 - elapsed / Math.max(1, promptLimit)));
 
-  const view = drillStageView(drill, visualNow);
-  const t2 = reducedMotion ? 0 : trauma.current * trauma.current;
-  const shakeX = t2 * (Math.sin(now * 0.072) * 12 + Math.sin(now * 0.121) * 5);
-  const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
+  const view = drillStageView(drill, visualNow());
   const impact = phase === 'result' && record?.correct ? Math.max(0, 1 - elapsed / 260) : 0;
 
   const isPrompt = phase === 'prompt';
@@ -417,19 +360,7 @@ export function DrillScreen({
 
   return (
     <div className="screen arena-backdrop drill-screen">
-      <Stage
-        view={view}
-        scale={scale}
-        now={reducedMotion ? 0 : visualNow}
-        realNow={reducedMotion ? 0 : now}
-        impact={reducedMotion ? 0 : impact}
-        shakeX={shakeX}
-        shakeY={shakeY}
-        hitStopTarget={inHitStop ? hitStopTargetRef.current : null}
-        flashAlpha={reducedMotion ? 0 : flashState.current.alpha}
-        flashColor={flashState.current.color}
-        issenAlpha={reducedMotion ? 0 : issenAlphaRef.current}
-      />
+      <Stage view={view} scale={scale} {...stageProps(impact)} />
 
       {/* Top compact Drill HUD */}
       <div className="drill-hud">
@@ -818,35 +749,7 @@ export function DrillScreen({
       )}
 
       {isPaused && (
-        <div className="overlay">
-          <div className="overlay-card">
-            <span className="panel-en">DRILL PAUSED</span>
-            <h2 className="overlay-title">一時停止中</h2>
-            <div className="row">
-              <button
-                className="button"
-                onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
-                  onQuit();
-                }}
-              >
-                ドリルをやめる
-              </button>
-              <button
-                className="button primary large"
-                autoFocus
-                onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
-                  resume();
-                }}
-              >
-                再開する
-              </button>
-            </div>
-          </div>
-        </div>
+        <PauseOverlay eyebrow="DRILL PAUSED" quitLabel="ドリルをやめる" onQuit={onQuit} onResume={resume} />
       )}
     </div>
   );
