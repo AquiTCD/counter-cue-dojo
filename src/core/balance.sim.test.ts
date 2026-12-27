@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Match, timing, type MatchConfig } from './match';
 import type { TaskKind } from './neutral';
-import type { OptionId, Grade } from './types';
+import type { OptionId } from './types';
 import { sf6 } from '../packs/sf6';
 import { summarize } from './summary';
 import { mulberry32, type Rng, type Tempo } from './scheduler';
@@ -18,9 +18,10 @@ import { mulberry32, type Rng, type Tempo } from './scheduler';
  *    visual reaction time, on the premise that a wind-up is an anticipated, familiar shape rather
  *    than a cold stimulus).
  *  - casual: mean 340ms, sd 90ms, floored at 180ms — someone who hasn't trained the read yet.
- * Both use the same "remembers what worked" offense strategy: default to the safe 'meaty' option
- * until a slot has at least one recorded outcome, then re-use whichever option scored best so far
- * for that slot (ties broken toward the option tried least, to keep exploring).
+ * Offense strategy is separate from reaction skill. 'evidence' picks among `match.slotAdvice`, i.e.
+ * only what a player could deduce from the reactions seen so far. 'spam' always presses meaty and is
+ * the negative control: read rate must not reward it. 'evidence' has perfect memory, so it is an
+ * upper bound that checks the game's advice and verdicts agree, not a measure of difficulty.
  */
 
 interface ReactionProfile {
@@ -47,13 +48,14 @@ function reactionDelay(rng: Rng, profile: ReactionProfile): number {
   return Math.max(profile.floorMs, profile.meanMs + gaussian(rng) * profile.sdMs);
 }
 
-const gradeScore: Record<Grade, number> = { big: 2, gain: 1, none: 0, loss: -1 };
+type Strategy = 'evidence' | 'spam';
 
 function runBot(
   levelId: string,
   tempo: Tempo,
   seed: number,
   profile: ReactionProfile,
+  strategy: Strategy,
 ): { neutralHits: number; neutralMisses: number; readRate: number | null; neutralRate: number | null } {
   const config: MatchConfig = { levelId, rounds: 2, tempo, seed };
   const match = new Match(sf6, config, 0);
@@ -70,30 +72,10 @@ function runBot(
   let pendingDecideAt: number | null = null;
   let pendingDecideOption: OptionId | null = null;
   let pendingShimmyAt: number | null = null;
-  const history: Record<string, { option: OptionId; score: number }[]> = {};
-
-  const bestOptionFor = (slotId: string): OptionId => {
-    const tried = history[slotId];
-    if (!tried || tried.length === 0) return 'meaty';
-    const byOption = new Map<OptionId, { sum: number; n: number }>();
-    for (const { option, score } of tried) {
-      const acc = byOption.get(option) ?? { sum: 0, n: 0 };
-      acc.sum += score;
-      acc.n += 1;
-      byOption.set(option, acc);
-    }
-    let best: OptionId = tried[0]!.option;
-    let bestAvg = -Infinity;
-    let bestN = Infinity;
-    for (const [option, { sum, n }] of byOption) {
-      const avg = sum / n;
-      if (avg > bestAvg || (avg === bestAvg && n < bestN)) {
-        best = option;
-        bestAvg = avg;
-        bestN = n;
-      }
-    }
-    return best;
+  const pickOption = (slotId: string): OptionId => {
+    if (strategy === 'spam') return 'meaty';
+    const advised = match.slotAdvice(slotId);
+    return advised[Math.floor(botRng() * advised.length)]!;
   };
 
   for (let i = 0; i < limit && match.phase !== 'matchResult'; i++) {
@@ -156,7 +138,7 @@ function runBot(
 
     if (match.phase === 'decide') {
       if (pendingDecideAt === null && match.slot) {
-        const option = bestOptionFor(match.slot.id);
+        const option = pickOption(match.slot.id);
         pendingDecideOption = option;
         const deliberation = 150 + botRng() * 250;
         pendingDecideAt = now + deliberation;
@@ -185,13 +167,6 @@ function runBot(
         pendingShimmyAt = null;
       }
     } else {
-      if (pendingDecideAt !== null) {
-        const decision = match.decisions.at(-1);
-        if (decision && pendingDecideOption) {
-          const bucket = (history[decision.slotId] ??= []);
-          bucket.push({ option: pendingDecideOption, score: gradeScore[decision.grade ?? 'none'] });
-        }
-      }
       pendingDecideAt = null;
       pendingDecideOption = null;
       pendingShimmyAt = null;
@@ -208,13 +183,13 @@ function runBot(
   };
 }
 
-function aggregate(levelId: string, tempo: Tempo, profile: ReactionProfile, seeds: number[]) {
+function aggregate(levelId: string, tempo: Tempo, profile: ReactionProfile, seeds: number[], strategy: Strategy = 'evidence') {
   let neutralHits = 0;
   let neutralMisses = 0;
   let readSum = 0;
   let readCount = 0;
   for (const seed of seeds) {
-    const r = runBot(levelId, tempo, seed, profile);
+    const r = runBot(levelId, tempo, seed, profile, strategy);
     neutralHits += r.neutralHits;
     neutralMisses += r.neutralMisses;
     if (r.readRate !== null) {
@@ -254,6 +229,14 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
     const fast = aggregate('middle', 'fast', reasonable, seeds);
     console.log('[balance] middle/fast casual vs reasonable:', { slow, fast });
     expect(slow.neutralRate!).toBeLessThan(fast.neutralRate!);
+  });
+
+  test.each(levels)('%s: spamming meaty earns a far lower read rate than following the evidence', (levelId) => {
+    const spam = aggregate(levelId, 'fast', reasonable, seeds, 'spam');
+    const evidence = aggregate(levelId, 'fast', reasonable, seeds);
+    console.log(`[balance] ${levelId} spam vs evidence:`, { spam: spam.readRate, evidence: evidence.readRate });
+    expect(evidence.readRate!).toBeGreaterThan(0.9);
+    expect(spam.readRate!).toBeLessThan(0.3);
   });
 
   test('expert is harder to read than advanced for the same bot (more erratic habit mix works)', () => {
