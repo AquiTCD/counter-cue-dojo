@@ -1,6 +1,6 @@
 import type { Drill, DrillRecord } from '../../core/drill';
 import type { Verdict } from '../../core/judge';
-import { timing, type Decision, type Match } from '../../core/match';
+import { cutInMs, timing, type Decision, type Match } from '../../core/match';
 import { heavyPokeStartupMs, heavyPokeWhiffLockMs, keiseiWhiffLockMs, taskLimits } from '../../core/neutral';
 import type { Slot } from '../../core/types';
 import { scenes, slotPoses, type Pose } from '../scenes';
@@ -1060,8 +1060,8 @@ export function stageView(match: MatchStageInput, now: number): StageView {
     //  - antiairDash: dash in cleanly to a knocked-down foe (NO combo strikes)
     //  - sweepCombo: 3-hit combo finishing with low sweep knockdown into oki (slot A)
     //  - guardString: 3-hit blockstring into blue shield guard advantage (slot B)
-    const p = clamp01((now - match.phaseStartedAt) / timing.cutIn);
     const kind = match.cutInKind ?? (slot.id === 'B' ? 'guardString' : 'sweepCombo');
+    const p = clamp01((now - match.phaseStartedAt) / cutInMs(kind));
     const targetFoePose = slotPoses[slot.id]!;
 
     if (kind === 'antiairDash') {
@@ -1147,9 +1147,9 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         speedlines = 0.3 * (1 - q);
         darkness = 0.42 + (0.18 - 0.42) * q;
       }
-    } else if (p < 0.22) {
+    } else if (p < 0.142) {
       // sweepCombo Hit 1: dash-in light jab
-      const q = p / 0.22;
+      const q = p / 0.142;
       const ease = easeOutCubic(q);
       const curMeX = baseMeX + (218 - baseMeX) * ease;
       const afterimages: FighterAfterimage[] = [];
@@ -1182,9 +1182,9 @@ export function stageView(match: MatchStageInput, now: number): StageView {
         vfx.push({ kind: 'thrust', x: curMeX + 26, y: -102, length: 96, dir: 1, color: cyanColor, progress: sp });
         vfx.push({ kind: 'impact', x: (curMeX + foe.x) * 0.5 + 12, y: -102, color: cyanColor, progress: sp });
       }
-    } else if (p < 0.4) {
+    } else if (p < 0.25) {
       // sweepCombo Hit 2: stepping heavy cross / mid strike
-      const q = (p - 0.22) / 0.18;
+      const q = (p - 0.142) / 0.108;
       const ease = easeOutCubic(q);
       const curMeX = 218 + 16 * ease;
       me = {
@@ -1198,64 +1198,49 @@ export function stageView(match: MatchStageInput, now: number): StageView {
       foeHitFlash = q < 0.38 ? 1 - q / 0.38 : 0;
       vfx.push({ kind: 'slash', x: curMeX + 28, y: -102, radius: 92, dir: 1, color: goldColor, progress: q, heavy: true });
       vfx.push({ kind: 'impact', x: (curMeX + foe.x) * 0.5 + 14, y: -102, color: goldColor, progress: q, big: true });
-    } else if (p < 0.84) {
-      // sweepCombo Hit 3: throw-like floating parabolic knockdown arc + soft settle bounce
-      const q = (p - 0.4) / 0.44;
+    } else if (p < 0.875) {
+      // sweepCombo Hit 3: the sweep lifts the foe, who floats over, lands and settles
+      const q = (p - 0.25) / 0.625;
       const curMeX = 234 + easeOutCubic(q) * 18;
+      const struck = clamp01(q / 0.35);
       me = {
         ...defaultFighter('sweep', curMeX),
         aura: 0.92 * (1 - q * 0.35),
         auraColor: crimsonColor,
       };
-      const curFoeX =
-        q < 0.62
-          ? 328 + easeOutCubic(q / 0.62) * 76
-          : 404 + easeOutCubic((q - 0.62) / 0.38) * 16;
-      const bounceY =
-        q < 0.62
-          ? -Math.sin((q / 0.62) * Math.PI) * 92
-          : -Math.sin(((q - 0.62) / 0.38) * Math.PI) * 32;
-      const slamming = q >= 0.59 && q < 0.68;
+      const landAt = 0.68;
+      const flight = clamp01(q / landAt);
+      const bounce = clamp01((q - landAt) / 0.18);
+      const curFoeX = flight < 1 ? 328 + flight * 80 : 408 + easeOutCubic(bounce) * 12;
+      const lift = flight < 1 ? -Math.sin(flight * Math.PI) * 124 : -Math.sin(bounce * Math.PI) * 22;
+      const slamming = q >= landAt && q < landAt + 0.08;
+      const lying = flight >= 0.86;
       foe = {
-        ...defaultFighter(q >= 0.1 ? targetFoePose : 'reel', curFoeX),
-        y: bounceY,
-        rotation: q < 0.62 ? (q / 0.62) * 0.58 : 0,
+        ...defaultFighter(lying ? targetFoePose : 'reel', curFoeX),
+        y: lift,
+        rotation: lying ? 0 : flight * 1.05,
         scaleX: slamming ? 1.12 : 1,
         scaleY: slamming ? 0.86 : 1,
-        shadowScale: Math.max(0.52, 1 + bounceY / 160),
+        shadowScale: Math.max(0.45, 1 + lift / 200),
       };
-      if (q >= 0.58) {
-        const bp = clamp01((q - 0.58) / 0.42);
+      if (q >= landAt) {
+        const bp = clamp01((q - landAt) / (1 - landAt));
         vfx.push({ kind: 'ring', x: curFoeX, y: -6, radius: 98, color: crimsonColor, progress: bp });
         vfx.push({ kind: 'ring', x: curFoeX, y: -8, radius: 72, color: goldColor, progress: bp });
         vfx.push({ kind: 'dust', x: curFoeX + 18, y: 0, dir: 1, progress: bp });
+        vfx.push({ kind: 'dust', x: curFoeX - 10, y: 0, dir: -1, progress: bp });
       }
-      speedlines = 0.96 * (1 - q * 0.2);
+      speedlines = 0.96 * (1 - q * 0.45);
       darkness = 0.56;
-      foeHitFlash = q < 0.24 ? 1 - q / 0.24 : 0;
-      vfx.push({ kind: 'screenSlash', y: -44, angle: 0.06, color: crimsonColor, progress: q });
-      vfx.push({
-        kind: 'slash',
-        x: curMeX + 30,
-        y: -40,
-        radius: 96,
-        dir: 1,
-        color: crimsonColor,
-        progress: q,
-        heavy: true,
-      });
-      vfx.push({
-        kind: 'impact',
-        x: (curMeX + curFoeX) * 0.5 + 14,
-        y: -44,
-        color: goldColor,
-        progress: q,
-        big: true,
-      });
-      vfx.push({ kind: 'dust', x: curFoeX - 10, y: 0, dir: -1, progress: q });
+      foeHitFlash = q < 0.14 ? 1 - q / 0.14 : 0;
+      if (struck < 1) {
+        vfx.push({ kind: 'screenSlash', y: -44, angle: 0.06, color: crimsonColor, progress: struck });
+        vfx.push({ kind: 'slash', x: curMeX + 30, y: -40, radius: 96, dir: 1, color: crimsonColor, progress: struck, heavy: true });
+        vfx.push({ kind: 'impact', x: (curMeX + curFoeX) * 0.5 + 14, y: -44, color: goldColor, progress: struck, big: true });
+      }
     } else {
       // Phase 4: P1 dashes forward into oki standoff while foe lies flat with pulsing DOWN ring
-      const q = easeInOutQuad((p - 0.84) / 0.16);
+      const q = easeInOutQuad((p - 0.875) / 0.125);
       const curMeX = 252 + (300 - 252) * q;
       const step: StagePose = q < 0.78 ? (Math.floor((now - match.phaseStartedAt) / 70) % 2 === 0 ? 'walk-1' : 'walk-2') : 'stand';
       const afterimages: FighterAfterimage[] = [];

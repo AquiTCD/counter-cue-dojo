@@ -81,7 +81,7 @@ export function comboCutInSounds(kind: CutInKind): ScheduledSound[] {
     { sound: 'poke', delaySec: 0.08, rate: 1.04 },
     { sound: 'hit', delaySec: 0.2, rate: 1.08 },
     { sound: 'bright', delaySec: 0.34, gain: 0.72 },
-    { sound: 'throwSlam', delaySec: 0.48 },
+    { sound: 'throwSlam', delaySec: 0.8 },
   ];
 }
 

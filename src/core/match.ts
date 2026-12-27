@@ -30,6 +30,8 @@ export const timing = {
   roundStart: 1500,
   round: 90_000,
   cutIn: 760,
+  /** The knockdown combo runs longer, so the foe is seen floating before it lands. */
+  sweepCutIn: 1200,
   /** Lets a reaction aimed at the neutral task land before choices are accepted. */
   afterTask: 700,
   decide: 1800,
@@ -55,6 +57,8 @@ export type CutInKind = 'antiairDash' | 'sweepCombo' | 'guardString';
 
 /** All neutral task counters route to Slot A (knockdown oki). */
 const routeSlot: Record<TaskKind, string> = { jump: 'A', rush: 'A', whiff: 'A' };
+export const cutInMs = (kind: CutInKind | null): number => (kind === 'sweepCombo' ? timing.sweepCutIn : timing.cutIn);
+
 const routeCutIn: Record<TaskKind, CutInKind> = {
   jump: 'antiairDash',
   rush: 'sweepCombo',
@@ -745,7 +749,7 @@ export class Match {
     this.whiffLockUntil = -Infinity;
     this.whiffLockDurationMs = 0;
     this.pendingHeavyPoke = null;
-    this.decideFrom = Math.max(now + timing.cutIn, this.taskShownAt + timing.afterTask);
+    this.decideFrom = Math.max(now + cutInMs(kind), this.taskShownAt + timing.afterTask);
     this.enter('cutIn', now);
     this.events.push({ type: 'cutIn' });
   }
