@@ -2396,16 +2396,17 @@ button {
   font-weight: 700;
 }
 
+/* Judgement colours stay clear of the slot colours (shu for 起, ai for 守). */
 .chip.read {
-  background: linear-gradient(165deg, var(--shu-bright), var(--shu));
-  color: #fff8eb;
-  box-shadow: 0 0 8px rgb(212 42 30 / 55%);
+  background: linear-gradient(165deg, var(--gold-bright), var(--gold));
+  color: var(--lacquer);
+  box-shadow: 0 0 8px rgb(232 184 75 / 55%);
 }
 
 .chip.safe {
-  background: linear-gradient(165deg, var(--ai-bright), var(--ai));
-  color: #fff8eb;
-  box-shadow: 0 0 8px rgb(92 164 230 / 45%);
+  background: var(--jade);
+  color: var(--lacquer);
+  box-shadow: 0 0 8px rgb(46 184 114 / 45%);
 }
 
 .result-foot {
@@ -2467,11 +2468,11 @@ button {
 }
 
 .legend-dot.read {
-  background: var(--shu);
+  background: var(--gold);
 }
 
 .legend-dot.safe {
-  background: var(--ai-bright);
+  background: var(--jade);
 }
 
 .legend-dot.other {

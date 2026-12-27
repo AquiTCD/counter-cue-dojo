@@ -568,7 +568,7 @@ export function Result(props: {
 
         <div className="result-foot">
           <p className="legend">
-            <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全{' '}
+            色は判断の良さ <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全{' '}
             <span className="legend-dot other" /> その他
           </p>
           <div className="row">
