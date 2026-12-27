@@ -21,6 +21,7 @@ import {
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
+import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 import { VirtualStick } from './VirtualStick';
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
@@ -772,25 +773,7 @@ export function GameScreen({
         </div>
       )}
 
-      {shimmyPrompt && (
-        <div className="shimmy-confirm-bar" role="status">
-          <span className="shimmy-confirm-text">
-            {shimmyPrompt.observation === 'parryWhiff'
-              ? 'パリィ空振り！ → 投でパニカン！'
-              : shimmyPrompt.observation === 'reversalWhiff'
-                ? '無敵をガード！ → 強で確反！'
-                : '投げスカり！ → 強で確反！'}
-          </span>
-          <div className="limit-track">
-            <div
-              className="limit-fill"
-              style={{
-                width: `${Math.max(0, Math.min(1, (shimmyPrompt.deadlineAt - now) / Math.max(1, shimmyPrompt.deadlineAt - shimmyPrompt.startedAt))) * 100}%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
+      {shimmyPrompt && <ShimmyConfirmBar prompt={shimmyPrompt} now={now} />}
 
       {rivalStamp && (
         <div className={`rival-callout tone-${rivalStamp.tone}`} role="status">

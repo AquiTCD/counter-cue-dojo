@@ -13,6 +13,7 @@ import { observationFeedback, playScheduled, shimmyOutcomeFeedback, type HitStop
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
 import { gradeMarks, percent, rivalActionLabels } from './text';
+import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 import { VirtualStick } from './VirtualStick';
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
@@ -547,24 +548,7 @@ export function DrillScreen({
       )}
 
       {/* Shimmy Punish Confirm Bar */}
-      {shimmyPrompt && (
-        <div className="shimmy-confirm-bar" role="status">
-          <span className="shimmy-confirm-text">
-            {shimmyPrompt.observation === 'parryWhiff'
-              ? 'パリィ空振り！ → 投でパニカン！'
-              : shimmyPrompt.observation === 'reversalWhiff'
-                ? '無敵をガード！ → 強で確反！'
-                : '投げスカり！ → 強で確反！'}
-          </span>
-          <div className="shimmy-bar">
-            <i
-              style={{
-                width: `${Math.max(0, Math.min(1, (shimmyPrompt.deadlineAt - now) / Math.max(1, shimmyPrompt.deadlineAt - shimmyPrompt.startedAt))) * 100}%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
+      {shimmyPrompt && <ShimmyConfirmBar prompt={shimmyPrompt} now={now} />}
 
       {/* Result Editorial Matchup Card — always shows opponent text & coach on miss in Drill */}
       {phase === 'result' && record && (() => {
