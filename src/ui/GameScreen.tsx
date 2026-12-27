@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { bestOptions } from '../core/judge';
+import { bestOptions, habitsShowing } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import { keiseiReach, type TaskKind } from '../core/neutral';
 import { assistFor, type OptionId } from '../core/types';
@@ -495,21 +495,24 @@ export function GameScreen({
         <span className="banner-ja">第{roundKanji[match.round] ?? match.round}戦</span>
         {showScout && (
           <div className="scout-card" role="status">
-            <span className="scout-title">事前偵察（重ね打撃への初動反応）</span>
+            <span className="scout-title">相手の癖（複数ならどれか1つ）</span>
             <div className="scout-rows">
               {match.slots.map((s) => {
                 const seen = match.scout[s.id];
-                const rival = seen ? rivalActionLabels[seen.observation] : null;
+                const habits = seen ? habitsShowing(sf6, match.level, seen.option, seen.observation) : [];
                 return (
                   <div key={s.id} className="scout-row">
                     <span className="seal small scout-seal" style={{ background: s.color }}>
                       {s.kanji}
                     </span>
                     <span className="scout-slot">{s.label}</span>
-                    <span className="scout-arrow">{seen ? `${optionLabel(seen.option)} →` : ''}</span>
-                    <strong className={`scout-obs tone-${rival?.tone ?? 'guard'}`}>
-                      {rival?.short ?? (seen ? observationLabels[seen.observation] : '')}
-                    </strong>
+                    <span className="scout-habits">
+                      {habits.map((id) => (
+                        <strong key={id} className="scout-habit">
+                          {sf6.habits.find((h) => h.id === id)?.label ?? id}
+                        </strong>
+                      ))}
+                    </span>
                   </div>
                 );
               })}

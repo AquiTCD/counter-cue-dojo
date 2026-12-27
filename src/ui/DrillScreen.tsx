@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Drill, drillPresets, type DrillEvent, type DrillMode, type DrillPresetId } from '../core/drill';
-import { bestOptions } from '../core/judge';
+import { bestOptions, habitsShowing } from '../core/judge';
 import type { OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
@@ -469,23 +469,26 @@ export function DrillScreen({
       {phase === 'scout' && mode === 'memory' && (
         <div className="banner with-scout">
           <span className="banner-en">記憶連戦</span>
-          <span className="banner-ja">事前偵察</span>
+          <span className="banner-ja">開始前</span>
           <div className="scout-card" role="status">
-            <span className="scout-title">重ね打撃への初動反応を覚えろ</span>
+            <span className="scout-title">相手の癖（複数ならどれか1つ）</span>
             <div className="scout-rows">
               {drill.slots.map((s) => {
                 const seen = drill.scout[s.id];
-                const rival = seen ? rivalActionLabels[seen.observation] : null;
+                const habits = seen ? habitsShowing(sf6, drill.level, seen.option, seen.observation) : [];
                 return (
                   <div key={s.id} className="scout-row">
                     <span className="seal small scout-seal" style={{ background: s.color }}>
                       {s.kanji}
                     </span>
                     <span className="scout-slot">{s.label}</span>
-                    <span className="scout-arrow">{seen ? `${optionLabel(seen.option)} →` : ''}</span>
-                    <strong className={`scout-obs tone-${rival?.tone ?? 'guard'}`}>
-                      {rival?.short ?? (seen ? observationLabels[seen.observation] : '')}
-                    </strong>
+                    <span className="scout-habits">
+                      {habits.map((id) => (
+                        <strong key={id} className="scout-habit">
+                          {sf6.habits.find((h) => h.id === id)?.label ?? id}
+                        </strong>
+                      ))}
+                    </span>
                   </div>
                 );
               })}

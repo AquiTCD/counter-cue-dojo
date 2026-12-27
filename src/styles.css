@@ -1896,25 +1896,18 @@ button {
   text-align: left;
 }
 
-.scout-arrow {
-  color: var(--washi-muted);
-  font-size: 12px;
+.scout-habits {
+  display: flex;
+  gap: 4px;
 }
 
-.scout-obs.tone-danger {
-  color: #ff9c8e;
-}
-
-.scout-obs.tone-guard {
-  color: #b8dcff;
-}
-
-.scout-obs.tone-whiff {
+.scout-habit {
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid rgb(232 184 75 / 55%);
+  background: rgb(107 75 19 / 45%);
   color: var(--gold-bright);
-}
-
-.scout-obs.tone-parry {
-  color: #d8f0ff;
 }
 
 .scout-hint {

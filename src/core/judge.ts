@@ -17,6 +17,13 @@ export function cellOf(pack: Pack, habitId: string, option: OptionId): Cell {
   return cell;
 }
 
+/** Habits of the level that would answer `option` with this observation, in the pack's order. */
+export function habitsShowing(pack: Pack, level: Level, option: OptionId, observation: Cell['observation']): string[] {
+  return pack.habits
+    .map((habit) => habit.id)
+    .filter((id) => id in level.habitWeights && cellOf(pack, id, option).observation === observation);
+}
+
 /** Habits of the level that agree with everything seen in one slot. */
 export function candidates(pack: Pack, level: Level, history: readonly Observed[]): string[] {
   return Object.keys(level.habitWeights).filter((habit) =>
