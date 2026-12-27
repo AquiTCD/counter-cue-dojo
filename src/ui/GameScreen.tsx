@@ -2,12 +2,15 @@ import { useRef, useState, type ReactNode } from 'react';
 import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import type { TaskKind } from '../core/neutral';
-import { assistFor, type OptionId } from '../core/types';
+import { assistFor } from '../core/types';
 import type { Control } from '../input/gate';
-import { observationLabels, sf6 } from '../packs/sf6';
+import { sf6 } from '../packs/sf6';
 import { newRunId, type ButtonLayout, type ControlScheme } from '../storage';
-import { AttackPad, PadButton, type PadInput } from './AttackPad';
+import type { PadInput } from './AttackPad';
 import { play, uiSound, unlockAudio } from './audio';
+import { ControlPad } from './ControlPad';
+import { habitLabel, LearningStrip, MatchupCard, optionLabel, ScoutRows } from './exchange';
+import { exchangeFaces } from './exchangeFaces';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback, streakPitch } from './feedback';
 import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
@@ -15,7 +18,6 @@ import { stageView } from './pixi/stageView';
 import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
 import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
-import { VirtualStick } from './VirtualStick';
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
 const taskEnglish: Record<TaskKind, string> = { jump: 'JUMP', rush: 'RUSH', whiff: 'WHIFF' };
@@ -28,7 +30,6 @@ const levelBadges: Record<string, string> = {
 };
 const slotEnglish: Record<string, string> = { A: '起・起き攻め', B: '守・ガード有利' };
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
-const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
 
 export interface MatchRun {
   runId: string;
@@ -323,7 +324,6 @@ export function GameScreen({
   const decision = slot !== null && (phase === 'result' || phase === 'resume') ? match.lastDecision() : undefined;
   const interrupted =
     slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
-  const hasDelayed = match.level.optionIds.includes('delayed');
   const read = decision?.verdict === 'read';
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? match.roundLengthMs : match.roundEndsAt - now;
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
@@ -376,7 +376,6 @@ export function GameScreen({
 
   const assist = assistFor(match.level);
   const showHints = hintsOn && match.level.id === 'intro';
-  const slotHistory = slot ? match.slotHistory(slot.id) : [];
   const shimmyPrompt = phase === 'shimmyConfirm' ? match.shimmyPrompt : null;
   const showLearningStrip =
     phase === 'decide' && slot !== null && !decision && !shimmyPrompt && assist.showHistoryStrip && hintsOn;
@@ -393,14 +392,10 @@ export function GameScreen({
       if (control === 'light') return task.kind === 'rush';
       return false;
     }
-    if (offenseLit && !offenseOutOfGauge) return control === 'offense';
+    // The chase button glows by itself, hints or not.
     // No attack lights up for range: judging the distance is the player's job, for both pokes alike.
     return false;
   };
-  const decideDims: Control[] = hasDelayed
-    ? ['up', 'down', 'forward', 'offense']
-    : ['up', 'down', 'heavy', 'forward', 'offense'];
-  const shimmyDims: Control[] = ['up', 'down', 'back', 'forward', 'light', 'offense'];
   const rivalStampKey = shimmyPrompt?.observation ?? null;
   const rivalStamp = rivalStampKey ? rivalActionLabels[rivalStampKey] ?? null : null;
 
@@ -431,21 +426,7 @@ export function GameScreen({
         {showScout && (
           <div className="scout-card with-guide" role="status">
             <span className="scout-title">相手の癖</span>
-            <div className="scout-rows">
-              {match.slots.map((s) => {
-                const seen = match.scout[s.id];
-                const habit = sf6.habits.find((h) => h.id === seen?.habit);
-                return (
-                  <div key={s.id} className="scout-row">
-                    <span className="seal small scout-seal" style={{ background: s.color }}>
-                      {s.kanji}
-                    </span>
-                    <span className="scout-slot">{s.label}</span>
-                    <strong className="scout-habit">{habit?.label}</strong>
-                  </div>
-                );
-              })}
-            </div>
+            <ScoutRows slots={match.slots} scout={match.scout} />
             <NeutralGuide />
             <button
               className="button primary scout-start"
@@ -657,24 +638,7 @@ export function GameScreen({
         </div>
       )}
 
-      {showLearningStrip && slot && (
-        <div className="learning-strip" role="status">
-          {slotHistory.length === 0 ? (
-            <span>初見：まずは反応を見よう</span>
-          ) : (
-            slotHistory.at(-1)!.habit ? (
-              // Still only what the briefing said: nothing has been tried yet.
-              <span>相手の癖：{sf6.habits.find((h) => h.id === slotHistory.at(-1)!.habit)?.label}</span>
-            ) : (
-              <span>
-                前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
-                {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
-                  observationLabels[slotHistory.at(-1)!.observation]}
-              </span>
-            )
-          )}
-        </div>
-      )}
+      {showLearningStrip && slot && <LearningStrip last={match.slotHistory(slot.id).at(-1)} />}
 
       {shimmyPrompt && <ShimmyConfirmBar prompt={shimmyPrompt} now={now} />}
 
@@ -699,13 +663,9 @@ export function GameScreen({
       )}
 
       {decision && (() => {
-        const rival = decision.observation ? rivalActionLabels[decision.observation] ?? null : null;
-        const myAction = decision.option ? optionLabel(decision.option) : '時間切れ';
-        const foeAction = rival?.short ?? (decision.observation ? observationLabels[decision.observation] : '―');
         const foeTextRevealed =
           assist.foeTextMode === 'immediate' ||
           (assist.foeTextMode === 'delayed' && now - match.phaseStartedAt >= 500);
-        const foeDisplay = foeTextRevealed ? foeAction : assist.foeTextMode === 'hidden' ? '動きで判別' : '？？？';
         const effectiveGrade =
           decision.shimmyFailed || decision.verdict === 'timeout'
             ? 'loss'
@@ -719,7 +679,6 @@ export function GameScreen({
               : decision.verdict === 'miss' && effectiveGrade !== 'loss'
                 ? '最適逃し'
                 : null;
-        const trueHabitLabel = sf6.habits.find((h) => h.id === decision.habitId)?.label ?? decision.habitId;
         const trueBestLabels = bestOptions(sf6, match.level, decision.habitId).map(optionLabel).join('・');
         const showCoach =
           !decision.shimmyFailed &&
@@ -732,19 +691,11 @@ export function GameScreen({
               : false);
         return (
           <div className="result-editorial" role="status" key={match.decisions.length}>
-            <div className="matchup-card">
-              <div className="matchup-side me">
-                <span className="matchup-eyebrow">己</span>
-                <strong className="matchup-move">{myAction}</strong>
-              </div>
-              <span className="matchup-x" aria-hidden="true">
-                ×
-              </span>
-              <div className={`matchup-side foe tone-${rival?.tone ?? 'guard'}`}>
-                <span className="matchup-eyebrow">敵</span>
-                <strong className={`matchup-move ${foeTextRevealed ? '' : 'masked'}`}>{foeDisplay}</strong>
-              </div>
-            </div>
+            <MatchupCard
+              option={decision.option}
+              observation={decision.observation}
+              mask={foeTextRevealed ? undefined : assist.foeTextMode === 'hidden' ? '動きで判別' : '？？？'}
+            />
             <div className={`grade-stamp grade-${effectiveGrade}`}>
               <span className="grade-symbol">{gradeMarks[effectiveGrade]}</span>
             </div>
@@ -757,7 +708,7 @@ export function GameScreen({
             {showCoach && (
               <span className={`result-coach-line ${effectiveGrade === 'loss' ? 'bad' : ''}`}>
                 {assist.coachMode === 'always'
-                  ? `▶ ${trueHabitLabel}には【${trueBestLabels}】`
+                  ? `▶ ${habitLabel(decision.habitId)}には【${trueBestLabels}】`
                   : `最適：【${trueBestLabels}】`}
               </span>
             )}
@@ -766,125 +717,22 @@ export function GameScreen({
       })()}
       {banner}
 
-      <div className={phase === 'cutIn' ? 'controls locked' : 'controls'}>
-        {controlScheme === 'stick' ? (
-          <VirtualStick
-            onPress={padInput.onPress}
-            onRelease={padInput.onRelease}
-            dim={
-              shimmyPrompt
-                ? (['up', 'down', 'forward', 'back'] as const)
-                : phase === 'decide'
-                  ? (['up', 'down', 'forward'] as const)
-                  : []
-            }
-          />
-        ) : (
-          <div className="dpad-cluster">
-            <PadButton
-              control="back"
-              label={phase === 'decide' ? 'シミー' : '◀'}
-              name="後ろ"
-              className="pad-back"
-              extra={[
-                phase === 'decide' && 'small-label',
-                hintFor('back') && 'hint',
-                shimmyPrompt && shimmyDims.includes('back') && 'dim',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              sub={phase === 'decide' ? 'SHIMMY' : undefined}
-              {...padInput}
-            />
-            <PadButton
-              control="forward"
-              label="▶"
-              name="前"
-              className="pad-forward"
-              extra={(phase === 'decide' && decideDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
-                ? 'dim'
-                : ''}
-              {...padInput}
-            />
-            <PadButton
-              control="up"
-              label="▲"
-              name="上"
-              className="pad-up"
-              extra={(phase === 'decide' && decideDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : ''}
-              {...padInput}
-            />
-            <PadButton
-              control="down"
-              label="▼"
-              name="しゃがみ"
-              className="pad-down"
-              extra={[
-                hintFor('down') && 'hint',
-                ((phase === 'decide' && decideDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down'))) && 'dim',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              {...padInput}
-            />
-          </div>
-        )}
-        <AttackPad
-          layout={buttonLayout}
-          faces={{
-            heavy: {
-              label: phase === 'decide' && hasDelayed ? '遅らせ' : '強',
-              extra: [
-                phase === 'decide' && hasDelayed && 'small-label',
-                (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
-                shimmyPrompt?.requiredControl === 'heavy' && 'glow',
-                ((phase === 'decide' && decideDims.includes('heavy')) ||
-                  (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
-                  'dim',
-              ]
-                .filter(Boolean)
-                .join(' '),
-              sub: shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : phase === 'decide' && hasDelayed ? 'DELAY' : 'HP',
-            },
-            throw: {
-              label: phase === 'decide' ? '投げ' : '投',
-              extra: [
-                phase === 'decide' && 'small-label',
-                (hintFor('throw') || shimmyPrompt?.requiredControl === 'throw') && 'hint',
-                shimmyPrompt?.requiredControl === 'throw' && 'glow',
-                shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
-              ]
-                .filter(Boolean)
-                .join(' '),
-              sub: shimmyPrompt?.requiredControl === 'throw' ? '確反！' : phase === 'decide' ? 'THROW' : 'TH',
-            },
-            light: {
-              label: phase === 'decide' ? (hasDelayed ? '重ね' : '打撃') : '弱',
-              extra: [
-                hintFor('light') && 'hint',
-                phase === 'decide' && 'small-label',
-                shimmyPrompt && shimmyDims.includes('light') && 'dim',
-              ]
-                .filter(Boolean)
-                .join(' '),
-              sub: phase === 'decide' ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
-            },
-            offense: {
-              label: '追',
-              extra: [
-                offenseLit && !offenseOutOfGauge && 'glow',
-                offenseOutOfGauge && 'empty-warn',
-                ((phase === 'decide' && decideDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense'))) &&
-                  'dim',
-              ]
-                .filter(Boolean)
-                .join(' '),
-              sub: offenseOutOfGauge ? '枯渇' : offenseLit ? (match.offenseCost === 0 ? '無料！' : '今！') : 'CHASE',
-            },
-          }}
-          {...padInput}
-        />
-      </div>
+      <ControlPad
+        scheme={controlScheme}
+        layout={buttonLayout}
+        locked={phase === 'cutIn'}
+        input={padInput}
+        faces={exchangeFaces({
+          deciding: phase === 'decide',
+          hasDelayed: match.level.optionIds.includes('delayed'),
+          shimmyPrompt,
+          hint: hintFor,
+          chase: {
+            state: offenseOutOfGauge ? 'empty-warn' : offenseLit && 'glow',
+            sub: offenseOutOfGauge ? '枯渇' : offenseLit ? (match.offenseCost === 0 ? '無料！' : '今！') : 'CHASE',
+          },
+        })}
+      />
 
       {isPaused && (
         <PauseOverlay

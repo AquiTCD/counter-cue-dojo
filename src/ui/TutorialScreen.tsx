@@ -3,14 +3,15 @@ import { Tutorial, tutorialParts } from '../core/tutorial';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
 import type { ButtonLayout, ControlScheme } from '../storage';
-import { AttackPad, PadButton, type PadInput } from './AttackPad';
+import type { PadInput } from './AttackPad';
 import { play, uiSound, unlockAudio } from './audio';
+import { ControlPad } from './ControlPad';
+import { classes } from './exchangeFaces';
 import { comboCutInSounds, observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { Stage } from './pixi/FighterSprite';
 import { useGameLoop, usePadKeys, useReducedMotion } from './playHooks';
 import { tutorialView } from './tutorialStage';
 import { hintFor, padMarks, reviewLines, reviewTitles, partNames, stepLines, stepNames } from './tutorialText';
-import { VirtualStick } from './VirtualStick';
 
 interface Props {
   scale: number;
@@ -137,48 +138,34 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
         </button>
       )}
 
-      <div className={reviewing || !acting || tutorial.cutting(now) ? 'controls locked' : 'controls'}>
-        {controlScheme === 'stick' ? (
-          <VirtualStick
-            onPress={padInput.onPress}
-            onRelease={padInput.onRelease}
-            dim={(['up', 'down', 'forward', 'back'] as const).filter((c) => marks[c] === 'dim')}
-          />
-        ) : (
-          <div className="dpad-cluster">
-            <PadButton
-              control="back"
-              label={read ? 'シミー' : '◀'}
-              name="後ろ"
-              className="pad-back"
-              extra={[read && 'small-label', marks.back].filter(Boolean).join(' ')}
-              sub={read ? 'SHIMMY' : undefined}
-              {...padInput}
-            />
-            <PadButton control="forward" label="▶" name="前" className="pad-forward" extra={marks.forward} {...padInput} />
-            <PadButton control="up" label="▲" name="上" className="pad-up" extra={marks.up} {...padInput} />
-            <PadButton control="down" label="▼" name="しゃがみ" className="pad-down" extra={marks.down} {...padInput} />
-          </div>
-        )}
-        <AttackPad
-          layout={buttonLayout}
-          faces={{
-            heavy: { label: '強', extra: marks.heavy, sub: step === 'confirm' && !reviewing ? '確反！' : 'HP' },
-            throw: {
-              label: read ? '投げ' : '投',
-              extra: [read && 'small-label', marks.throw].filter(Boolean).join(' '),
-              sub: read ? 'THROW' : 'TH',
-            },
-            light: {
-              label: read ? '打撃' : '弱',
-              extra: [read && 'small-label', marks.light].filter(Boolean).join(' '),
-              sub: read ? 'STRIKE' : 'LP',
-            },
-            offense: { label: '追', extra: marks.offense, sub: 'CHASE' },
-          }}
-          {...padInput}
-        />
-      </div>
+      <ControlPad
+        scheme={controlScheme}
+        layout={buttonLayout}
+        locked={reviewing || !acting || tutorial.cutting(now)}
+        input={padInput}
+        faces={{
+          back: {
+            label: read ? 'シミー' : '◀',
+            extra: classes(read && 'small-label', marks.back),
+            sub: read ? 'SHIMMY' : undefined,
+          },
+          forward: { label: '▶', extra: marks.forward },
+          up: { label: '▲', extra: marks.up },
+          down: { label: '▼', extra: marks.down },
+          heavy: { label: '強', extra: marks.heavy, sub: step === 'confirm' && !reviewing ? '確反！' : 'HP' },
+          throw: {
+            label: read ? '投げ' : '投',
+            extra: classes(read && 'small-label', marks.throw),
+            sub: read ? 'THROW' : 'TH',
+          },
+          light: {
+            label: read ? '打撃' : '弱',
+            extra: classes(read && 'small-label', marks.light),
+            sub: read ? 'STRIKE' : 'LP',
+          },
+          offense: { label: '追', extra: marks.offense, sub: 'CHASE' },
+        }}
+      />
 
       {step === 'intro' && (
         <div className="overlay">

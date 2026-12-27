@@ -1,26 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Drill, drillPresets, type DrillEvent, type DrillMode, type DrillPresetId } from '../core/drill';
 import { bestOptions } from '../core/judge';
-import type { OptionId } from '../core/types';
-import type { Control } from '../input/gate';
-import { observationLabels, sf6 } from '../packs/sf6';
+import { sf6 } from '../packs/sf6';
 import { canDeal } from '../core/scheduler';
 import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
-import { AttackPad, PadButton, type PadInput } from './AttackPad';
+import type { PadInput } from './AttackPad';
 import { play, uiSound, unlockAudio } from './audio';
+import { ControlPad } from './ControlPad';
+import { habitLabel, LearningStrip, MatchupCard, optionLabel, ScoutRows } from './exchange';
+import { exchangeFaces } from './exchangeFaces';
 import { observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
 import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
 import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
-import { gradeMarks, percent, rivalActionLabels } from './text';
+import { gradeMarks, percent } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
-import { VirtualStick } from './VirtualStick';
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
 
-const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
-const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)?.label ?? id;
 const formatSec = (ms: number | null) => (ms === null ? '―' : `${(ms / 1000).toFixed(2)}s`);
 
 const presetOrder: DrillPresetId[] = ['basic', 'standard', 'full'];
@@ -333,19 +331,12 @@ export function DrillScreen({
   const record = phase === 'result' ? drill.lastRecord() : undefined;
   const lastTimed = drill.lastRecord()?.reactionMs ?? null;
   const shimmyPrompt = phase === 'shimmyConfirm' ? drill.shimmyPrompt : null;
-  const hasDelayed = drill.level.optionIds.includes('delayed');
   const promptLimit = drill.promptLimitMs();
   const promptRatio = Math.max(0, Math.min(1, 1 - elapsed / Math.max(1, promptLimit)));
 
   const view = drillStageView(drill, visualNow());
   const impact = phase === 'result' && record?.correct ? Math.max(0, 1 - elapsed / 260) : 0;
 
-  const isPrompt = phase === 'prompt';
-  const promptDims: Control[] = hasDelayed
-    ? ['up', 'down', 'forward', 'offense']
-    : ['up', 'down', 'heavy', 'forward', 'offense'];
-  const shimmyDims: Control[] = ['up', 'down', 'back', 'forward', 'light', 'offense'];
-  const slotHistory = drill.slotHistory(slot.id);
   const showLearningStrip = mode === 'memory' && phase === 'prompt' && showMemoryStrip;
 
   const summary = phase === 'done' ? drill.summarize() : null;
@@ -421,21 +412,7 @@ export function DrillScreen({
           <span className="banner-ja">開始前</span>
           <div className="scout-card" role="status">
             <span className="scout-title">相手の癖</span>
-            <div className="scout-rows">
-              {drill.slots.map((s) => {
-                const seen = drill.scout[s.id];
-                const habit = sf6.habits.find((h) => h.id === seen?.habit);
-                return (
-                  <div key={s.id} className="scout-row">
-                    <span className="seal small scout-seal" style={{ background: s.color }}>
-                      {s.kanji}
-                    </span>
-                    <span className="scout-slot">{s.label}</span>
-                    <strong className="scout-habit">{habit?.label}</strong>
-                  </div>
-                );
-              })}
-            </div>
+            <ScoutRows slots={drill.slots} scout={drill.scout} />
             <button
               className="button primary scout-start"
               autoFocus
@@ -488,33 +465,13 @@ export function DrillScreen({
       )}
 
       {/* Cheat-sheet learning strip ONLY when enabled in Drill setup */}
-      {showLearningStrip && (
-        <div className="learning-strip drill-learning" role="status">
-          {slotHistory.length === 0 ? (
-            <span>初見：まずは反応を見よう</span>
-          ) : (
-            slotHistory.at(-1)!.habit ? (
-              // Still only what the briefing said: nothing has been tried yet.
-              <span>相手の癖：{sf6.habits.find((h) => h.id === slotHistory.at(-1)!.habit)?.label}</span>
-            ) : (
-              <span>
-                前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
-                {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
-                  observationLabels[slotHistory.at(-1)!.observation]}
-              </span>
-            )
-          )}
-        </div>
-      )}
+      {showLearningStrip && <LearningStrip className="drill-learning" last={drill.slotHistory(slot.id).at(-1)} />}
 
       {/* Shimmy Punish Confirm Bar */}
       {shimmyPrompt && <ShimmyConfirmBar prompt={shimmyPrompt} now={now} />}
 
       {/* Result Editorial Matchup Card — always shows opponent text & coach on miss in Drill */}
       {phase === 'result' && record && (() => {
-        const rival = record.observation ? rivalActionLabels[record.observation] ?? null : null;
-        const myAction = record.option ? optionLabel(record.option) : '時間切れ';
-        const foeAction = rival?.short ?? (record.observation ? observationLabels[record.observation] : '―');
         const effectiveGrade = record.shimmyFailed || record.verdict === 'timeout' ? 'loss' : record.grade;
         const subBadge = record.shimmyFailed
           ? '確反ミス'
@@ -526,19 +483,7 @@ export function DrillScreen({
         const bestLabels = bestOptions(sf6, drill.level, record.habitId).map(optionLabel).join('・');
         return (
           <div className="result-editorial drill-result" role="status" key={record.index}>
-            <div className="matchup-card">
-              <div className="matchup-side me">
-                <span className="matchup-eyebrow">己</span>
-                <strong className="matchup-move">{myAction}</strong>
-              </div>
-              <span className="matchup-x" aria-hidden="true">
-                ×
-              </span>
-              <div className={`matchup-side foe tone-${rival?.tone ?? 'guard'}`}>
-                <span className="matchup-eyebrow">敵</span>
-                <strong className="matchup-move">{foeAction}</strong>
-              </div>
-            </div>
+            <MatchupCard option={record.option} observation={record.observation} />
             <div className={`grade-stamp grade-${effectiveGrade}`}>
               <span className="grade-symbol">{gradeMarks[effectiveGrade]}</span>
             </div>
@@ -562,102 +507,16 @@ export function DrillScreen({
 
       {/* Exact Fighting-Game Pad */}
       {phase !== 'done' && (
-        <div className="controls">
-          {controlScheme === 'stick' ? (
-            <VirtualStick
-              onPress={padInput.onPress}
-              onRelease={padInput.onRelease}
-              dim={
-                shimmyPrompt
-                  ? (['up', 'down', 'forward', 'back'] as const)
-                  : isPrompt
-                    ? (['up', 'down', 'forward'] as const)
-                    : []
-              }
-            />
-          ) : (
-            <div className="dpad-cluster">
-              <PadButton
-                control="back"
-                label={isPrompt ? 'シミー' : '◀'}
-                name="後ろ"
-                className="pad-back"
-                extra={[isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('back') && 'dim']
-                  .filter(Boolean)
-                  .join(' ')}
-                sub={isPrompt ? 'SHIMMY' : undefined}
-                {...padInput}
-              />
-              <PadButton
-                control="forward"
-                label="▶"
-                name="前"
-                className="pad-forward"
-                extra={(isPrompt && promptDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
-                  ? 'dim'
-                  : ''}
-                {...padInput}
-              />
-              <PadButton
-                control="up"
-                label="▲"
-                name="上"
-                className="pad-up"
-                extra={(isPrompt && promptDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : ''}
-                {...padInput}
-              />
-              <PadButton
-                control="down"
-                label="▼"
-                name="しゃがみ"
-                className="pad-down"
-                extra={(isPrompt && promptDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down')) ? 'dim' : ''}
-                {...padInput}
-              />
-            </div>
-          )}
-          <AttackPad
-            layout={buttonLayout}
-            faces={{
-              heavy: {
-                label: isPrompt && hasDelayed ? '遅らせ' : '強',
-                extra: [
-                  isPrompt && hasDelayed && 'small-label',
-                  shimmyPrompt?.requiredControl === 'heavy' && 'hint glow',
-                  ((isPrompt && promptDims.includes('heavy')) || (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
-                    'dim',
-                ]
-                  .filter(Boolean)
-                  .join(' '),
-                sub: shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : isPrompt && hasDelayed ? 'DELAY' : 'HP',
-              },
-              throw: {
-                label: isPrompt ? '投げ' : '投',
-                extra: [
-                  isPrompt && 'small-label',
-                  shimmyPrompt?.requiredControl === 'throw' && 'hint glow',
-                  shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
-                ]
-                  .filter(Boolean)
-                  .join(' '),
-                sub: shimmyPrompt?.requiredControl === 'throw' ? '確反！' : isPrompt ? 'THROW' : 'TH',
-              },
-              light: {
-                label: isPrompt ? (hasDelayed ? '重ね' : '打撃') : '弱',
-                extra: [isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('light') && 'dim']
-                  .filter(Boolean)
-                  .join(' '),
-                sub: isPrompt ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
-              },
-              offense: {
-                label: '追',
-                extra: (isPrompt && promptDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense')) ? 'dim' : '',
-                sub: 'CHASE',
-              },
-            }}
-            {...padInput}
-          />
-        </div>
+        <ControlPad
+          scheme={controlScheme}
+          layout={buttonLayout}
+          input={padInput}
+          faces={exchangeFaces({
+            deciding: phase === 'prompt',
+            hasDelayed: drill.level.optionIds.includes('delayed'),
+            shimmyPrompt,
+          })}
+        />
       )}
 
       {/* Done Summary & Weak-Habit Carte */}
