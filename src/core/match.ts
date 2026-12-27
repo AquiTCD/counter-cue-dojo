@@ -18,6 +18,7 @@ import {
   type TaskKind,
 } from './neutral';
 import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
+import { judgeShimmyConfirm } from './shimmy';
 import { Spacing } from './spacing';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
 
@@ -794,7 +795,7 @@ export class Match {
     this.pendingShimmy = null;
 
     const history = (this.history[pending.slot.id] ??= []);
-    const confirmed = control === prompt.requiredControl;
+    const { confirmed, mark } = judgeShimmyConfirm(prompt.requiredControl, control);
     const baseVerdict = judge(this.pack, this.level, history, pending.habitId, 'shimmy');
     const decision: Decision = {
       round: this.round,
@@ -811,7 +812,7 @@ export class Match {
       pressedAtMs: pending.pressedAtMs,
       neutralHits: this.neutralHits,
       neutralMisses: this.neutralMisses,
-      ...(confirmed ? { shimmyConfirmed: true } : { shimmyFailed: control === null ? 'late' : 'wrongButton' }),
+      ...mark,
     };
     this.finalizeDecision(pending.slot, pending.habitId, history, 'shimmy', pending.cell, decision, now, confirmed);
   }

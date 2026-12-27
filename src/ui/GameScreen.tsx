@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bestOptions } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import { keiseiReach, type TaskKind } from '../core/neutral';
 import { assistFor, type OptionId } from '../core/types';
 import type { Control } from '../input/gate';
 import { observationLabels, sf6 } from '../packs/sf6';
-import type { AttackControl, ButtonLayout, ControlScheme } from '../storage';
+import type { ButtonLayout, ControlScheme } from '../storage';
+import { AttackPad, PadButton, type PadInput } from './AttackPad';
 import { play, unlockAudio } from './audio';
 import {
   comboCutInSounds,
@@ -63,13 +64,6 @@ interface Props {
   onToggleHints: () => void;
 }
 
-const positionClass: Record<keyof ButtonLayout, string> = {
-  tl: 'pad-tl',
-  tr: 'pad-tr',
-  bl: 'pad-bl',
-  br: 'pad-br',
-};
-
 export function GameScreen({
   config,
   onFinish,
@@ -80,15 +74,6 @@ export function GameScreen({
   hints: hintsOn,
   onToggleHints,
 }: Props) {
-  const classByControl = useMemo(() => {
-    const result = {} as Record<AttackControl, string>;
-    for (const [position, control] of Object.entries(buttonLayout) as [keyof ButtonLayout, AttackControl][]) {
-      result[control] = positionClass[position];
-    }
-    return result;
-  }, [buttonLayout]);
-  const positionOf = (control: AttackControl): string => classByControl[control];
-
   const [match] = useState(() => new Match(sf6, config, 0));
   const clock = useRef(0);
   const paused = useRef(false);
@@ -373,26 +358,12 @@ export function GameScreen({
     };
   }, [match]);
 
-  const pad = (control: Control, label: string, name: string, className: string, extra = '', sub?: string) => {
-    const held = match.gate.held(control);
-    return (
-      <button
-        className={`pad pad-control-${control} ${className} ${extra} ${held ? 'held' : ''}`}
-        aria-label={name}
-        onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
-          e.preventDefault();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          unlockAudio();
-          if (!paused.current) match.press(control, clock.current);
-        }}
-        onPointerUp={() => match.release(control)}
-        onPointerCancel={() => match.release(control)}
-        onLostPointerCapture={() => match.release(control)}
-      >
-        <span className="pad-main">{label}</span>
-        {sub && <span className="pad-sub">{sub}</span>}
-      </button>
-    );
+  const padInput: PadInput = {
+    held: (control) => match.gate.held(control),
+    onPress: (control) => {
+      if (!paused.current) match.press(control, clock.current);
+    },
+    onRelease: (control) => match.release(control),
   };
 
   const now = clock.current;
@@ -884,111 +855,109 @@ export function GameScreen({
           />
         ) : (
           <div className="dpad-cluster">
-            {pad(
-              'back',
-              phase === 'decide' ? 'シミー' : '◀',
-              '後ろ',
-              'pad-back',
-              [
+            <PadButton
+              control="back"
+              label={phase === 'decide' ? 'シミー' : '◀'}
+              name="後ろ"
+              className="pad-back"
+              extra={[
                 phase === 'decide' && 'small-label',
                 hintFor('back') && 'hint',
                 shimmyPrompt && shimmyDims.includes('back') && 'dim',
               ]
                 .filter(Boolean)
-                .join(' '),
-              phase === 'decide' ? 'SHIMMY' : undefined,
-            )}
-            {pad(
-              'forward',
-              '▶',
-              '前',
-              'pad-forward',
-              (phase === 'decide' && decideDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
+                .join(' ')}
+              sub={phase === 'decide' ? 'SHIMMY' : undefined}
+              {...padInput}
+            />
+            <PadButton
+              control="forward"
+              label="▶"
+              name="前"
+              className="pad-forward"
+              extra={(phase === 'decide' && decideDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
                 ? 'dim'
-                : '',
-            )}
-            {pad(
-              'up',
-              '▲',
-              '上',
-              'pad-up',
-              (phase === 'decide' && decideDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : '',
-            )}
-            {pad(
-              'down',
-              '▼',
-              'しゃがみ',
-              'pad-down',
-              [
+                : ''}
+              {...padInput}
+            />
+            <PadButton
+              control="up"
+              label="▲"
+              name="上"
+              className="pad-up"
+              extra={(phase === 'decide' && decideDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : ''}
+              {...padInput}
+            />
+            <PadButton
+              control="down"
+              label="▼"
+              name="しゃがみ"
+              className="pad-down"
+              extra={[
                 hintFor('down') && 'hint',
                 ((phase === 'decide' && decideDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down'))) && 'dim',
               ]
                 .filter(Boolean)
-                .join(' '),
-            )}
+                .join(' ')}
+              {...padInput}
+            />
           </div>
         )}
-        {pad(
-          'heavy',
-          phase === 'decide' && hasDelayed ? '遅らせ' : '強',
-          '強攻撃',
-          positionOf('heavy'),
-          [
-            phase === 'decide' && hasDelayed && 'small-label',
-            (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
-            shimmyPrompt?.requiredControl === 'heavy' && 'glow',
-            ((phase === 'decide' && decideDims.includes('heavy')) ||
-              (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
-              'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : phase === 'decide' && hasDelayed ? 'DELAY' : 'HP',
-        )}
-        {pad(
-          'throw',
-          phase === 'decide' ? '投げ' : '投',
-          '投げ',
-          positionOf('throw'),
-          [
-            phase === 'decide' && 'small-label',
-            (hintFor('throw') || shimmyPrompt?.requiredControl === 'throw') && 'hint',
-            shimmyPrompt?.requiredControl === 'throw' && 'glow',
-            shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          shimmyPrompt?.requiredControl === 'throw' ? '確反！' : phase === 'decide' ? 'THROW' : 'TH',
-        )}
-        {pad(
-          'light',
-          phase === 'decide' ? (hasDelayed ? '重ね' : '打撃') : '弱',
-          '弱攻撃',
-          positionOf('light'),
-          [
-            hintFor('light') && 'hint',
-            phase === 'decide' && 'small-label',
-            shimmyPrompt && shimmyDims.includes('light') && 'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          phase === 'decide' ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
-        )}
-        {pad(
-          'offense',
-          '追',
-          '追撃',
-          positionOf('offense'),
-          [
-            offenseLit && !offenseOutOfGauge && 'glow',
-            offenseOutOfGauge && 'empty-warn',
-            ((phase === 'decide' && decideDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense'))) &&
-              'dim',
-          ]
-            .filter(Boolean)
-            .join(' '),
-          offenseOutOfGauge ? '枯渇' : offenseLit ? (match.offenseCost === 0 ? '無料！' : '今！') : 'CHASE',
-        )}
+        <AttackPad
+          layout={buttonLayout}
+          faces={{
+            heavy: {
+              label: phase === 'decide' && hasDelayed ? '遅らせ' : '強',
+              extra: [
+                phase === 'decide' && hasDelayed && 'small-label',
+                (hintFor('heavy') || shimmyPrompt?.requiredControl === 'heavy') && 'hint',
+                shimmyPrompt?.requiredControl === 'heavy' && 'glow',
+                ((phase === 'decide' && decideDims.includes('heavy')) ||
+                  (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
+                  'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : phase === 'decide' && hasDelayed ? 'DELAY' : 'HP',
+            },
+            throw: {
+              label: phase === 'decide' ? '投げ' : '投',
+              extra: [
+                phase === 'decide' && 'small-label',
+                (hintFor('throw') || shimmyPrompt?.requiredControl === 'throw') && 'hint',
+                shimmyPrompt?.requiredControl === 'throw' && 'glow',
+                shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: shimmyPrompt?.requiredControl === 'throw' ? '確反！' : phase === 'decide' ? 'THROW' : 'TH',
+            },
+            light: {
+              label: phase === 'decide' ? (hasDelayed ? '重ね' : '打撃') : '弱',
+              extra: [
+                hintFor('light') && 'hint',
+                phase === 'decide' && 'small-label',
+                shimmyPrompt && shimmyDims.includes('light') && 'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: phase === 'decide' ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
+            },
+            offense: {
+              label: '追',
+              extra: [
+                offenseLit && !offenseOutOfGauge && 'glow',
+                offenseOutOfGauge && 'empty-warn',
+                ((phase === 'decide' && decideDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense'))) &&
+                  'dim',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              sub: offenseOutOfGauge ? '枯渇' : offenseLit ? (match.offenseCost === 0 ? '無料！' : '今！') : 'CHASE',
+            },
+          }}
+          {...padInput}
+        />
       </div>
 
       {isPaused && (

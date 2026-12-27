@@ -2,6 +2,7 @@ import { InputGate, type Control } from '../input/gate';
 import { adaptedHabit, bestOptions, cellOf, judge, remember, type Observed, type Verdict } from './judge';
 import type { ShimmyPrompt } from './match';
 import { dealHabits, mulberry32, pickSlot, type Rng } from './scheduler';
+import { judgeShimmyConfirm } from './shimmy';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
 
 export type DrillMode = 'reflex' | 'memory';
@@ -406,7 +407,7 @@ export class Drill {
     this.shimmyPrompt = null;
     this.pendingShimmy = null;
 
-    const confirmed = control === prompt.requiredControl;
+    const { confirmed, mark } = judgeShimmyConfirm(prompt.requiredControl, control);
     let verdict: Verdict;
     let correct: boolean;
     if (this.mode === 'reflex') {
@@ -433,7 +434,7 @@ export class Drill {
         verdict,
         reactionMs: Math.round(pending.reactionMs),
         isRetry: pending.isRetry,
-        ...(confirmed ? { shimmyConfirmed: true } : { shimmyFailed: control === null ? 'late' : 'wrongButton' }),
+        ...mark,
       },
       pending.cell,
       now,
