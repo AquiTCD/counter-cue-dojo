@@ -10,6 +10,7 @@ import {
   subscribePwaUpdate,
   type PwaUpdateStatus,
 } from '../pwaUpdate';
+import { buildShare } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, unlockAudio } from './audio';
 import { FeedbackLink, PrLink } from './links';
@@ -471,6 +472,7 @@ export function Setup(props: {
 
 export function Result(props: {
   summary: Summary;
+  levelId: string;
   previousBest: number | null;
   onAgain: () => void;
   onTitle: () => void;
@@ -479,6 +481,10 @@ export function Result(props: {
   const { summary, previousBest } = props;
   const readRate = useCountUp(summary.readRate, 700, true);
   const neutralRate = useCountUp(summary.neutralRate);
+  // Drawn once, so the line does not change while the screen re-renders.
+  const [share] = useState(() =>
+    buildShare({ ...summary, levelLabel: labelOf(sf6.levels, props.levelId) }, Math.random),
+  );
 
   const statusText = summary.voided
     ? '無効試合'
@@ -586,6 +592,25 @@ export function Result(props: {
             >
               推移を見る
             </button>
+            {share && (
+              <a
+                className="button share-button"
+                href={share.url}
+                target="_blank"
+                rel="noopener"
+                aria-label="Xでシェア"
+                onClick={() => {
+                  unlockAudio();
+                  play('uiClick');
+                }}
+              >
+                {/* Drawn, not typed: the bundled fonts have no X-logo glyph. */}
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.9 2h6.4l4.4 5.9zm-1.1 18h1.7L8.4 3.9H6.5z" />
+                </svg>
+                シェア
+              </a>
+            )}
             <button
               className="button primary large"
               onClick={() => {

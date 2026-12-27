@@ -199,6 +199,7 @@ export function App() {
         {view.name === 'result' && (
           <Result
             summary={view.summary}
+            levelId={view.config.levelId}
             previousBest={view.previousBest}
             onAgain={start}
             onTitle={() => setView({ name: 'title' })}

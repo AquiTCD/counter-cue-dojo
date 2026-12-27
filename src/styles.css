@@ -2423,6 +2423,14 @@ button {
   min-height: 40px;
 }
 
+.share-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
 .result-links {
   display: flex;
   align-items: center;

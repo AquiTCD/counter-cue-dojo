@@ -301,7 +301,7 @@ roundStart
 ### 5.4 PWA & 更新フロー（`vite.config.ts`, `src/pwaUpdate.ts`, `src/ui/UpdateToast.tsx`）
 
 - `vite-plugin-pwa`: `registerType: 'prompt'`, `injectRegister: false`。
-- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`。外部への実行時キャッシュはありません。
+- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`（リンクカード用の `ogp.png` は除外）。外部への実行時キャッシュはありません。
 - ビルド識別子: `vite.config.ts` の `define.__BUILD_STAMP__` で `MM/DD HH:MM` を注入し、タイトル画面左上に `ver. MM/DD HH:MM` 表示。
 - `src/pwaUpdate.ts` リアクティブ状態ストア（`idle` / `checking` / `downloading` / `ready` / `upToDate` / `offline` / `error`）:
   - 自動更新チェック: 起動時・`visibilitychange`（visible）・`focus`・`pageshow`・`online`・試合開始時（クールダウン `10_000ms`）。
@@ -330,6 +330,12 @@ roundStart
 - ご意見フォーム（Google フォーム）とアフィリエイトの URL を定数で持つ。空の間は何も表示しない（アフィリエイトは未設定）。フォームへの入力が Google に送られることは「このアプリについて」に書く。
 - ご意見はタイトル右下と結果画面の下段右。PR は結果画面の下段左で、オフライン時は出さない。
 - どちらも新しいタブで開く（`rel="noopener"`、PR は `sponsored` を付ける）。
+
+### 5.8 X 共有と OGP（`src/share.ts`, `index.html`）
+
+- 結果画面の `シェア` は `x.com/intent/tweet` を新しいタブで開く。本文はレベル・読み率・読み率帯ごとの一言（`shareLines` から抽選）・URL・ハッシュタグ。
+- 参考記録は本文に `（参考記録）` を付ける。無効試合と読み率なしではボタンを出さない。
+- リンクカードは静的な OGP / Twitter Card。画像 `public/ogp.png`（1200×630）は `node scripts/make-ogp.mjs` で作り直す。事前キャッシュには含めない。
 
 ---
 
