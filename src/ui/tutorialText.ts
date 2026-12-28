@@ -34,7 +34,7 @@ export const stepLines: Record<ActionStep, Lines> = {
   probe: { task: '相手がダウンした！起き上がりに【打撃】を重ねる', why: '相手の癖はまだ分からない。最初の一手で情報を集める。' },
   exploit: { task: 'さっきは防がれた。今度は【投げ】', why: '投げならガードに勝ち、抜けられても損はない。' },
   again: { task: 'もう一度【投げ】。相手の反応を見る', why: '通った手を重ねて、相手が変えてくるかを確かめる。' },
-  shimmy: { task: '次も抜けに来る。【◀ シミー】で下がる', why: '同じ投げを続けると抜けに来る。投げが来なければ抜けは空振り。' },
+  shimmy: { task: '抜けに来ると分かった。【◀ シミー】で下がる', why: '投げで勝つと抜けに変えることがある（上級からは主にジャンプ）。投げなければ空振り。' },
   confirm: { task: '投げがスカった！【強】で確反', why: '隙には一番大きい強。ここまで決めてシミーの得点になる。' },
   task: { task: '飛んできた！【▼】を押したまま【強】', why: '飛びは斜め下の強で落とす。' },
   chase: { task: '落とした！【追】が光ったら押す', why: '返した直後の【追】は追撃。相手をダウンさせて読み合いに持ち込む。' },
@@ -50,10 +50,10 @@ export const stepLines: Record<ActionStep, Lines> = {
 
 /** Shown under the reaction, after the steps that stop to watch it. */
 export const reviewLines: Partial<Record<ActionStep, string>> = {
-  probe: 'ガードか投げ抜けのどちらか。暴れではなさそう。損はしていない。',
+  probe: 'ガードかファジー投げ抜けのどちらか。暴れではなさそう。損はしていない。',
   exploit: '根拠を使って勝てた。これで相手はガードしていたと分かる。',
-  again: '同じ投げを続けると抜けに来る。痛手はないが、相手は変わった。',
-  confirm: '見る → 根拠で勝つ → 相手の次を読む。これが読み合いの回し方。',
+  again: '投げを嫌がって抜けに来た。痛手はないが、相手は変わった。',
+  confirm: '見る → 根拠で勝つ → 相手の次を読む。変化を見る前に当てれば【先読み】で最高得点。',
   chase: 'ダウンした相手には、前半で練習した読み合いを仕掛けられる。',
   rush: '突進を止めた。本番でもここで【追】が光る。',
   rushChase: 'ダウン！ここからまた起き上がりの読み合い。',
@@ -93,7 +93,7 @@ const hints: Record<ActionStep, Partial<Record<Control, string>> & { other: stri
   heavy: { light: '弱は届かない距離。【強】', other: 'ここは【強】。' },
   heavyChase: { other: '追撃は【追】。' },
   probe: {
-    back: 'シミーは投げ抜けを誘う手。まだ投げていないので、まず打撃。',
+    back: 'シミーはファジー投げ抜けを誘う手。まだ投げていないので、まず打撃。',
     throw: '投げは反応を見てから。まず打撃で様子を見る。',
     other: '最初は【打撃】で反応を集める。',
   },

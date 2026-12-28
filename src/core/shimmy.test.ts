@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { judgeShimmyConfirm } from './shimmy';
+import { introShimmyConfirmMs, judgeShimmyConfirm, shimmyConfirmMs, shimmyPromptFor } from './shimmy';
+
+describe('shimmyPromptFor', () => {
+  it('asks for a throw against a parry and for heavy against the other baits', () => {
+    const required = (observation: string) => shimmyPromptFor({ grade: 'big', observation }, 'middle', 0)?.requiredControl;
+    expect(['parryWhiff', 'techWhiff', 'reversalWhiff'].map(required)).toEqual(['throw', 'heavy', 'heavy']);
+  });
+
+  it('opens nothing when the shimmy baited nothing', () => {
+    expect(shimmyPromptFor({ grade: 'none', observation: 'blocked' }, 'middle', 0)).toBeNull();
+  });
+
+  it('gives the intro level longer', () => {
+    const open = (levelId: string) => shimmyPromptFor({ grade: 'big', observation: 'techWhiff' }, levelId, 100);
+    expect(open('intro')).toMatchObject({ startedAt: 100, deadlineAt: 100 + introShimmyConfirmMs });
+    expect(open('expert')).toMatchObject({ startedAt: 100, deadlineAt: 100 + shimmyConfirmMs });
+  });
+});
 
 describe('judgeShimmyConfirm', () => {
   it('confirms when the required button is pressed', () => {

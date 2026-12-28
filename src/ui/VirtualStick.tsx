@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import type { Match } from '../core/match';
 import type { Control } from '../input/gate';
+import type { PadInput } from './AttackPad';
 
 type Direction = 'back' | 'forward' | 'up' | 'down';
 
@@ -45,18 +45,12 @@ export function snap(dx: number, dy: number): Direction[] {
   return [...best.controls];
 }
 
-export function VirtualStick({
-  match,
-  clock,
-  paused,
-  dim,
-}: {
-  match: Pick<Match, 'gate' | 'press' | 'release'>;
-  clock: { current: number };
-  paused: { current: boolean };
+interface Props extends Pick<PadInput, 'onPress' | 'onRelease'> {
   /** Directions to show as unavailable right now (e.g. up/down/forward during decide). */
   dim: readonly Control[];
-}) {
+}
+
+export function VirtualStick({ onPress, onRelease, dim }: Props) {
   const base = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
   const active = useRef<Set<Direction>>(new Set());
@@ -67,7 +61,7 @@ export function VirtualStick({
   };
 
   const release = () => {
-    for (const d of active.current) match.release(d);
+    for (const d of active.current) onRelease(d);
     active.current.clear();
     setKnob(0, 0);
   };
@@ -93,13 +87,13 @@ export function VirtualStick({
     const next = new Set(snap(dx, dy));
     for (const d of active.current) {
       if (!next.has(d)) {
-        match.release(d);
+        onRelease(d);
         active.current.delete(d);
       }
     }
     for (const d of next) {
       if (!active.current.has(d)) {
-        if (!paused.current) match.press(d, clock.current);
+        onPress(d);
         active.current.add(d);
       }
     }

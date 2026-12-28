@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 /** The LAN domain stays on the host that runs dev-expose, never in the repository. */
 function previewHosts(): string[] {
@@ -30,6 +30,8 @@ export default defineConfig({
   define: { __BUILD_STAMP__: JSON.stringify(makeBuildStamp()) },
   server: { allowedHosts: previewHosts() },
   preview: { allowedHosts: previewHosts() },
+  // Agent worktrees under .claude/ hold copies of these same tests.
+  test: { exclude: [...configDefaults.exclude, '.claude/**'] },
   plugins: [
     react(),
     VitePWA({
@@ -37,13 +39,15 @@ export default defineConfig({
       // so it can prompt and reload on its own terms instead of updating mid-match.
       injectRegister: false,
       registerType: 'prompt',
-      // Default globPatterns only cover js/css/html; sprites (and their atlas JSON, once Unit D2
-      // adds one) need to be precached too, or they'd be missing when the installed PWA is offline.
+      // Default globPatterns only cover js/css/html; sprites, sounds and fonts need to be precached
+      // too, or they'd be missing when the installed PWA is offline.
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}'],
-        // The link card is only fetched by crawlers.
-        globIgnores: ['ogp.png'],
+        // Crawlers fetch the link card and the OS fetches the install icons; the app shows neither.
+        globIgnores: ['ogp.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'],
       },
+      // Would put the manifest's icons back into the precache.
+      includeManifestIcons: false,
       manifest: {
         name: 'COUNTER-CUE',
         short_name: 'COUNTER-CUE',

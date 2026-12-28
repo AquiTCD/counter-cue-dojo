@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { clearRecords } from '../storage';
-import { play, unlockAudio } from './audio';
+import { uiSound } from './audio';
 
 const sections: { title: string; body: string }[] = [
   {
@@ -30,8 +30,7 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
   const [asking, setAsking] = useState(false);
   const [status, setStatus] = useState('');
   const press = (action: () => void) => () => {
-    unlockAudio();
-    play('uiClick');
+    uiSound('uiClick');
     action();
   };
   const remove = () => {

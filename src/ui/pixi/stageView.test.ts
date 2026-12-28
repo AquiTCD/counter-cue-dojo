@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { Match, timing, type MatchConfig } from '../../core/match';
 import { heavyPokeReach, heavyPokeStartupMs, keiseiReach, taskLimits } from '../../core/neutral';
-import { autoplayStep, clearTask } from '../../core/testSupport';
+import {
+  autoplayStep,
+  autoplayUntil,
+  clearTask,
+  startMatch,
+  untilDecide,
+  untilOffenseWindow,
+  untilTask,
+  untilWindup,
+  walkUntilReady,
+} from '../../core/testSupport';
 import { sf6 } from '../../packs/sf6';
-import { projectObservation, projectShimmyOutcome, stageView, toBasePose } from './stageView';
+import { drillStageView, projectObservation, projectShimmyOutcome, stageView, toBasePose } from './stageView';
 
 const config: MatchConfig = { levelId: 'middle', rounds: 2, tempo: 'fast', seed: 3 };
 
@@ -20,36 +30,20 @@ describe('stageView', () => {
   });
 
   it('shows the whiff wind-up pose strictly before upcomingTask.at, and the live pose once it is live', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.phase !== 'neutral') match.tick((now += 10));
-
-    while (
-      !(match.task === null && match.upcomingTask?.kind === 'whiff' && now >= match.upcomingTask.at - match.upcomingTask.windupMs)
-    ) {
-      now += 5;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) clearTask(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const match = startMatch(config);
+    let now = untilWindup(match, 0);
+    const { at } = match.upcomingTask!;
     expect(stageView(match, now).foe.pose).toBe('whiff-windup');
+    expect(stageView(match, at - 1).foe.pose).toBe('whiff-windup');
 
-    const getTask = () => match.task;
-    while (getTask() === null) {
-      now += 5;
-      match.tick(now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
-    expect(getTask()!.kind).toBe('whiff');
+    now = untilTask(match, now);
+    expect(match.task!.kind).toBe('whiff');
     expect(stageView(match, now).foe.pose).toBe('windup');
   });
 
   it('keeps me anchored when idle while foe moves from Spacing, and moves me on player walk input', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
+    const match = startMatch(config);
     let now = 0;
-    while (match.phase !== 'neutral') match.tick((now += 10));
     let minFoeX = Infinity;
     let maxFoeX = -Infinity;
     let sawIdleSample = false;
@@ -101,14 +95,36 @@ describe('stageView', () => {
     match.release('forward');
   });
 
-  it('jump produces a parabolic airborne arc, shrinks shadowScale, and emits takeoff dust', () => {
+  it('after a result, resume holds the finished exchange', () => {
     const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.task === null) {
-      now += 10;
-      match.tick(now);
-    }
+    let now = untilDecide(match, 0);
+    match.press('light', now);
+    match.release('light');
+    now = autoplayUntil(match, now, () => match.phase === 'resume');
+    expect(match.slot).not.toBeNull();
+    const { observation, verdict } = match.lastDecision()!;
+    const end = projectObservation(observation!, verdict, 1, now);
+    expect(stageView(match, now)).toMatchObject({ me: end.me, foe: end.foe });
+  });
+
+  it('a pause that drops an exchange does not bring back the one before it', () => {
+    const match = new Match(sf6, config, 0);
+    let now = untilDecide(match, 0);
+    match.press('light', now);
+    match.release('light');
+    now = autoplayUntil(match, now, () => match.phase === 'neutral');
+    now = untilDecide(match, now);
+    match.interrupt(now);
+    expect(match.phase).toBe('resume');
+    expect(match.lastDecision()).toBeDefined();
+    const withDecision = stageView(match, now);
+    match.decisions.length = 0;
+    expect(withDecision).toEqual(stageView(match, now));
+  });
+
+  it('jump produces a parabolic airborne arc, shrinks shadowScale, and emits takeoff dust', () => {
+    const match = startMatch(config);
+    const now = untilTask(match, 0);
     match.task = { kind: 'jump', shownAt: now, backed: false };
     const takeoff = stageView(match, now + taskLimits.jump * 0.1);
     expect(takeoff.vfx.some((fx) => fx.kind === 'dust')).toBe(true);
@@ -122,13 +138,8 @@ describe('stageView', () => {
   });
 
   it('rush produces an aura flash then lunges with trailing afterimages', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.task === null) {
-      now += 10;
-      match.tick(now);
-    }
+    const match = startMatch(config);
+    const now = untilTask(match, 0);
     match.task = { kind: 'rush', shownAt: now, backed: false };
     const early = stageView(match, now + taskLimits.rush * 0.12);
     const late = stageView(match, now + taskLimits.rush * 0.65);
@@ -139,14 +150,8 @@ describe('stageView', () => {
   });
 
   it('whiff emits a heavy slash VFX and sets foePunishable', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    while (match.task === null) {
-      now += 10;
-      match.tick(now);
-    }
+    const match = startMatch(config);
+    const now = untilTask(match, 0);
     match.task = { kind: 'whiff', shownAt: now, backed: false };
     const view = stageView(match, now + 40);
     expect(view.vfx.some((fx) => fx.kind === 'slash' && fx.heavy)).toBe(true);
@@ -155,21 +160,8 @@ describe('stageView', () => {
   });
 
   it('light poke uses light/whiff sprites and thrust VFX while heavy poke coils with heavy-windup', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    const target = keiseiReach + 12;
-    if (match.distance < target) {
-      match.press('back', now);
-      while (match.distance < target && now < 5000) match.tick((now += 10));
-      match.release('back');
-    } else if (match.distance > heavyPokeReach - 8) {
-      match.press('forward', now);
-      while (match.distance > heavyPokeReach - 8 && now < 5000) match.tick((now += 10));
-      match.release('forward');
-    }
-    if (match.task) return;
+    const match = startMatch(config);
+    let now = walkUntilReady(match, 0, 'back', () => match.distance >= keiseiReach + 12);
 
     match.press('light', now);
     match.release('light');
@@ -178,10 +170,10 @@ describe('stageView', () => {
     expect(lightView.vfx.some((fx) => fx.kind === 'thrust')).toBe(true);
     expect(lightView.me.whiffLockRatio).toBeGreaterThan(0);
 
-    // Wait out whiff lock
+    // Wait out the whiff lock, then get back into heavy reach: the foe has drifted meanwhile.
     now += 800;
     match.tick(now);
-    if (match.task) return;
+    now = walkUntilReady(match, now, 'forward', () => match.distance <= heavyPokeReach - 8);
 
     const baseMeX = stageView(match, now).me.x;
     match.press('heavy', now);
@@ -193,7 +185,6 @@ describe('stageView', () => {
 
     now += heavyPokeStartupMs;
     match.tick(now);
-    if (match.task || match.distance > heavyPokeReach) return;
     const hitView = stageView(match, now + 40);
     expect(hitView.me.pose).toBe('heavy');
     expect(hitView.vfx.some((fx) => fx.kind === 'slash' && fx.heavy)).toBe(true);
@@ -201,21 +192,16 @@ describe('stageView', () => {
   });
 
   it('me switches to crouch sprite when down is held during neutral', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.phase !== 'neutral') match.tick((now += 10));
-    expect(stageView(match, now).me.pose).toBe('stand');
-    match.press('down', now);
-    expect(stageView(match, now).me.pose).toBe('crouch');
+    const match = startMatch(config);
+    expect(stageView(match, 0).me.pose).toBe('stand');
+    match.press('down', 0);
+    expect(stageView(match, 0).me.pose).toBe('crouch');
   });
 
   it('cutIn branches cleanly across antiairDash, sweepCombo, and guardString', () => {
     // 1) jump -> antiairDash (dash to downed foe, NO slash/impact)
-    const jumpMatch = new Match(sf6, config, 0);
-    jumpMatch.begin(0);
-    let now = 0;
-    while (jumpMatch.task === null) jumpMatch.tick((now += 10));
+    const jumpMatch = startMatch(config);
+    const now = untilTask(jumpMatch, 0);
     jumpMatch.task = { kind: 'jump', shownAt: now, backed: false };
     jumpMatch.press('down', now);
     jumpMatch.press('heavy', now);
@@ -229,10 +215,8 @@ describe('stageView', () => {
     expect(dashView.vfx.some((fx) => fx.kind === 'slash' || fx.kind === 'impact')).toBe(false);
 
     // 2) rush/whiff -> sweepCombo (3-hit combo ending in sweep knockdown)
-    const rushMatch = new Match(sf6, config, 0);
-    rushMatch.begin(0);
-    let rnow = 0;
-    while (rushMatch.task === null) rushMatch.tick((rnow += 10));
+    const rushMatch = startMatch(config);
+    const rnow = untilTask(rushMatch, 0);
     rushMatch.task = { kind: 'rush', shownAt: rnow, backed: false };
     rushMatch.press('light', rnow);
     rushMatch.release('light');
@@ -273,51 +257,28 @@ describe('stageView', () => {
     expect(end.speedlines).toBeCloseTo(0, 2);
 
     // 3) keisei guard -> guardString (foe stays guarding with blue shield, NEVER reels)
-    const guardMatch = new Match(sf6, config, 0);
-    guardMatch.begin(0);
+    const guardMatch = startMatch(config);
     let gnow = 0;
-    while (guardMatch.phase !== 'neutral') guardMatch.tick((gnow += 10));
-    guardMatch.press('forward', gnow);
-    while (guardMatch.distance > keiseiReach && gnow < 5000) guardMatch.tick((gnow += 10));
-    guardMatch.release('forward');
-    while (guardMatch.cutInKind !== 'guardString' && gnow < 20000) {
-      gnow += 50;
-      guardMatch.tick(gnow);
-      if (guardMatch.phase === 'neutral' && guardMatch.task) clearTask(guardMatch, gnow);
-      if (guardMatch.phase === 'neutral' && guardMatch.offenseWindowUntil !== null) {
-        if (guardMatch.offenseSlot === 'B') {
-          guardMatch.press('offense', gnow);
-          guardMatch.release('offense');
-        } else {
-          guardMatch.offenseWindowUntil = null;
-        }
-      } else if (guardMatch.canPokeNow(gnow) && guardMatch.distance <= keiseiReach) {
-        guardMatch.press('light', gnow);
-        guardMatch.release('light');
-        if (guardMatch.offenseSlot === 'B') {
-          guardMatch.press('offense', gnow);
-          guardMatch.release('offense');
-        }
-      }
+    // The foe guards a poke or gets hit by it at random, so poke until one is guarded.
+    for (let pokes = 0; guardMatch.offenseSlot !== 'B'; pokes += 1) {
+      expect(pokes).toBeLessThan(10);
+      guardMatch.offenseWindowUntil = null;
+      gnow = walkUntilReady(guardMatch, gnow, 'forward', () => guardMatch.distance <= keiseiReach);
+      guardMatch.press('light', gnow);
+      guardMatch.release('light');
     }
-    if (guardMatch.cutInKind === 'guardString') {
-      const gStart = guardMatch.phaseStartedAt;
-      for (const frac of [0.22, 0.45, 0.7]) {
-        const gv = stageView(guardMatch, gStart + timing.cutIn * frac);
-        expect(gv.foe.pose).toBe('guard');
-        expect(gv.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
-      }
+    guardMatch.press('offense', gnow);
+    expect(guardMatch.cutInKind).toBe('guardString');
+    for (const frac of [0.22, 0.45, 0.7]) {
+      const gv = stageView(guardMatch, gnow + timing.cutIn * frac);
+      expect(gv.foe.pose).toBe('guard');
+      expect(gv.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
     }
   });
 
   it('keeps foe knocked down after an anti-air jump hit even when offense is not pressed', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.task === null) {
-      now += 10;
-      match.tick(now);
-    }
+    const match = startMatch(config);
+    const now = untilTask(match, 0);
     match.task = { kind: 'jump', shownAt: now, backed: false };
     match.press('down', now);
     match.press('heavy', now);
@@ -329,7 +290,7 @@ describe('stageView', () => {
     expect(downView.foe.y).toBe(0);
   });
 
-  it('projects expanded sprite poses and dedicated VFX for all 18 SF6 observations via projectObservation', () => {
+  it('projects expanded sprite poses and dedicated VFX for the 15 outcomes settled without a punish', () => {
     const at = (observation: string, read: boolean, ms: number) =>
       projectObservation(observation, read ? 'read' : 'miss', ms / 950, ms);
     const obsKeys = [
@@ -337,42 +298,31 @@ describe('stageView', () => {
       'guarding',
       'thrown',
       'teched',
-      'techWhiff',
       'counterHit',
       'gotHit',
       'jabHit',
       'lateJab',
       'reversal',
-      'reversalWhiff',
       'jumpCaught',
       'jumped',
       'jumpedAway',
       'throwJumped',
       'parried',
       'parryThrown',
-      'parryWhiff',
     ];
     for (const obs of obsKeys) {
-      const mid = at(obs, obs === 'techWhiff' || obs === 'reversalWhiff', 420);
+      const mid = at(obs, false, 420);
       expect(mid.me.pose).toBeDefined();
       expect(mid.foe.pose).toBeDefined();
       expect(mid.vfx.length).toBeGreaterThan(0);
     }
 
-    expect(at('techWhiff', true, 300).foe.pose).toBe('throw-whiff');
-    expect(at('techWhiff', true, 300).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'whiff')).toBe(true);
     expect(at('parried', false, 300).foe.pose).toBe('parry');
     expect(at('parried', false, 300).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'parry')).toBe(true);
     expect(at('parryThrown', true, 500).me.pose).toBe('throw');
     expect(at('parryThrown', true, 500).vfx.some((fx) => fx.kind === 'shield' && fx.style === 'shatter')).toBe(true);
-    expect(at('parryWhiff', true, 750).foePunishable).toBe(true);
     expect(at('reversal', false, 350).foe.pose).toBe('reversal');
     expect(at('reversal', false, 350).vfx.some((fx) => fx.kind === 'flamePillar')).toBe(true);
-    expect(at('reversalWhiff', true, 780).foePunishable).toBe(true);
-    const dpBlock = at('reversalWhiff', true, 400);
-    expect(dpBlock.me.pose).toBe('guard');
-    expect(dpBlock.meHitFlash).toBe(0);
-    expect(dpBlock.vfx.some((fx) => fx.kind === 'shield' && fx.style === 'guard')).toBe(true);
     expect(at('jumpCaught', true, 400).me.pose).toBe('heavy');
     expect(at('teched', false, 500).vfx.some((fx) => fx.kind === 'grab' && fx.style === 'tech')).toBe(true);
     const jabBlock = at('jabHit', false, 400);
@@ -382,13 +332,8 @@ describe('stageView', () => {
   });
 
   it('holds the strike follow-through pose while offenseWindowUntil is open', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.task === null) {
-      now += 10;
-      match.tick(now);
-    }
+    const match = startMatch(config);
+    const now = untilTask(match, 0);
     match.task = { kind: 'jump', shownAt: now, backed: false };
     match.press('down', now);
     match.press('heavy', now);
@@ -401,23 +346,26 @@ describe('stageView', () => {
     expect(holdView.foe.pose).toBe('down');
   });
 
-  it('projects shimmyConfirm with exposed punishable foe and active stance', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.phase !== 'decide') {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+  it.each([
+    ['delayTech', 'throw-whiff', { kind: 'grab', style: 'whiff' }],
+    ['reversal', 'reversal', { kind: 'shield', style: 'guard' }],
+    ['parry', 'parry', { kind: 'shield', style: 'parry' }],
+  ])('projects shimmyConfirm against %s with exposed punishable foe and active stance', (habit, foePose, fx) => {
+    const match = startMatch(config);
+    const now = untilDecide(match, 0);
     const slotId = match.slot!.id;
-    match.habits[slotId] = 'delayTech';
+    match.habits[slotId] = habit;
     match.press('back', now);
     match.release('back');
     expect(match.phase).toBe('shimmyConfirm');
     const view = stageView(match, now + 100);
+    expect(view.foePunishable).toBe(true);
     expect(view.foe.punishable).toBe(true);
-    expect(view.foe.pose).toBe('throw-whiff');
+    expect(view.foe.pose).toBe(foePose);
+    expect(view.meHitFlash).toBe(0);
+    expect(view.vfx).toContainEqual(expect.objectContaining(fx));
+    // A step back does not clear a reversal: it lands on a standing guard.
+    if (habit === 'reversal') expect(view.me.pose).toBe('guard');
   });
 
   it('projectShimmyOutcome never replays reversal airborne arc or throw-whiff lunge', () => {
@@ -457,18 +405,11 @@ describe('stageView', () => {
   });
 
   it('preview.alpha is 0 right when the offense window opens and rises from there', () => {
-    const match = new Match(sf6, config, 0);
-    match.begin(0);
-    let now = 0;
-    while (match.offenseWindowUntil === null) {
-      now += 10;
-      match.tick(now);
-      if (match.phase === 'neutral' && match.task) clearTask(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
+    const match = startMatch(config);
+    let now = untilOffenseWindow(match, 0);
     const view = stageView(match, now);
     expect(view.preview).not.toBeNull();
-    expect(view.preview!.alpha).toBeGreaterThanOrEqual(0);
+    expect(view.preview!.alpha).toBe(0);
     const laterView = stageView(match, now + 100);
     expect(laterView.preview!.alpha).toBeGreaterThan(view.preview!.alpha);
     now = match.offenseWindowUntil! + 1;
@@ -495,4 +436,25 @@ it('keeps the foe where a blocked reversal put it, whether or not the punish lan
     expect(projectShimmyOutcome('reversalWhiff', confirmed, confirmed ? 'read' : 'miss', 0, 100).foe.x).toBeCloseTo(held, 0);
   }
   expect(projectShimmyOutcome('reversalWhiff', false, 'miss', 1, 100).foe.x).toBeCloseTo(420, 0);
+});
+
+describe('drillStageView', () => {
+  it('shows the same stance in the ready beat whichever slot was paused', () => {
+    const view = (id: string) =>
+      drillStageView(
+        {
+          phase: 'ready',
+          phaseStartedAt: 0,
+          mode: 'memory',
+          habitId: 'guard',
+          shimmyPrompt: null,
+          resultDurationMs: () => 0,
+          slot: { id },
+          lastRecord: () => undefined,
+        },
+        100,
+      );
+    expect(view('A')).toEqual(view('B'));
+    expect(view('A').foe.pose).toBe('stand');
+  });
 });

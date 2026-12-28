@@ -29,12 +29,10 @@ export interface Slot {
 }
 
 export interface AdaptProfile {
-  /** Probability of switching habit after the 1st painful big punish. */
-  bigFirstChance: number;
-  /** Probability of switching habit after the 2nd+ painful big punish. */
-  bigRepeatChance: number;
-  /** Chance increment per consecutive streak (>1) for 'repeat' rules (capped at 0.85). */
-  repeatChancePerStreak: number;
+  /** Probability of switching habit after being beaten once. */
+  firstChance: number;
+  /** Added for each further success of the same option in a row (capped, see `switchChance`). */
+  chancePerRepeat: number;
 }
 
 /** Difficulty-tiered UI scaffolding controlling cheat-sheets, foe action labels, and coaching. */
@@ -70,14 +68,24 @@ export interface Level {
   assist?: AssistProfile;
 }
 
-/** Eating a big punish or seeing an option repeated can push the opponent into another habit. */
+/** Being beaten by an option can push the opponent into a habit that answers it. The first rule that holds counts. */
 export interface Adaptation {
   option: OptionId;
   from: string[];
-  /** Candidate target habits (filtered to habits present in the current level). */
-  to: string[];
-  /** 'big': triggered by eating a painful big punish/counter; 'repeat': triggered by repeated options. */
-  trigger: 'big' | 'repeat';
+  /** Target habits by relative likelihood (filtered to habits present in the current level). */
+  to: Record<string, number>;
+  /** Targets for a set of habits that holds none of `to`, so the habit still has a way out. */
+  otherwise?: Record<string, number>;
+  /** The rule holds only on levels with this habit. */
+  needs?: string;
+  /** Further targets, only once the option has won this many times in a row. */
+  worn?: { after: number; to: Record<string, number> };
+  /** How a cheap defeat is put up with: factors on the level's switch chance. */
+  reluctance?: {
+    factor: number;
+    /** A further factor while the player's last `within` choices in the slot include `option`. */
+    wary: { option: OptionId; within: number; factor: number };
+  };
 }
 
 export interface Pack {

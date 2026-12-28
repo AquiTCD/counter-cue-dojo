@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { presetFor } from '../core/presets';
 import type { Summary } from '../core/summary';
-import { neutralFloor } from '../core/summary';
 import { sf6 } from '../packs/sf6';
 import {
   applyPwaUpdate,
@@ -13,11 +12,11 @@ import {
 } from '../pwaUpdate';
 import { type Share } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
-import { play, unlockAudio } from './audio';
+import { play, uiSound } from './audio';
 import { withLevel } from './customRules';
 import { InstallButton } from './InstallButton';
 import { FeedbackLink, PrLink, useOnline } from './links';
-import { habitTrail } from './records';
+import { habitTrail, resultStatus } from './records';
 import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
@@ -81,8 +80,7 @@ export function Title(props: {
           aria-label={updateStatus === 'ready' ? '新しいバージョンに更新' : `バージョン ${buildStamp}・更新を確認`}
           disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
           onClick={() => {
-            unlockAudio();
-            play('uiClick');
+            uiSound('uiClick');
             if (updateStatus === 'ready') {
               applyPwaUpdate();
             } else {
@@ -108,8 +106,7 @@ export function Title(props: {
             const turningOn = !props.sound;
             props.onToggleSound();
             if (turningOn) {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
             }
           }}
         >
@@ -122,8 +119,7 @@ export function Title(props: {
           className="title-util"
           aria-label="このアプリについて"
           onClick={() => {
-            unlockAudio();
-            play('uiClick');
+            uiSound('uiClick');
             props.onAbout();
           }}
         >
@@ -170,8 +166,7 @@ export function Title(props: {
             <button
               className="button subtle title-menu-item tertiary"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 props.onHowTo();
               }}
             >
@@ -180,8 +175,7 @@ export function Title(props: {
             <button
               className="button subtle title-menu-item tertiary"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 props.onRecords();
               }}
             >
@@ -191,8 +185,7 @@ export function Title(props: {
           <button
             className="button subtle title-menu-item"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onQuiz();
             }}
           >
@@ -201,8 +194,7 @@ export function Title(props: {
           <button
             className="button primary large title-menu-item title-cta"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               props.onStart();
             }}
           >
@@ -211,8 +203,7 @@ export function Title(props: {
           <button
             className="button subtle title-menu-item"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               props.onDrill();
             }}
           >
@@ -263,7 +254,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
               <li>
                 N勝利（自弱・自強含む）で <kbd className="keycap offense">追</kbd> 発光
               </li>
-              <li>自攻撃→追は1消費。N課題返しは無料＆+1、読み切りで+1回復</li>
+              <li>自攻撃→追は1消費。N課題返しは無料＆+1、読み切り・先読みで+1回復</li>
               <li>0本で自攻撃→追を押すと硬直ペナルティ</li>
             </ul>
           </section>
@@ -279,7 +270,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
               <li>
                 <span className="mini-seal slot-a">起</span> は倒した起き攻め、<span className="mini-seal slot-b">守</span> はガード後。癖は別々に読む
               </li>
-              <li>同じ手を続けると相手が対応してくる</li>
+              <li>読み勝てば相手は変わりうる。見る前に倒す<b>先読み</b>が最高得点</li>
             </ul>
           </section>
           <section className="howto-card">
@@ -294,8 +285,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
           <button
             className="button primary"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               onClose();
             }}
           >
@@ -323,8 +313,7 @@ export function Choice<T extends string | number>(props: {
             className={value === props.value ? 'button selected' : 'button'}
             aria-pressed={value === props.value}
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onChange(value);
             }}
           >
@@ -347,8 +336,7 @@ const layoutPositions: ButtonPosition[] = ['tl', 'tr', 'bl', 'br'];
 function ButtonLayoutEditor({ value, onChange }: { value: ButtonLayout; onChange: (value: ButtonLayout) => void }) {
   const [selected, setSelected] = useState<ButtonPosition | null>(null);
   const tap = (pos: ButtonPosition) => {
-    unlockAudio();
-    play('uiClick');
+    uiSound('uiClick');
     if (selected === null) setSelected(pos);
     else if (selected === pos) setSelected(null);
     else {
@@ -411,7 +399,7 @@ export function Setup(props: {
               {settings.levelId === 'intro'
                 ? '入門：4手癖・カンペ／敵文字／コーチあり'
                 : settings.levelId === 'middle'
-                  ? '中級：+パリィ・遅らせ暴れ / カンペOFF・ミス時コーチ'
+                  ? '中級：+パリィ・ファジー暴れ / カンペOFF・ミス時コーチ'
                   : settings.levelId === 'advanced'
                     ? '上級：+ジャンプ2種 / 敵文字0.5秒遅延・コーチOFF'
                     : '達人：全8手癖 / 敵文字OFF（動きと音のみ）'}
@@ -437,8 +425,7 @@ export function Setup(props: {
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onBack();
             }}
           >
@@ -447,8 +434,7 @@ export function Setup(props: {
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               props.onCustom();
             }}
           >
@@ -457,8 +443,7 @@ export function Setup(props: {
           <button
             className="button primary large"
             onClick={() => {
-              unlockAudio();
-              play('uiConfirm');
+              uiSound('uiConfirm');
               props.onStart();
             }}
           >
@@ -488,21 +473,16 @@ export function Result(props: {
   const readRate = useCountUp(summary.readRate, !props.revisit, true);
   const neutralRate = useCountUp(summary.neutralRate, !props.revisit);
 
-  const statusText = custom
-    ? 'カスタム：記録に残りません'
-    : summary.voided
-      ? '無効試合'
-      : summary.official
-        ? `自己最高 ${percent(previousBest)}`
-        : `参考記録 (差し合い ${percent(neutralFloor)} 未満)`;
-  const badgeKind = custom ? 'ref' : summary.voided ? 'void' : summary.official ? 'official' : 'ref';
+  const status = custom
+    ? { kind: 'ref', text: 'カスタム：記録に残りません' }
+    : resultStatus(summary, previousBest);
 
   const missedSlot = summary.slots.find((s) => s.firstRead === null && s.decisions.length > 0);
   const readSlot = summary.slots.find((s) => s.firstRead !== null);
   const takeaway = missedSlot
     ? `次の課題：「${sf6.slots.find((x) => x.id === missedSlot.slotId)?.label ?? missedSlot.slotId}」の ${missedSlot.habitIds.map((id) => labelOf(sf6.habits, id)).join('→')} には ${missedSlot.best.map((id) => labelOf(sf6.options, id)).join('・')}`
     : readSlot
-      ? `今回の学び：「${sf6.slots.find((x) => x.id === readSlot.slotId)?.label ?? readSlot.slotId}」を ${readSlot.firstRead} 回目で読み切り！`
+      ? `今回の学び：「${sf6.slots.find((x) => x.id === readSlot.slotId)?.label ?? readSlot.slotId}」を ${readSlot.firstRead} 回目で読めた！`
       : '今回の学び：まずは各状況で打撃・投げを振って反応を集めよう';
 
   return (
@@ -519,8 +499,18 @@ export function Result(props: {
             <span className="result-stat-label">差し合い</span>
             <strong>{percent(neutralRate)}</strong>
           </div>
-          <div className={`result-badge ${badgeKind}`}>
-            {statusText}
+          <dl className="result-extra">
+            <div>
+              <dt>先読み成功回数</dt>
+              <dd>{summary.foresights}回</dd>
+            </div>
+            <div>
+              <dt>得点</dt>
+              <dd>{summary.score.toLocaleString('en-US')}</dd>
+            </div>
+          </dl>
+          <div className={`result-badge ${status.kind}`}>
+            {status.text}
           </div>
         </div>
 
@@ -550,7 +540,7 @@ export function Result(props: {
                     <dd>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</dd>
                   </div>
                   <div>
-                    <dt>読み切り</dt>
+                    <dt>読めた</dt>
                     <dd>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</dd>
                   </div>
                 </dl>
@@ -573,15 +563,14 @@ export function Result(props: {
 
         <div className="result-foot">
           <p className="legend">
-            判断: <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全{' '}
-            <span className="legend-dot other" /> その他
+            判断: <span className="legend-dot foresee" /> 先読み <span className="legend-dot read" /> 読み切り{' '}
+            <span className="legend-dot safe" /> 安全
           </p>
           <div className="row">
             <button
               className="button"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 props.onTitle();
               }}
             >
@@ -591,8 +580,7 @@ export function Result(props: {
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
+                  uiSound('uiClick');
                   props.onRecords();
                 }}
               >
@@ -607,8 +595,7 @@ export function Result(props: {
                 rel="noopener"
                 aria-label="Xでシェア"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
+                  uiSound('uiClick');
                 }}
               >
                 {/* Drawn, not typed: the bundled fonts have no X-logo glyph. */}
@@ -621,8 +608,7 @@ export function Result(props: {
             <button
               className="button primary large"
               onClick={() => {
-                unlockAudio();
-                play('uiConfirm');
+                uiSound('uiConfirm');
                 props.onAgain();
               }}
             >

@@ -30,7 +30,6 @@ export interface PlayOptions {
   rate?: number;
   gain?: number;
   delaySec?: number;
-  maxDurationSec?: number;
 }
 
 interface LoadedSample {
@@ -251,6 +250,12 @@ const fallbackSounds: Record<Sound, (delay: number, gain: number, rate: number) 
   gradeNone: (d, g, r) => tone(420, 320, 0.06, 0.28 * g, 'triangle', d, r),
 };
 
+/** The sound of pressing a menu button. Being a user gesture, the press also unlocks audio. */
+export function uiSound(sound: 'uiClick' | 'uiConfirm'): void {
+  unlockAudio();
+  play(sound);
+}
+
 export function play(sound: Sound, opts?: PlayOptions): void {
   if (!enabled || !context) return;
   startPreload(context);
@@ -268,13 +273,6 @@ export function play(sound: Sound, opts?: PlayOptions): void {
     gain.gain.setValueAtTime(targetGain, when);
     source.connect(gain).connect(getMasterBus(context));
     source.start(when, sample.offsetSec);
-    if (opts?.maxDurationSec !== undefined && opts.maxDurationSec > 0) {
-      const stopAt = when + opts.maxDurationSec;
-      const fadeStart = Math.max(when, stopAt - 0.035);
-      gain.gain.setValueAtTime(targetGain, fadeStart);
-      gain.gain.linearRampToValueAtTime(0.0001, stopAt);
-      source.stop(stopAt);
-    }
     return;
   }
   fallbackSounds[sound](delaySec, gainMul, rate);

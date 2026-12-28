@@ -1,11 +1,8 @@
 import { useState, useSyncExternalStore } from 'react';
 import { currentInstallMode, promptInstall, subscribeInstall } from '../install';
-import { play, unlockAudio } from './audio';
+import { uiSound } from './audio';
 
-const click = () => {
-  unlockAudio();
-  play('uiClick');
-};
+const click = () => uiSound('uiClick');
 
 /** A quiet corner button. It never opens anything by itself. */
 export function InstallButton() {

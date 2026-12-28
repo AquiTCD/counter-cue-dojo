@@ -65,7 +65,10 @@ const summary = (over: Partial<Summary> = {}): Summary => ({
   readRate: 0.5,
   neutralRate: 0.8,
   voided: false,
+  interruptedTooOften: false,
   official: true,
+  foresights: 0,
+  score: 0,
   slots: [],
   ...over,
 });
@@ -329,4 +332,22 @@ test('broken custom rules are cleaned or dropped', () => {
 test('broken rounds and tempo fall back to the defaults', () => {
   const store = memory({ 'ccd.v1.settings': JSON.stringify({ rounds: 9, tempo: 'warp' }) });
   expect(loadSettings(store)).toMatchObject({ rounds: defaultSettings.rounds, tempo: defaultSettings.tempo });
+});
+
+test.each([
+  ['levelId', 'nope'],
+  ['levelId', 3],
+  ['controlScheme', 'pad'],
+  ['buttonLayout', null],
+  ['buttonLayout', 'x'],
+  ['buttonLayout', { tl: 'light' }],
+  ['buttonLayout', { tl: 'light', tr: 'light', bl: 'throw', br: 'offense' }],
+  ['buttonLayout', { tl: 'light', tr: 'heavy', bl: 'throw', br: 'jump' }],
+] as const)('a bad stored %s (%j) falls back to the default', (key, value) => {
+  for (const layoutVersion of [undefined, 2]) {
+    const store = memory({ 'ccd.v1.settings': JSON.stringify({ rounds: 3, layoutVersion, [key]: value }) });
+    const loaded = loadSettings(store);
+    expect(loaded[key]).toEqual(defaultSettings[key]);
+    expect(loaded.rounds).toBe(3);
+  }
 });

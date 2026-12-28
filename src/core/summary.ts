@@ -1,4 +1,4 @@
-import { bestOptions, readRate } from './judge';
+import { bestOptions, isRead, readRate } from './judge';
 import type { Decision, Match } from './match';
 import type { OptionId } from './types';
 
@@ -11,7 +11,7 @@ export interface SlotSummary {
   habitIds: string[];
   best: OptionId[];
   decisions: Decision[];
-  /** Appearance number of the first read, or null if it never happened. */
+  /** Appearance number of the first read, foreseen or not, or null if it never happened. */
   firstRead: number | null;
 }
 
@@ -19,7 +19,12 @@ export interface Summary {
   readRate: number | null;
   neutralRate: number | null;
   voided: boolean;
+  /** Lost too many exchanges to automatic interruptions to be a record. */
+  interruptedTooOften: boolean;
   official: boolean;
+  /** Switches foreseen and beaten. */
+  foresights: number;
+  score: number;
   slots: SlotSummary[];
 }
 
@@ -30,7 +35,10 @@ export function summarize(match: Match): Summary {
     readRate: readRate(match.decisions),
     neutralRate,
     voided: match.voided,
-    official: !match.voided && neutralRate !== null && neutralRate >= neutralFloor,
+    interruptedTooOften: match.interruptedTooOften,
+    official: !match.voided && !match.interruptedTooOften && neutralRate !== null && neutralRate >= neutralFloor,
+    foresights: match.decisions.filter((d) => d.verdict === 'foresee').length,
+    score: match.score,
     slots: match.slots.map((slot) => {
       const habitId = match.habits[slot.id]!;
       const decisions = match.decisions.filter((d) => d.slotId === slot.id);
@@ -39,7 +47,7 @@ export function summarize(match: Match): Summary {
         habitIds: [...decisions.map((d) => d.habitId), habitId].filter((id, i, all) => id !== all[i - 1]),
         best: bestOptions(match.pack, match.level, habitId),
         decisions,
-        firstRead: decisions.find((d) => d.verdict === 'read')?.appearance ?? null,
+        firstRead: decisions.find((d) => isRead(d.verdict))?.appearance ?? null,
       };
     }),
   };

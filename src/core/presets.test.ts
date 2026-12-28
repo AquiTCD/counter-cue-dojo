@@ -4,7 +4,7 @@ import { Match, timing, type MatchConfig } from './match';
 import type { TaskKind } from './neutral';
 import { levelFor, presetFor, type CustomRules } from './presets';
 import { canDeal, slotsFor } from './scheduler';
-import { autoplayStep } from './testSupport';
+import { advanceUntil, autoplayStep } from './testSupport';
 
 const rules = (over: Partial<CustomRules> = {}): CustomRules => ({
   roundMs: 30_000,
@@ -74,25 +74,20 @@ describe('custom match', () => {
       const match = new Match(sf6, { ...config, seed }, 0);
       const kinds = new Set<TaskKind>();
       const habits = new Set(Object.values(match.habits));
-      let now = 0;
-      let startedAt = -1;
-      while (match.phase !== 'matchResult') {
-        now += 10;
+      match.begin(0);
+      expect(match.roundEndsAt).toBe(30_000);
+      const step = (now: number) => {
         autoplayStep(match, now);
-        if (startedAt < 0) {
-          startedAt = now;
-          expect(match.roundEndsAt).toBe(now + 30_000);
-        }
         if (match.upcomingTask) kinds.add(match.upcomingTask.kind);
-        // Interrupting redraws the next task, which must be filtered too.
+        // Interrupting a shown task draws another, which must be filtered too.
         if (match.phase === 'neutral' && now % 5000 === 0) match.interrupt(now);
         if (match.phase === 'decide') {
           match.press('heavy', now);
           match.release('heavy');
         }
         Object.values(match.habits).forEach((h) => habits.add(h));
-        if (now > 1_000_000) throw new Error('match stalled');
-      }
+      };
+      advanceUntil(0, step, () => match.phase === 'matchResult');
       expect(match.round).toBe(2);
       expect([...kinds]).toEqual(['whiff']);
       expect([...habits].every((h) => custom.habits.includes(h))).toBe(true);

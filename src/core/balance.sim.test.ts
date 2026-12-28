@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest';
+import type { Verdict } from './judge';
 import { Match, timing, type MatchConfig } from './match';
 import type { TaskKind } from './neutral';
 import type { OptionId } from './types';
 import { sf6 } from '../packs/sf6';
 import { summarize } from './summary';
 import { mulberry32, type Rng, type Tempo } from './scheduler';
+import { foreseenOption } from './testSupport';
 
 /**
  * Self-play telemetry, not a hand-wavy "feels fine": drives real Match instances with a scripted
@@ -20,7 +22,10 @@ import { mulberry32, type Rng, type Tempo } from './scheduler';
  *  - casual: mean 340ms, sd 90ms, floored at 180ms — someone who hasn't trained the read yet.
  * Offense strategy is separate from reaction skill. 'evidence' picks among `match.slotAdvice`, i.e.
  * only what a player could deduce from the reactions seen so far. 'spam' always presses meaty and is
- * the negative control: read rate must not reward it. 'evidence' has perfect memory, so it is an
+ * the negative control: read rate must not reward it. 'foresight' answers the switch before seeing it
+ * whenever an answer is likelier than not to land (`foreseenOption`); otherwise it follows the evidence.
+ * 'alternate' (throw, shimmy, throw, ... in each slot) and 'random' never look at a reaction.
+ * 'evidence' has perfect memory, so it is an
  * upper bound that checks the game's advice and verdicts agree, not a measure of difficulty.
  */
 
@@ -28,8 +33,8 @@ interface ReactionProfile {
   meanMs: number;
   sdMs: number;
   floorMs: number;
-  /** How often the tell is read wrong and the wrong button comes out (0-1). taskLimits (1.2-2s)
-   *  is generous enough that raw reaction speed alone almost never causes a miss on its own — the
+  /** How often the tell is read wrong and the wrong button comes out (0-1). taskLimits
+   *  (0.85-1.05s) is generous enough that raw reaction speed alone almost never causes a miss on its own — the
    *  actual skill this minigame tests is converting the tell to the right button, not speed. */
   wrongButtonRate: number;
 }
@@ -48,7 +53,7 @@ function reactionDelay(rng: Rng, profile: ReactionProfile): number {
   return Math.max(profile.floorMs, profile.meanMs + gaussian(rng) * profile.sdMs);
 }
 
-type Strategy = 'evidence' | 'spam';
+type Strategy = 'evidence' | 'foresight' | 'spam' | 'alternate' | 'random';
 
 function runBot(
   levelId: string,
@@ -56,7 +61,14 @@ function runBot(
   seed: number,
   profile: ReactionProfile,
   strategy: Strategy,
-): { neutralHits: number; neutralMisses: number; readRate: number | null; neutralRate: number | null } {
+): {
+  neutralHits: number;
+  neutralMisses: number;
+  readRate: number | null;
+  neutralRate: number | null;
+  score: number;
+  verdicts: Verdict[];
+} {
   const config: MatchConfig = { levelId, rounds: 2, tempo, seed };
   const match = new Match(sf6, config, 0);
   const botRng = mulberry32(seed ^ 0x9e3779b9);
@@ -74,6 +86,10 @@ function runBot(
   let pendingShimmyAt: number | null = null;
   const pickOption = (slotId: string): OptionId => {
     if (strategy === 'spam') return 'meaty';
+    if (strategy === 'alternate') return match.decisions.filter((d) => d.slotId === slotId).length % 2 === 0 ? 'throw' : 'shimmy';
+    if (strategy === 'random') return match.level.optionIds[Math.floor(botRng() * match.level.optionIds.length)]!;
+    const foreseen = strategy === 'foresight' ? foreseenOption(match.level, match.slotHistory(slotId)) : null;
+    if (foreseen) return foreseen;
     const advised = match.slotAdvice(slotId);
     return advised[Math.floor(botRng() * advised.length)]!;
   };
@@ -181,6 +197,8 @@ function runBot(
     neutralMisses: match.neutralMisses,
     readRate: summary.readRate,
     neutralRate: summary.neutralRate,
+    score: match.score,
+    verdicts: match.decisions.map((d) => d.verdict),
   };
 }
 
@@ -189,10 +207,14 @@ function aggregate(levelId: string, tempo: Tempo, profile: ReactionProfile, seed
   let neutralMisses = 0;
   let readSum = 0;
   let readCount = 0;
+  let scoreSum = 0;
+  const verdicts: Partial<Record<Verdict, number>> = {};
   for (const seed of seeds) {
     const r = runBot(levelId, tempo, seed, profile, strategy);
     neutralHits += r.neutralHits;
     neutralMisses += r.neutralMisses;
+    scoreSum += r.score;
+    for (const v of r.verdicts) verdicts[v] = (verdicts[v] ?? 0) + 1;
     if (r.readRate !== null) {
       readSum += r.readRate;
       readCount += 1;
@@ -200,7 +222,7 @@ function aggregate(levelId: string, tempo: Tempo, profile: ReactionProfile, seed
   }
   const neutralRate = neutralHits + neutralMisses === 0 ? null : neutralHits / (neutralHits + neutralMisses);
   const readRate = readCount === 0 ? null : readSum / readCount;
-  return { neutralRate, readRate, neutralHits, neutralMisses };
+  return { neutralRate, readRate, neutralHits, neutralMisses, score: Math.round(scoreSum / seeds.length), verdicts };
 }
 
 describe('difficulty balance (self-play telemetry, not vibes)', () => {
@@ -214,7 +236,7 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
         const r = aggregate(levelId, tempo, reasonable, seeds);
         console.log(`[balance] ${levelId}/${tempo} reasonable:`, r);
         // The wind-up is a tell, not the whole reaction budget (the live task stays answerable for
-        // 1.2-2s afterwards per taskLimits), so a trained bot should clear the large majority of
+        // 0.85-1.05s afterwards per taskLimits), so a trained bot should clear the large majority of
         // neutral tasks regardless of level or tempo: level/tempo should only reshape *what* shows
         // up and *when*, never make the basic reaction check itself unfair.
         expect(r.neutralRate).not.toBeNull();
@@ -240,13 +262,31 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
     expect(spam.readRate!).toBeLessThan(0.3);
   });
 
-  test('expert is harder to read than advanced for the same bot (more erratic habit mix works)', () => {
+  test('expert is not noticeably easier to read than advanced for the same bot', () => {
     const advanced = aggregate('advanced', 'fast', reasonable, seeds);
     const expert = aggregate('expert', 'fast', reasonable, seeds);
     console.log('[balance] advanced vs expert readRate:', { advanced, expert });
     expect(advanced.readRate).not.toBeNull();
     expect(expert.readRate).not.toBeNull();
-    // Expert should not be *easier* to read than advanced for the same learning strategy.
     expect(expert.readRate!).toBeLessThanOrEqual(advanced.readRate! + 0.05);
+  });
+
+  test.each(['intro', ...levels])('%s: foreseeing the switch pays where they switch often, and neither way loses to spam or blind play', (levelId) => {
+    const by = (strategy: Strategy) => {
+      const { score, readRate, verdicts } = aggregate(levelId, 'fast', reasonable, seeds, strategy);
+      return { score, readRate, verdicts };
+    };
+    const scores = { spam: by('spam'), evidence: by('evidence'), foresight: by('foresight'), alternate: by('alternate'), random: by('random') };
+    console.log(`[balance] ${levelId} score:`, JSON.stringify(scores));
+    // At the lower levels switches are rare, and foreseeing them comes out about even with waiting.
+    const often = levelId === 'advanced' || levelId === 'expert';
+    expect(scores.foresight.score).toBeGreaterThan(scores.evidence.score * (often ? 1 : 0.97));
+    expect(scores.foresight.score).toBeGreaterThan(scores.alternate.score);
+    expect(scores.evidence.score).toBeGreaterThan(scores.alternate.score * 1.1);
+    expect(scores.evidence.score).toBeGreaterThan(scores.random.score * 1.2);
+    expect(scores.evidence.readRate!).toBeGreaterThan(scores.alternate.readRate! + 0.2);
+    expect(scores.evidence.score).toBeGreaterThan(scores.spam.score * 2);
+    // The steady way keeps the better read rate: foresight can be wrong.
+    expect(scores.evidence.readRate!).toBeGreaterThan(scores.foresight.readRate!);
   });
 });

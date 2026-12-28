@@ -189,16 +189,16 @@ test('a real match would call no choice of the script a mistake', () => {
     history = remember(sf6, intro, history, { option, observation: cellOf(sf6, habit, option).observation });
     return verdict;
   });
-  expect(verdicts).toEqual(['probe', 'safe', 'read', 'read']);
+  expect(verdicts).toEqual(['probe', 'safe', 'safe', 'read']);
 });
 
-test('the opponent turns to teching only once the same throw is repeated', () => {
+test('the opponent can turn to teching after a throw that worked, as in the script', () => {
   const blocked: Observed = { option: 'meaty', observation: 'blocked' };
   const thrown: Observed = { option: 'throw', observation: 'thrown' };
-  const after = (history: Observed[]) => adaptedHabit(sf6, intro, 'guard', history, 'throw', () => 0);
-  expect(after([blocked, thrown])).toBe('guard');
+  const after = (history: Observed[]) => adaptedHabit(sf6, intro, 'guard', history, () => 0);
+  expect(after([blocked, thrown])).toBe('delayTech');
   expect(after([blocked, thrown, thrown])).toBe('delayTech');
-  expect(judge(sf6, intro, [blocked, thrown, thrown], 'delayTech', 'shimmy')).toBe('read');
+  expect(judge(sf6, intro, [blocked, thrown, thrown], 'delayTech', 'shimmy')).toBe('foresee');
 });
 
 test('the whiff punish takes a step back and then heavy, held or one after the other', () => {

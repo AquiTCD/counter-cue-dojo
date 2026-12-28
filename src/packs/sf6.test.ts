@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { advise, bestOptions } from '../core/judge';
+import { adaptedHabit, advise, bestOptions } from '../core/judge';
 import { sf6 } from './sf6';
 
 const middle = sf6.levels.find((l) => l.id === 'middle')!;
@@ -10,5 +10,25 @@ test('waiting out a parry is as good as throwing it', () => {
   // A blocked delayed strike could be a parry or a jump-free miss; the shimmy covers both.
   expect(advise(sf6, middle, [{ option: 'delayed', observation: 'parried' }])).toEqual(['throw', 'shimmy']);
   // A changed matrix is a new series in the records.
-  expect(sf6.version).toBe(5);
+  expect(sf6.version).toBe(6);
+});
+
+test('a delayed defence is called fuzzy, a delayed attack is not', () => {
+  const names = [...sf6.habits, ...sf6.options].map(({ id, label }) => [id, label]);
+  expect(Object.fromEntries(names)).toMatchObject({
+    delayTech: 'ファジー投げ抜け',
+    fuzzyMash: 'ファジー暴れ',
+    fuzzyJump: 'ファジージャンプ',
+    delayed: '遅らせ打撃',
+  });
+});
+
+test('a throw catches the fuzzy jump, still on the ground, but not the fastest one', () => {
+  const advanced = sf6.levels.find((l) => l.id === 'advanced')!;
+  expect(sf6.matrix.fuzzyJump!.throw).toEqual({ grade: 'gain', observation: 'thrown' });
+  expect(sf6.matrix.fastJump!.throw).toEqual({ grade: 'loss', observation: 'throwJumped' });
+  expect(bestOptions(sf6, advanced, 'fuzzyJump')).toEqual(['delayed', 'throw']);
+  // Thrown, it turns to the jump a throw cannot catch.
+  const thrown = { option: 'throw', observation: 'thrown' } as const;
+  expect(adaptedHabit(sf6, advanced, 'fuzzyJump', [thrown], () => 0)).toBe('fastJump');
 });

@@ -1,4 +1,4 @@
-import type { Cell, Grade, OptionId, Pack } from '../core/types';
+import type { Adaptation, Cell, Grade, OptionId, Pack } from '../core/types';
 
 const c = (grade: Grade, observation: string): Cell => ({ grade, observation });
 
@@ -9,17 +9,37 @@ const row = (meaty: Cell, delayed: Cell, throwCell: Cell, shimmy: Cell): Record<
   shimmy,
 });
 
+/**
+ * Skilled opponents take a throw, as it ends cheap, and mostly keep guarding. The way out is a back jump,
+ * which a throw cannot catch but a meaty strike can, so one shown lately holds them down. Teching is a last resort.
+ */
+const thrownWhenSkilled: Pick<Adaptation, 'needs' | 'worn' | 'reluctance'> = {
+  needs: 'fastJump',
+  worn: { after: 3, to: { delayTech: 1 } },
+  reluctance: { factor: 0.55, wary: { option: 'meaty', within: 3, factor: 0.5 } },
+};
+
 export const sf6: Pack = {
   id: 'sf6-offense',
-  version: 5,
+  version: 6,
   adaptations: [
-    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash'], to: ['delayTech'], trigger: 'repeat' },
-    { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'], trigger: 'big' },
-    { option: 'shimmy', from: ['delayTech'], to: ['guard', 'mash'], trigger: 'big' },
-    { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: ['mash', 'reversal', 'guard'], trigger: 'big' },
-    { option: 'meaty', from: ['mash'], to: ['guard', 'reversal', 'parry'], trigger: 'big' },
-    { option: 'throw', from: ['parry'], to: ['delayTech', 'mash', 'fastJump'], trigger: 'big' },
-    { option: 'shimmy', from: ['parry'], to: ['guard', 'mash'], trigger: 'big' },
+    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash', 'fuzzyJump'], to: { fastJump: 4 }, ...thrownWhenSkilled },
+    { option: 'throw', from: ['parry'], to: { fastJump: 3, mash: 1 }, ...thrownWhenSkilled },
+    { option: 'shimmy', from: ['delayTech', 'reversal', 'parry'], to: { guard: 2, fastJump: 1 }, needs: 'fastJump' },
+    // Without a jump to get out with, a throw is teched and a shimmy is guarded or mashed.
+    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash', 'fuzzyJump'], to: { delayTech: 1 } },
+    { option: 'throw', from: ['parry'], to: { delayTech: 1, mash: 1 } },
+    { option: 'shimmy', from: ['delayTech', 'reversal', 'parry'], to: { guard: 1, mash: 1 } },
+    { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: { mash: 1, reversal: 1, guard: 1 } },
+    { option: 'delayed', from: ['fuzzyJump'], to: { guard: 1, parry: 1 } },
+    { option: 'meaty', from: ['mash'], to: { guard: 1, reversal: 1, parry: 1 } },
+    {
+      option: 'meaty',
+      from: ['fastJump'],
+      to: { guard: 2, parry: 1 },
+      // Custom practice can leave out both.
+      otherwise: { delayTech: 1, fuzzyMash: 1, fuzzyJump: 1, reversal: 1 },
+    },
   ],
   options: [
     { id: 'meaty', label: '重ね打撃' },
@@ -29,12 +49,12 @@ export const sf6: Pack = {
   ],
   habits: [
     { id: 'guard', label: 'ガード' },
-    { id: 'delayTech', label: '投げ抜け' },
+    { id: 'delayTech', label: 'ファジー投げ抜け' },
     { id: 'mash', label: '最速暴れ' },
-    { id: 'fuzzyMash', label: '遅らせ暴れ' },
+    { id: 'fuzzyMash', label: 'ファジー暴れ' },
     { id: 'reversal', label: '無敵暴れ' },
     { id: 'fastJump', label: '最速ジャンプ' },
-    { id: 'fuzzyJump', label: '遅らせジャンプ' },
+    { id: 'fuzzyJump', label: 'ファジージャンプ' },
     { id: 'parry', label: 'パリィ' },
   ],
   slots: [
@@ -49,7 +69,7 @@ export const sf6: Pack = {
     fuzzyMash: row(c('none', 'blocked'), c('big', 'counterHit'), c('gain', 'thrown'), c('none', 'lateJab')),
     reversal: row(c('loss', 'reversal'), c('loss', 'reversal'), c('loss', 'reversal'), c('big', 'reversalWhiff')),
     fastJump: row(c('gain', 'jumpCaught'), c('none', 'jumped'), c('loss', 'throwJumped'), c('none', 'jumpedAway')),
-    fuzzyJump: row(c('none', 'blocked'), c('gain', 'jumpCaught'), c('loss', 'throwJumped'), c('none', 'jumpedAway')),
+    fuzzyJump: row(c('none', 'blocked'), c('gain', 'jumpCaught'), c('gain', 'thrown'), c('none', 'jumpedAway')),
     parry: row(c('loss', 'parried'), c('none', 'parried'), c('big', 'parryThrown'), c('big', 'parryWhiff')),
   },
   levels: [
@@ -58,7 +78,7 @@ export const sf6: Pack = {
       label: '入門',
       optionIds: ['meaty', 'throw', 'shimmy'],
       habitWeights: { guard: 28, delayTech: 28, mash: 29, reversal: 15 },
-      adaptProfile: { bigFirstChance: 0, bigRepeatChance: 0.25, repeatChancePerStreak: 0.25 },
+      adaptProfile: { firstChance: 0.2, chancePerRepeat: 0.25 },
       assist: { showHistoryStrip: true, foeTextMode: 'immediate', coachMode: 'always' },
     },
     {
@@ -67,7 +87,7 @@ export const sf6: Pack = {
       optionIds: ['meaty', 'delayed', 'throw', 'shimmy'],
       // Middle adds delayed strike and parry; jumps unlock at advanced.
       habitWeights: { guard: 18, delayTech: 19, mash: 19, fuzzyMash: 17, reversal: 12, parry: 15 },
-      adaptProfile: { bigFirstChance: 0.35, bigRepeatChance: 0.8, repeatChancePerStreak: 0.35 },
+      adaptProfile: { firstChance: 0.35, chancePerRepeat: 0.35 },
       assist: { showHistoryStrip: false, foeTextMode: 'immediate', coachMode: 'missOnly' },
     },
     {
@@ -84,7 +104,7 @@ export const sf6: Pack = {
         fuzzyJump: 12,
         parry: 12,
       },
-      adaptProfile: { bigFirstChance: 0.65, bigRepeatChance: 0.95, repeatChancePerStreak: 0.45 },
+      adaptProfile: { firstChance: 0.65, chancePerRepeat: 0.45 },
       assist: { showHistoryStrip: false, foeTextMode: 'delayed', coachMode: 'never' },
     },
     {
@@ -102,7 +122,7 @@ export const sf6: Pack = {
         fuzzyJump: 15,
         parry: 16,
       },
-      adaptProfile: { bigFirstChance: 0.85, bigRepeatChance: 1.0, repeatChancePerStreak: 0.55 },
+      adaptProfile: { firstChance: 0.85, chancePerRepeat: 0.55 },
       taskLimitScale: 0.85,
       assist: { showHistoryStrip: false, foeTextMode: 'hidden', coachMode: 'never' },
     },

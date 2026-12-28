@@ -1,4 +1,4 @@
-import type { Verdict } from '../core/judge';
+import { isRead as hasRead, type Verdict } from '../core/judge';
 import type { CutInKind } from '../core/match';
 import type { Grade } from '../core/types';
 import { play, type Sound } from './audio';
@@ -16,7 +16,7 @@ function resolveEffectiveGrade(verdict: Verdict | null, grade: Grade | null): Gr
   if (verdict === 'timeout') return 'loss';
   if (grade) return grade;
   if (verdict === 'miss') return 'loss';
-  if (verdict === 'read') return 'big';
+  if (hasRead(verdict)) return 'big';
   if (verdict === 'safe') return 'gain';
   return 'none';
 }
@@ -28,7 +28,6 @@ export interface ScheduledSound {
   delaySec?: number;
   rate?: number;
   gain?: number;
-  maxDurationSec?: number;
 }
 
 export interface JuiceBurst {
@@ -55,7 +54,6 @@ export function playScheduled(list: ScheduledSound[]): void {
       delaySec: item.delaySec,
       rate: item.rate,
       gain: item.gain,
-      maxDurationSec: item.maxDurationSec,
     });
   }
 }
@@ -90,7 +88,7 @@ export function observationFeedback(
   verdict: Verdict | null,
   grade: Grade | null = null,
 ): ObservationFeedback {
-  const isRead = verdict === 'read';
+  const isRead = hasRead(verdict);
   let result: ObservationFeedback;
 
   switch (observation) {
@@ -260,9 +258,10 @@ export function observationFeedback(
   }
 
   const effectiveGrade = resolveEffectiveGrade(verdict, grade);
-  const gradeCueSound = gradeSoundMap[effectiveGrade];
-  const sounds = [...result.sounds.filter((s) => s.sound !== 'readSuccess' && s.sound !== 'readFail' && s.sound !== 'gradeGain' && s.sound !== 'gradeNone')];
-  sounds.push({ sound: gradeCueSound, delaySec: gradeCueDelaySec, ...(isRead ? { gain: 1.08 } : {}) });
+  const sounds: ScheduledSound[] = [
+    ...result.sounds,
+    { sound: gradeSoundMap[effectiveGrade], delaySec: gradeCueDelaySec, ...(isRead ? { gain: 1.08 } : {}) },
+  ];
 
   // Ensure any decisive read verdict always carries Issen flash and weighty hit-stop.
   if (isRead) {
@@ -303,7 +302,6 @@ export function observationFeedback(
 export function shimmyOutcomeFeedback(
   observation: string,
   confirmed: boolean,
-  _verdict: Verdict | null,
   grade: Grade | null = null,
 ): ObservationFeedback {
   if (!confirmed) {

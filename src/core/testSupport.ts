@@ -1,4 +1,9 @@
-import type { Match } from './match';
+import type { Control } from '../input/gate';
+import { sf6 } from '../packs/sf6';
+import type { Drill } from './drill';
+import { foresightOdds, type Observed } from './judge';
+import { Match, type MatchConfig } from './match';
+import type { Level, OptionId } from './types';
 
 /** Clears whatever neutral task is up with the one input that beats it. */
 export function clearTask(match: Match, now: number): void {
@@ -36,16 +41,129 @@ export function autoplayStep(match: Match, now: number): void {
 }
 
 /**
- * Advances the match's clock in 10ms steps via `autoplayStep` until `done` holds. Stands
- * in for a skilled player so tests can reach `cutIn`/`decide` without the old free-running
- * timer that used to open a cut-in on its own.
+ * Runs `step` on a clock moving on from `from` until `done` holds, and returns the time reached.
+ * Throws when that never happens, so a test can neither hang nor go on from the wrong state.
  */
-export function autoplayUntil(match: Match, from: number, done: () => boolean): number {
+export function advanceUntil(
+  from: number,
+  step: (now: number) => void,
+  done: (now: number) => boolean,
+  { stepMs = 10, limitMs = 1_000_000 } = {},
+): number {
   let now = from;
-  while (!done()) {
-    now += 10;
-    autoplayStep(match, now);
-    if (now > 1_000_000) throw new Error('match stalled');
+  while (!done(now)) {
+    now += stepMs;
+    if (now - from > limitMs) throw new Error(`stalled: not reached within ${limitMs}ms of ${from}`);
+    step(now);
   }
   return now;
+}
+
+/** Plays like a skilled player (`autoplayStep`) until `done` holds; choices are left to time out. */
+export function autoplayUntil(match: Match, from: number, done: (now: number) => boolean): number {
+  return advanceUntil(from, (now) => autoplayStep(match, now), done);
+}
+
+/** Lets time pass without any input until `done` holds. */
+export function tickUntil(match: Match, from: number, done: (now: number) => boolean, limits?: { stepMs?: number; limitMs?: number }): number {
+  return advanceUntil(from, (now) => match.tick(now), done, limits);
+}
+
+/** Beats every task on the way but never chases, until `done` holds. */
+export function clearTasksUntil(match: Match, from: number, done: (now: number) => boolean, limits?: { stepMs?: number }): number {
+  return advanceUntil(
+    from,
+    (now) => {
+      match.tick(now);
+      if (match.phase === 'neutral' && match.task) clearTask(match, now);
+    },
+    done,
+    limits,
+  );
+}
+
+/** A match past its briefing, in neutral at time 0. */
+export function startMatch(config: MatchConfig): Match {
+  const match = new Match(sf6, config, 0);
+  match.begin(0);
+  if (match.phase !== 'neutral') throw new Error(`expected neutral, got ${match.phase}`);
+  return match;
+}
+
+/** Waits for the next task to go live. */
+export const untilTask = (match: Match, from: number): number => tickUntil(match, from, () => match.task !== null);
+
+/** Plays on to the next wake-up choice. */
+export const untilDecide = (match: Match, from: number): number => autoplayUntil(match, from, () => match.phase === 'decide');
+
+/** Beats tasks until one of them has opened the offense window. */
+export const untilOffenseWindow = (match: Match, from: number): number =>
+  clearTasksUntil(match, from, () => match.offenseWindowUntil !== null);
+
+/** Beats tasks until a wind-up is on screen. Only a whiff has one. */
+export const untilWindup = (match: Match, from: number): number =>
+  clearTasksUntil(
+    match,
+    from,
+    (now) => {
+      const u = match.upcomingTask;
+      return match.task === null && u !== null && u.windupMs > 0 && now >= u.at - u.windupMs;
+    },
+    { stepMs: 5 },
+  );
+
+/**
+ * Walks until `placed` holds with both pokes ready and nothing about to show for two seconds,
+ * so what follows cannot be cut across by a task.
+ */
+export function walkUntilReady(match: Match, from: number, control: 'forward' | 'back', placed: () => boolean): number {
+  match.press(control, from);
+  const now = advanceUntil(
+    from,
+    (at) => {
+      match.tick(at);
+      if (match.task) {
+        clearTask(match, at);
+        // Beating a whiff lets go of back.
+        match.press(control, at);
+      }
+      match.offenseWindowUntil = null;
+    },
+    (at) => {
+      const u = match.upcomingTask;
+      const quiet = u !== null && u.at - u.windupMs - at > 2000;
+      return placed() && quiet && match.canPokeNow(at) && match.canHeavyPokeNow(at);
+    },
+  );
+  match.release(control);
+  return now;
+}
+
+/** Answers every prompt of a drill with `answer`, confirms every shimmy, and plays to the end. */
+export function playDrill(drill: Drill, from: number, answer: () => Control): void {
+  let now = from;
+  const tap = (control: Control) => {
+    drill.press(control, now);
+    drill.release(control);
+  };
+  for (let step = 0; drill.phase !== 'done'; step += 1) {
+    if (step > 1000) throw new Error('drill stalled');
+    if (drill.phase === 'prompt') {
+      now += 320;
+      tap(answer());
+    } else if (drill.phase === 'shimmyConfirm') {
+      now += 150;
+      tap(drill.shimmyPrompt!.requiredControl);
+    } else {
+      now += drill.resultDurationMs() + 10;
+      drill.tick(now);
+    }
+  }
+}
+
+/** What a player who foresees switches takes, or null when no answer is as likely as not to land. */
+export function foreseenOption(level: Level, history: readonly Observed[]): OptionId | null {
+  const odds = (option: OptionId) => foresightOdds(sf6, level, history, option);
+  const best = [...level.optionIds].sort((x, y) => odds(y) - odds(x))[0]!;
+  return odds(best) >= 0.5 ? best : null;
 }

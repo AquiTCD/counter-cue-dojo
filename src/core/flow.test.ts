@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
 import { Match, timing, type MatchConfig } from './match';
-import { tempoRanges } from './scheduler';
-import { autoplayStep } from './testSupport';
+import { autoplayUntil, startMatch, untilTask } from './testSupport';
 import type { Grade, OptionId } from './types';
 
 const config: MatchConfig = { levelId: 'intro', rounds: 2, tempo: 'fast', seed: 5 };
@@ -11,12 +10,7 @@ function start(overrides: Partial<MatchConfig> = {}) {
   const match = new Match(sf6, { ...config, ...overrides }, 0);
   let now = 0;
   const until = (done: () => boolean) => {
-    while (!done()) {
-      now += 10;
-      autoplayStep(match, now);
-      if (now > 1_000_000) throw new Error('match stalled');
-    }
-    return now;
+    now = autoplayUntil(match, now, done);
   };
   const choose = (control: 'light' | 'throw' | 'back') => {
     until(() => match.phase === 'decide');
@@ -90,20 +84,17 @@ describe('round end and pause', () => {
 
   test('down held from before a phase change does not count', () => {
     const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.press('down', now);
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    match.press('down', 0);
+    match.begin(0);
+    const now = untilTask(match, 0);
     match.task!.kind = 'jump';
     match.press('heavy', now);
     expect(match.lastTask?.result).toBe('miss');
   });
 
   test('holding back through the punish counts', () => {
-    const match = new Match(sf6, config, 0);
-    let now = 0;
-    match.begin(now);
-    while (match.task === null) match.tick((now += 10));
+    const match = startMatch(config);
+    const now = untilTask(match, 0);
     match.press('back', now);
     match.task = { ...match.task!, kind: 'whiff', backed: false };
     match.press('heavy', now);
@@ -113,10 +104,7 @@ describe('round end and pause', () => {
 
 describe('agreed numbers', () => {
   test('timing matches the plan', () => {
-    expect([timing.round, timing.cutIn, timing.afterTask, timing.decide, timing.delayedFrom]).toEqual([
-      90_000, 760, 700, 1800, 900,
-    ]);
-    expect(tempoRanges).toEqual({ slow: [3000, 15000], fast: [2000, 7000] });
+    expect([timing.round, timing.cutIn, timing.decide]).toEqual([90_000, 760, 1800]);
   });
 
   test('matrix and likelihoods match the plan', () => {
@@ -132,7 +120,7 @@ describe('agreed numbers', () => {
       fuzzyMash: '△◎○△',
       reversal: '×××◎',
       fastJump: '○△×△',
-      fuzzyJump: '△○×△',
+      fuzzyJump: '△○○△',
       parry: '×△◎◎',
     });
     expect(sf6.levels[0]!.habitWeights).toEqual({ guard: 28, delayTech: 28, mash: 29, reversal: 15 });

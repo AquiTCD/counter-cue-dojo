@@ -1,6 +1,6 @@
 # COUNTER-CUE DOJO / カンキュー道場 仕様書
 
-最終更新: 2026-12-27
+最終更新: 2026-12-28
 
 本書は、これまでの実装内容・設計判断・検証手順・現在のリポジトリ状態をまとめ、開発を引き継ぐための正式仕様書です。
 
@@ -18,7 +18,7 @@
   - 配信先: Cloudflare Workers（静的配信。`wrangler.jsonc`）
 - **学習導線**:
   1. `体験チュートリアル`（約3分・時間制限なし。実際のパッドで操作する）
-  2. `座学クイズ`（時間無制限・勝率を見せて相手の適応を学ぶ）
+  2. `座学`（時間無制限・相手の行動の割合から期待値と丸い手を学ぶ）
   3. `打ち込みドリル`（型打ち / 記憶連戦・ニュートラルなし）
   4. `稽古（実戦）`（90秒×2本・差し合い＋記憶＋適応のスコアアタック）
 - **主要な設計原則**:
@@ -40,10 +40,10 @@
 | `howTo` | 遊び方解説（早見表。初回の稽古前に一度だけ自動表示・`seenHowTo` で制御） | `わかった` → 遷移元（`title` または `setup`） |
 | `setup` | 稽古の設定（レベル / 移動方式 / ボタン配置入替） | `始め` → `game` / `カスタム` → `custom` / `戻る` → `title` |
 | `custom` | カスタム稽古の設定（3.9） | `始め` → `game` / `戻る` → `setup` |
-| `quiz` | `基本ガイド`（入口） / `座学クイズ` の2タブ画面 | `体験チュートリアルを始める` → `tutorial` / `打ち込みドリルへ` → `drill` / `終了` → `title` |
+| `quiz` | `基本ガイド`（入口） / `座学` の2タブ画面 | `体験チュートリアルを始める` → `tutorial` / `打ち込みドリルへ` → `drill` / `終了` → `title` |
 | `drill` | `DRILL SETUP` → `型打ち` / `記憶連戦` → `苦手カルテ` | `実戦へ（稽古）` → `game` / `やめる` → `title` |
 | `game` | 実戦モード（`Match` エンジン駆動） | 終了 → `result` / `やめる` → `title` |
-| `result` | 試合結果（読み率・差し合い率・スロット別履歴） | `もう一度` → `game` / `推移を見る` → `records` / `タイトルへ` → `title` |
+| `result` | 試合結果（読み率を主役に、差し合い率・先読み成功回数・得点・スロット別履歴。得点は小さく添えるだけで、自己最高とシェアは読み率で決める。カスタム・参考記録・無効試合でも同じ項目を出す） | `もう一度` → `game` / `推移を見る` → `records` / `タイトルへ` → `title` |
 | `records` | 成績の推移（5.6） | タイトルの `成績` か結果画面の `推移を見る` → `もどる` で元の画面 |
 | `about` | このアプリについて（保存・アクセス解析・フォントの告知、稽古の記録の削除） | タイトル右上の `i` → `もどる` |
 
@@ -80,27 +80,24 @@ roundStart
 | --- | --- | --- |
 | `timing.roundStart` | `1500ms` | 2本目以降の開始演出時間 |
 | 1本目の開始 | 時間制限なし | 事前偵察カードを表示し、`開始` ボタンか攻撃ボタン（表示から400ms以降）で始める |
-| `timing.round` | `90_000ms` | 1本の制限時間（`introBonusTime: 0`） |
-| `timing.cutIn` | `760ms` | 移行カットイン演出時間 |
+| `timing.round` | `90_000ms` | 1本の制限時間（全級共通） |
+| `timing.cutIn` | `760ms` | 移行カットイン演出時間。課題への入力が読み合いの選択に化けないための間も兼ねる |
 | `timing.sweepCutIn` | `1200ms` | ダウンを取る追撃（`sweepCombo`）の演出時間 |
-| `timing.afterTask` | `700ms` | 課題応答直後の誤爆防止ウェイト（`decideFrom` 算出用） |
 | `timing.decide` | `1800ms` | 読み合い選択の制限時間 |
-| `timing.delayedFrom` | `900ms` | 互換維持用定数（`flow.test.ts`）。現行の `delayed` は `heavy` 専用 |
 | `timing.shimmyConfirm` | `950ms` | シミー誘発後の確反受付時間（入門は `introShimmyConfirm: 1200ms`） |
 | `timing.result` | `1400ms` | 決着表示時間（入門は `introResult: 2400ms`） |
 | `timing.resume` | `300ms` | 決着から差し合い復帰までの間合い時間 |
 | `timing.roundBreak` | `4000ms` | ラウンド間の休憩表示時間 |
 | `timing.offenseWindow` | `1400ms` | 追撃ボタン（`追`）の受付猶予時間 |
-| `timing.taskGap` | `[500, 1100]ms` | 旧定数（現行の課題間隔は `scheduler.ts` の `taskGapByTempo` を使用） |
 | `maxOffenseGauge` | `2` | 追撃ゲージ最大本数 |
-| `offenseEmptyLockMs` | `520ms` | ゲージ0本で自牽制→追撃を押した際の硬直時間 |
+| `offenseEmptyLockMs` | `520ms` | ゲージ0本で自牽制→追撃を押した際の硬直時間。追撃窓が閉じるはずだった時刻までは次の牽制も出せない |
 
 ### 3.3 差し合い（`src/core/neutral.ts`, `src/core/spacing.ts`, `src/core/scheduler.ts`）
 
 - **間合い（`distance`: `0..100`）**:
-  - 相手側のベース間合い `Spacing` は決定論的キーフレーム曲線（`retarget: [1200, 3200]ms`, `tau: 900ms`, 3波ノイズ `noiseAmp: 3`, 端マージン `margin: 12`, 初期値 `50`）。経過時間は `neutral` 中かつ敵非ビジー時（課題・予備動作・追撃窓以外）のみ進みます。
+  - 相手側のベース間合い `Spacing` は決定論的キーフレーム曲線（`retarget: [1200, 3200]ms`, `tau: 900ms`, 3波ノイズ `noiseAmp: 3`, 端マージン `margin: 12`, 初期値 `50`）。経過時間は `neutral` 中かつ敵非ビジー時（課題・予備動作・強牽制の発生中・追撃窓以外）のみ進みます。
   - プレイヤー移動オフセット: 前進 `55/s`・後退 `45/s`（慣性なし）。しゃがみ中・硬直中・強牽制発生中・追撃窓の間は停止します。ラウンドごとにリセット。
-  - 強牽制の発生中に出るはずだった課題は、着弾まで待ちます。
+  - 強牽制の発生中は相手も自分も歩かないため、間合いは着弾まで動きません。その間に出るはずだった課題は、着弾まで待ちます。
 - **課題間隔（`taskGapByTempo`）**:
   - `slow`: 基本 `[3200, 6800]ms`、確率 `25%` で長待機 `[7000, 10000]ms`
   - `fast`: 基本 `[2600, 5200]ms`、確率 `20%` で長待機 `[5500, 8500]ms`
@@ -123,7 +120,13 @@ roundStart
   - ラウンド開始時に `2` 本へ回復。
   - N課題返し成功時は追撃コスト `0` かつゲージ `+1` 回復（上限 `2`）。
   - 自牽制（弱/強）ヒット・ガードからの追撃はコスト `1` を消費。ゲージ `0` 本で押すと `offenseEmptyLockMs = 520ms` の硬直ペナルティ。
-  - 読み切り（`verdict === 'read'`）達成時に `+1` 回復（上限 `2`）。
+  - 読み切りか先読み（`isRead(verdict)`）の達成時に `+1` 回復（上限 `2`）。
+  - 追撃後の攻防（`cutIn` / `decide` / `shimmyConfirm`）が中断で破棄されたら、その追撃で払ったコストを返します。
+- **一時停止と中断（`Match.interrupt`）**: 止めて考える時間を得にさせません。見えている課題や攻防は破棄し、再開後に新しく始めます。
+  - 手動・自動とも、まだ見えていない次の課題は、種類も残り時間もそのまま引き継ぎます。硬直の残りと発生中の強牽制も続きます。追撃窓は閉じ、その窓が閉じるはずだった時刻まで次の牽制は出せません。
+  - 再開から `timing.resumeMargin = 600ms` 以内に次の課題が見えるはずなら、`600ms` 後まで延ばします（1課題につき1回だけ。硬直と牽制できない時間の残りも同じだけ延びる。強牽制の発生中は延ばさない）。
+  - 手動（`一時停止` ボタン）: 課題の表示中か予備動作が見えた後（強牽制の着弾待ちを含む）なら、差し合いのミス1回（`reason: 'paused'`、表示は `一時停止`）。`neutralRate` に入ります。`cutIn` / `decide` / `shimmyConfirm` 中なら `voided = true`（3.7）。
+  - 自動（フォーカス喪失・画面の非表示・縦画面）: ミスにも `voided` にもしません。ただし `cutIn` / `decide` / `shimmyConfirm` 中の攻防を破棄した回数を試合ごとに数え、`toleratedInterruptions = 2` 回までは許し、3回目から参考記録（`interruptedTooOften`、3.7）にします。フォーカス喪失と画面の非表示が続けて起きても1回です。返却などの扱いは回数によらず同じです。
 
 ### 3.4 2スロットとカットイン3ルート
 
@@ -151,55 +154,90 @@ roundStart
   - 攻撃ボタン配置入替: 既定 `{ tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' }`（`layoutVersion: 2`、旧配置からの自動移行あり）
   - キーボード対応（`src/ui/keyboard.ts`）: `W`/`A`/`S`/`D`（移動）、`U`/`I`/`J`/`K`（攻撃。画面の左上・右上・左下・右下に対応し、配置を変えるとキーも追従する。初期配置では弱・強・投・追）。マウスのある端末か、キーを一度使った端末では、ボタンにキー名を表示する
 
-### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v4）
+### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v6）
+
+呼び方: 守る側が遅らせる行動は `ファジー◯◯`、攻める側は `遅らせ` で統一します。`ファジー投げ抜け` が通称「遅らせグラップ」であることは、座学の凡例で説明します。結果を伝える文（`投げ抜けされた` など）は短い呼び方のままです。
+
+相手の行動の表示（`src/ui/text.ts` の `rivalAction`）は、見分けられない行動を言い当てません。`counterHit` は、重ね打撃なら `最速暴れ`、遅らせ打撃なら（ファジー投げ抜けとファジー暴れのどちらもあるため）`ファジー行動` とします。
 
 `◎`=`big`（2点）、`○`=`gain`（1点）、`△`=`none`（0点）、`×`=`loss`（-1点）。括弧内は観察キー（全18種）。
 
 | 相手の手癖 \ 自分の択 | 重ね打撃 (`meaty`) | 遅らせ打撃 (`delayed`) | 投げ (`throw`) | シミー (`shimmy`) |
 | --- | --- | --- | --- | --- |
 | ガード (`guard`) | △ (`blocked`) | △ (`blocked`) | ○ (`thrown`) | △ (`guarding`) |
-| 投げ抜け (`delayTech`) | △ (`blocked`) | ◎ (`counterHit`) | △ (`teched`) | ◎ (`techWhiff`) |
+| ファジー投げ抜け (`delayTech`) | △ (`blocked`) | ◎ (`counterHit`) | △ (`teched`) | ◎ (`techWhiff`) |
 | 最速暴れ (`mash`) | ◎ (`counterHit`) | × (`gotHit`) | ○ (`thrown`) | × (`jabHit`) |
-| 遅らせ暴れ (`fuzzyMash`) | △ (`blocked`) | ◎ (`counterHit`) | ○ (`thrown`) | △ (`lateJab`) |
+| ファジー暴れ (`fuzzyMash`) | △ (`blocked`) | ◎ (`counterHit`) | ○ (`thrown`) | △ (`lateJab`) |
 | 無敵暴れ (`reversal`) | × (`reversal`) | × (`reversal`) | × (`reversal`) | ◎ (`reversalWhiff`) |
 | 最速ジャンプ (`fastJump`) | ○ (`jumpCaught`) | △ (`jumped`) | × (`throwJumped`) | △ (`jumpedAway`) |
-| 遅らせジャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | × (`throwJumped`) | △ (`jumpedAway`) |
+| ファジージャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | ○ (`thrown`) | △ (`jumpedAway`) |
 | パリィ (`parry`) | × (`parried`) | △ (`parried`) | ◎ (`parryThrown`) | ◎ (`parryWhiff`) |
+
+投げはすべて、起き上がりや硬直の終わりにぴったり重なるもの（完全な投げ重ね）として扱います。
+
+- ファジー行動は、動く前に数フレームのガードがあります。そこに重なった投げは、`ファジー投げ抜け` 以外のすべてを掴みます。
+- 起き上がりや不利フレームからの `最速ジャンプ` は、投げ無敵のうちに飛び、投げられる隙が残りません。このため投げでは掴めません。
 
 ### 3.7 判定・評価・スコア（`src/core/judge.ts`, `src/core/summary.ts`）
 
-- **`Verdict`（7種）**: `read`（読み切り）/ `safe`（安全な選択）/ `probe`（仕掛け）/ `repeat`（単調）/ `lucky`（たまたま）/ `miss`（見落とし）/ `timeout`（時間切れ）。
-  - `requiresEvidence: true` な択（`shimmy`）は、候補全件に有利であると根拠づけられない限りヒットしても `lucky` 扱い。
-- **読み率（`readRate`）**: `informed === true` な全決断中の `(read + safe) / total`。
-- **公式記録条件**: `!voided && neutralRate !== null && neutralRate >= 0.7`（`neutralFloor = 0.7`）。`cutIn` / `decide` / `shimmyConfirm` 中の手動一時停止は思考時間稼ぎ防止のため `voided = true`。
+- **`Verdict`（8種）**: `foresee`（先読み）/ `read`（読み切り）/ `safe`（安全な選択）/ `probe`（仕掛け）/ `repeat`（単調）/ `lucky`（たまたま）/ `miss`（見落とし）/ `timeout`（時間切れ）。
+  - **読み合いの流れ**: 自分の択が勝つ → 相手が嫌がって手を変える → 変化を先読みして倒す → また変える。どの択から始めても回ります。
+  - `foresee`: そのスロットで勝ったあと、適応ルールの切替先へ相手が実際に移り、その変化がまだ見えていないうちに今回の択がそれに勝ったとき。勝ったときと同じ択を繰り返した場合は、勝っても先読みに数えません。シミーの確反ミス（`Observed.unpunished`）と事前偵察は「勝った」に含めません。
+  - **手癖の候補（`candidates`）**: 勝った直後は、いま倒した手癖だけを候補とします（切替先は `switchTargets` で別に扱う）。次の反応を見たあとは、それと矛盾しない切替先も候補に加わり、反応を見るたびに絞られます。例（中級）: 投げが決まる → 打撃がガードされる = `ガード` か `ファジー投げ抜け`。`judge` と `advise` は同じ候補を使います。
+  - 切替を狙ったのに外れた場合（相手が変わらなかった、または別の手に変わった）: それまでの候補と切替先のどれにも負けない択なら `probe`、負けうるなら `miss`。変わらなくても元の根拠だけで安全な択だったときは `safe` のまま。
+  - 分かっている情報での最適択: 勝てば `read`。相手がすでに切り替えていて勝てなければ `safe`。
+  - `requiresEvidence: true` な択（`shimmy`）は、候補全件に有利であると根拠づけられるか、先読みが当たったときを除き、ヒットしても `lucky` 扱い。
+  - 同じ候補のまま、反応で何も絞れない択を繰り返すと `repeat`。
+- **読み率（`readRate`）**: `(foresee + read + safe) / total`。`total` は `informed === true` な全決断から、`外れても妥当だった先読み` を除いた数です。残りがなければ読み率なし（`―`）。
+  - **外れても妥当だった先読み（`soundAttempt`、`Decision.unmetForesight`）**: 次をすべて満たす決断です。
+    1. そのスロットで勝った直後の一手で、勝った択とは別の択を選んだ。
+    2. 判定が `probe`（読んだ変化は起きず、どの候補と切替先にも負けない択だった）。
+    3. 起こりうる切替にその択が勝つ確率（`foresightOdds` = 切替確率 × 勝てる切替先の重みの割合を、手癖の候補で平均したもの）が `50%` 以上。相手の実際の手癖は使わず、見えた反応だけで決まる。
+  - 当たれば `foresee` として成功に数え、外れても読み率は下がりません。見込みが `50%` 未満の試みは当て推量とみなし、外れれば分母に残ります。負けうる択で外れたとき（`miss`）も同じです。
+  - 見込みの条件がないと、勝つたびに当てずっぽうで択を変えるだけで外れが消え、読み率が上がります。条件があれば、固定パターンも当てずっぽうも、除外で読み率は `3` ポイントも上がりません（`patterns.sim.test.ts` で検査）。
+- **公式記録条件**: `!voided && !interruptedTooOften && neutralRate !== null && neutralRate >= 0.7`（`neutralFloor = 0.7`）。`cutIn` / `decide` / `shimmyConfirm` 中の手動一時停止は思考時間稼ぎ防止のため `voided = true`。同じ場面の自動の中断は、1試合に3回以上で `interruptedTooOften = true`（無効試合ではなく参考記録）。どちらも一時停止画面と結果画面に理由を出し、両方に当たるときは無効試合とします。
 - **スコア計算式**:
-  `neutralHits * 100 + keiseiHits * 50 + Σ(read: 400, safe: 150, probe: 80, 他: 0)`
+  `neutralHits * 100 + keiseiHits * 50 + Σ(foresee: 400, read: 300, safe: 150, probe: 80, 他: 0)`
+  - 安定して稼げるのは読み切り、最高得点は先読みの連続です。先読みは外れることもあるため、読み率は読み切り中心のほうが高くなります。
 
 ### 3.8 適応アルゴリズム＆難易度別設定表
 
-#### 適応ルール（`sf6.adaptations`、全7件）
+#### 適応ルール（`sf6.adaptations`、全10件）
 
-| トリガー | 自分の択 | 遷移元 (`from`) | 遷移先 (`to`) |
+自分の択が勝つ（◎・○）組み合わせには、どのレベルでも必ず規則が1つ当てはまります（`src/core/foresee.test.ts` で検査）。`最速ジャンプ` のあるレベル（上級・達人。カスタムとドリルは選んだ手癖しだい）では、投げとシミーへの対応が変わります。遷移先の括弧内は重みです。
+
+| 自分の択 | 遷移元 (`from`) | 遷移先（入門・中級） | 遷移先（上級・達人） |
 | --- | --- | --- | --- |
-| `repeat` | `throw` | `guard`, `mash`, `fuzzyMash` | `delayTech` |
-| `big` | `shimmy` | `reversal` | `guard`, `mash` |
-| `big` | `shimmy` | `delayTech` | `guard`, `mash` |
-| `big` | `delayed` | `delayTech`, `fuzzyMash` | `mash`, `reversal`, `guard` |
-| `big` | `meaty` | `mash` | `guard`, `reversal`, `parry` |
-| `big` | `throw` | `parry` | `delayTech`, `mash`, `fastJump` |
-| `big` | `shimmy` | `parry` | `guard`, `mash` |
+| `throw` | `guard`, `mash`, `fuzzyMash`, `fuzzyJump` | `delayTech` | `fastJump`(4)、3連続成功から `delayTech`(1) も |
+| `throw` | `parry` | `delayTech`(1), `mash`(1) | `fastJump`(3), `mash`(1)、3連続成功から `delayTech`(1) も |
+| `shimmy` | `delayTech`, `reversal`, `parry` | `guard`(1), `mash`(1) | `guard`(2), `fastJump`(1) |
+| `delayed` | `delayTech`, `fuzzyMash` | `mash`(1), `reversal`(1), `guard`(1) | 同じ |
+| `delayed` | `fuzzyJump` | （なし） | `guard`(1), `parry`(1) |
+| `meaty` | `mash` | `guard`(1), `reversal`(1), `parry`(1) | 同じ |
+| `meaty` | `fastJump` | （なし） | `guard`(2), `parry`(1) |
 
-- `big` トリガー: セルが `grade === 'big'` または `observation === 'parryWhiff'` のとき発火。`history` 内でプレイヤー自身が選んだ同択の回数（偵察・お手本の観察は数えない） `hitCount` が `1` なら `bigFirstChance`、`2` 以上なら `bigRepeatChance` の確率で `to` のうち現在レベルに存在する手癖へ切替。
-- `repeat` トリガー: `Math.min(0.85, repeatChancePerStreak * (streak(history, option) - 1))` の確率で切替。
+- 勝つたびに `min(0.95, firstChance + chancePerRepeat * (連続成功数 - 1))` の確率で、`to` のうち現在レベルに存在する手癖へ重みに応じて切り替わります（`switchChance`, `switchWeights`）。◎と○の区別はありません。
+- **上級・達人は投げを嫌がりにくい**: 投げは受けても安く済むため、多くはそのまま守りを続けます。投げに勝たれたときの確率は、上限を掛ける前に `0.55` 倍します（`reluctance`）。そのスロットの直近3択（今回の投げを含み、事前偵察は除く）に `重ね打撃` があれば、飛ぶと落とされるので、さらに `0.5` 倍します。打撃を見せずに投げ続けるほど、投げられないバックジャンプ（`最速ジャンプ`）で逃げます。投げ抜けは、投げられ続けたときの最後の手段です。
+
+| ガードに投げが成功したあとの切替確率 | 1回目 | 2連続 | 3連続 |
+| --- | --- | --- | --- |
+| 上級（直近に重ね打撃なし） | `36%` | `61%` | `85%` |
+| 上級（直近に重ね打撃あり） | `18%` | `30%` | ― |
+| 達人（直近に重ね打撃なし） | `47%` | `77%` | `95%` |
+| 達人（直近に重ね打撃あり） | `23%` | `39%` | ― |
+
+- 読み合いの循環の例。入門・中級: 投げ → 投げ抜け → シミー → ガード → 投げ。上級・達人: 投げ → バックジャンプ → 重ね打撃 → ガード → 投げ。
+- 反応を見ない固定パターン（1〜3択のすべての並びの繰り返し）は、どのレベルでも、根拠に従うボットに得点・読み率とも届きません（`src/core/patterns.sim.test.ts` で検査）。
+- 連続成功数は、同じスロットで同じ択が同じ反応に続けて勝った回数です（`streak`）。別の択を挟むか、シミーの確反をミスすると途切れます。同じ択で勝っても、相手の反応が前と違えば `1` から数え直します（例: パリィを投げた次に最速暴れを投げた）。偵察は数えません。
 
 #### 難易度比較表
 
-| レベル | 解放択 | 手癖数 / 内容 | `bigFirst` / `bigRepeat` / `repeatPerStreak` | `taskLimitScale` | `AssistProfile`（履歴 / 敵文字 / コーチ） |
+| レベル | 解放択 | 手癖数 / 内容 | `firstChance` / `chancePerRepeat` | `taskLimitScale` | `AssistProfile`（履歴 / 敵文字 / コーチ） |
 | --- | --- | --- | --- | --- | --- |
-| `intro`（入門） | 3択（遅らせなし） | 4種（ガード/投げ抜け/最速暴れ/無敵暴れ） | `0` / `0.25` / `0.25` | `1.0` | `true` / `immediate` / `always` |
-| `middle`（中級） | 4択 | 6種（＋遅らせ暴れ/パリィ） | `0.35` / `0.8` / `0.35` | `1.0` | `false` / `immediate` / `missOnly` |
-| `advanced`（上級） | 4択 | 8種（＋最速/遅らせジャンプ） | `0.65` / `0.95` / `0.45` | `1.0` | `false` / `delayed`（500ms） / `never` |
-| `expert`（達人） | 4択 | 8種（高難度重み） | `0.85` / `1.0` / `0.55` | `0.85` | `false` / `hidden` / `never` |
+| `intro`（入門） | 3択（遅らせなし） | 4種（ガード/ファジー投げ抜け/最速暴れ/無敵暴れ） | `0.20` / `0.25` | `1.0` | `true` / `immediate` / `always` |
+| `middle`（中級） | 4択 | 6種（＋ファジー暴れ/パリィ） | `0.35` / `0.35` | `1.0` | `false` / `immediate` / `missOnly` |
+| `advanced`（上級） | 4択 | 8種（＋最速/ファジージャンプ） | `0.65` / `0.45` | `1.0` | `false` / `delayed`（500ms） / `never` |
+| `expert`（達人） | 4択 | 8種（高難度重み） | `0.85` / `0.55` | `0.85` | `false` / `hidden` / `never` |
 
 ### 3.9 固定メニューとカスタム稽古（`src/core/presets.ts`）
 
@@ -229,37 +267,44 @@ roundStart
   - モード切替: `型打ち` / `記憶連戦`、本数: `10本` / `20本`（既定 20本）（記憶連戦時のみ `カンペ: ON/OFF` あり）
   - プリセット3種: `basic`（初級セット 4種）/ `standard`（中級セット 6種）/ `full`（上級セット 8種）
   - 個別手癖トグル: 最低2種選択必須。基本4種以外を1つでも含むと自動で4択（`delayed` 有効）に切り替わります。
-  - 記憶連戦は、1つの択で全部取れる組では開始できません（`canDeal`）。
+  - 記憶連戦は、1つの択で全部取れる組では開始できません（`canDeal`）。型打ちの途中で `記憶連戦` のタブを押したときも同じで、セットアップ画面に戻して理由を出します。
 - **タイミング定数（`drillTiming`）**:
   - `scout`: 時間制限なし（`開始` ボタンか、400ms経過後のボタン押下で始める）
+  - `ready: 800ms`（一時停止からの再開時だけ）
   - `promptByLevel`: `intro: 2400ms` / `middle: 2000ms` / `advanced: 1800ms` / `expert: 1800ms`
-  - `shimmyConfirm: 950ms` / `introShimmyConfirm: 1200ms`
+  - シミー確反の受付は試合と共通です（3.2、定義は `src/core/shimmy.ts`）
   - `resultCorrect: 950ms` / `resultMiss: 1500ms`（260ms経過後にボタン押下で次へスキップ可）
 - **2つのモード**:
   - **`reflex`（型打ち）**: 相手の手癖名と対応ポーズ/VFXを明示し、最適択を即答。反応時間（ms）と連続正解を計測。ミス時は直後に同じ手癖を `RETRY` 出題し、以降の再出題重みを `1 + missCounts[id] * 2.5` に増幅します。
-  - **`memory`（記憶連戦）**: 事前偵察（`meaty` 初動観察）の後、2スロットを連続切替しながら適応ありで記憶勝負。
+  - **`memory`（記憶連戦）**: 事前偵察（`meaty` 初動観察）の後、2スロットを連続切替しながら適応ありで記憶勝負。正答は `foresee` / `read` / `safe` ですが、相手がすでに手を変えていて負けた `safe` は正答にも連続にも数えず、`判断は妥当・相手が変化` と表示します。
+- **一時停止**: フォーカス喪失・画面の非表示・縦画面で自動的に止まります。手動の一時停止ボタンはありません。
+  - 出題中とシミー確反中に止まった問題は、再開時に破棄して記録しません（`Drill.resume`）。止めている間に答えを用意できないよう、止まった問題も含む全部の手癖（型打ち）・スロット（記憶連戦、均等）から引き直し、制限時間の最初から出します。この1問だけは、同じ手癖の連続や同じスロットの3連続もあり得ます。`RETRY` 中なら、通常の出題に替わります。
+  - 引き直しの前に `ready: 800ms` の `構え` を挟みます。この間の入力は解答にならず、制限時間も減りません。`構え` 中にまた止まったら、再開時に最初からやり直します。
 - **終了画面（`苦手カルテ`）**: 正答率・平均速度・最大連続に加え、手癖別成績を「正答率昇順 → 平均速度降順」で表示。
 
 ### 4.2 チュートリアル／座学（`src/core/quiz.ts`, `src/ui/QuizScreen.tsx`）
 
 2タブ構成の学習画面です。
 
-- **`基本ガイド` タブ**: 説明は持たず入口だけ（`体験チュートリアルを始める` / `座学クイズへ` / `打ち込みドリルへ`）。
-- **`座学クイズ` タブ**（当てる場ではなく学ぶ場。正解数・区切りはない）:
-  - 場面は起き攻めのみ。相手の状態は「レベルの手癖の確率分布」で、初期値は `habitWeights` の正規化。
-  - 表: 行 = 自分の択（行がそのまま選択ボタン）、列 = 確率が 0 より大きい相手の手癖と割合、マス = `◎○△×`、右端 = 得点の目安（`◎2 ○1 △0 ×-1` の、いまの割合での期待値）。表示上（小数1桁）で最大の択すべてに `★`。
-  - 選択すると相手の手を分布から抽選し、`今回` / `一番得` / `選んだ` / `相手の次`（新しい分布と理由）を表示。一番得な択を選んだときは比較が1行になる。`次へ` で続行、`終了` で離脱。
-  - 分布の更新（`src/core/quiz.ts`。実戦の適応 `judge.ts` とは別）:
+- **`基本ガイド` タブ**: 説明は持たず入口だけ（`体験チュートリアルを始める` / `座学へ` / `打ち込みドリルへ`）。
+- **`座学` タブ**: 期待値を知識として理解する場。抽選・勝敗・正誤・効果音による採点はなく、同じ操作はいつも同じ表示になる。
+  - 見出しの `入門` / `中級` / `上級` / `達人` でレベルを切り替える。切り替えるたびに、そのレベルのふだんの割合から始まる。最初は稽古の設定と同じレベルで、ここでの切り替えは稽古の設定に影響しない。
+  - 場面は起き攻めのみ。相手は「レベルの手癖の確率分布」で、ふだんの割合は `habitWeights` の正規化。
+  - 表: 行 = 自分の択（押すと内訳を表示）、列 = 相手の手癖と割合、マス = `◎○△×`、右端 = 期待値（`◎2 ○1 △0 ×-1` の、いまの割合での平均）。表示上（小数1桁）で最大の択すべてに `★`。
+  - 内訳（`src/ui/quizText.ts`）: `丸い手`（★の択。勝てる行動・負ける行動とその割合）と、それを選んでおくと丸い理由。★以外の択を押すと `選んだ手` が並び、勝ち・負けの割合と平均点の差を示す。表示が 0% の行動は、内訳にも勝ち・負けの割合にも入れない。最初は★の択を表示する。
+  - 見通し: 選んだ択を通し続けると相手の割合がどう寄るか（前→後）と、そのとき丸い手を示す。`この割合に進む` でその割合の表に移り、`ふだんの割合に戻す` で戻る。移ったあとは、表の上の3段と見出しが何が減って何が増えたかを示す。
+    - `寄る` に並べるのは、表示上の割合（整数%）が増えた行動だけ。
+    - 表示上の変化がなければ `この割合に進む` は出さない。勝てる行動がない場合（`勝てる行動がない`）と、残りがわずかでほとんど変わらない場合（`勝てる行動は合計N%だけ`）を書き分ける。
+  - 見通しの割合（`forecast`、`src/core/quiz.ts`。乱数なし。実戦の適応 `judge.ts` とは別）は、すべての手癖を同時に動かす:
 
-| 自分の結果 | 次の分布 |
+| その択と手癖の相性 | 手癖の割合の移り先 |
 | --- | --- |
-| ○ | 対抗手 70%（等分）/ 同じ手 30% |
-| ◎ | 対抗手 100%（等分）/ 同じ手 0% |
-| △ | 変化なし |
-| × | 同じ手 60% / 残り 40% を初期割合で按分 |
+| ○ | 70% が対抗手へ（重みで配分）/ 30% は残る |
+| ◎ | 100% が対抗手へ（重みで配分） |
+| △・× | 動かない |
 
-  - 対抗手は `sf6.adaptations` の（自分の択, 相手の手癖）に一致する規則の `to`（レベル内に限る）。該当がなければ `ガード` と `最速暴れ`。ただし `重ね打撃` が `最速ジャンプ` を落とした場合は `ガード` と `パリィ`（レベルにない手は除く。最速暴れは同じ重ね打撃に負けるため対抗手にしない）。
-  - 簡略版である旨（実戦では同じ手を重ねると相手が変わり、`シミー` は観察後ほど高く評価される）を表の下に明記。
+  - 対抗手は `sf6.adaptations` の（自分の択, 相手の手癖）に当てはまる規則の遷移先（レベル内に限る）。通し続けた先の見通しなので、連続成功で加わる遷移先も含み、`reluctance` は掛けない。
+  - 実戦の評価（`judge.ts`）との違いとして、`シミー` は相手の反応を見たあとか、行動の変化を先読みして当てたときだけ高く評価される旨を、表の下に明記する。
 
 ### 4.3 体験チュートリアル（`src/core/tutorial.ts`, `src/ui/TutorialScreen.tsx`）
 
@@ -291,7 +336,7 @@ roundStart
 - 稽古の初回の「相手の癖」カードにも、立ち回りでできること（対空・止め・差し返し・牽制・追撃）を並べます。
 - 舞台は `tutorialStageInput`（`src/ui/tutorialStage.ts`）が実戦の `MatchStageInput` を組み立て、`stageView` で描きます。
 - `スキップ` はどの段からも押せます。修了とスキップのどちらでも `settings.seenTutorial` を保存し、未保存の既存利用者にも1回だけ勧めます。`seenHowTo` は変えないため、未読なら修了後にも遊び方を表示します。
-- 台本の相手は、同じ投げの2回目で抜けます。実戦の適応は2回続けた後から確率で起きるため、台本は1手ぶん短くしています。
+- 台本の相手は、同じ投げの2回目で抜けます。実戦でも1回勝った後から切り替わりますが、確率で決まります。台本では必ず切り替わります。
 
 ---
 
@@ -315,7 +360,7 @@ roundStart
   - ロード時に純白シルエットマスクをオフスクリーンCanvas生成し、4方向リムライト・残像・ヒットフラッシュを着色。
 - **VFX 9種（`StageVfx`）**: `slash`, `impact`, `dust`, `screenSlash`, `ring`, `thrust`, `shield`, `grab`, `flamePillar`。
 - **ゲームフィール**: `Trauma²` 多周波サイン波カメラシェイク、視覚専用のヒットストップ（`match.tick` や入力をブロックしない）、一閃フラッシュ（`prefers-reduced-motion` 対応）。
-- **フォールバック**: WebGL初期化失敗または `3000ms` タイムアウト時は SVG の `src/ui/Fighter.tsx` へ自動切替。
+- **フォールバック**: スプライトを読み込み終えるまでは SVG の `src/ui/Fighter.tsx` を表示します。スプライトの読み込み失敗、WebGL の初期化失敗、初期化の `3000ms` タイムアウトでは、SVG のまま続けます（読み込みの遅さはタイムアウトに数えません）。
 - **確定済みの演出方針**:
   - `sweepCombo` 締めは約0.5秒の浮き（`-124px`、回りながら `reel`）→ 着地で `down`・リング/砂塵 → 小さいバウンド（`-22px`）→ 静止＋赤リングで起き攻めを明示。
   - `jumpCaught` は地上 `heavy` で敵 `jump-windup` 浮き始め（`y: 0 -> -12`）を刈る演出（昇龍なし・非カウンター）。
@@ -335,7 +380,7 @@ roundStart
 ### 5.4 PWA & 更新フロー（`vite.config.ts`, `src/pwaUpdate.ts`, `src/ui/UpdateToast.tsx`）
 
 - `vite-plugin-pwa`: `registerType: 'prompt'`, `injectRegister: false`。
-- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`（リンクカード用の `ogp.png` は除外）。外部への実行時キャッシュはありません。
+- Workbox 事前キャッシュ: `**/*.{js,css,html,png,webp,json,mp3,woff2,ttf}`（リンクカード用の `ogp.png` と、OS だけが使うアイコン `icon-512.png` / `icon-maskable-512.png` / `apple-touch-icon.png` は除外。`includeManifestIcons: false`）。外部への実行時キャッシュはありません。
 - ビルド識別子: `vite.config.ts` の `define.__BUILD_STAMP__` で `MM/DD HH:MM` を注入し、タイトル画面左上に `ver. MM/DD HH:MM` 表示。
 - `src/pwaUpdate.ts` リアクティブ状態ストア（`idle` / `checking` / `downloading` / `ready` / `upToDate` / `offline` / `error`）:
   - 自動更新チェック: 起動時・`visibilitychange`（visible）・`focus`・`pageshow`・`online`・試合開始時（クールダウン `10_000ms`）。
@@ -355,7 +400,7 @@ roundStart
   - 実戦: レベル・本数・展開・パックの版・ヒントの有無（入門のみ。試合中に一度でも ON なら「あり」）。公式記録で読み率がある試合だけ。カスタム稽古は含まない。現行版の一覧では、本数と展開は固定なので表示しない。
   - ドリル: モード・セット・レベル・パックの版・カンペの有無（記憶連戦のみ）。最後まで終えた用意済みセットだけで、自由に組んだセットは保存しない。
 - 記録のある条件だけを、直近に遊んだ順に並べる。初期表示は先頭。`推移を見る` から開くと今の試合の条件を選ぶ（記録がなければ直近の条件を出し、手で切り替えるまでその旨を表示する）。
-- 今の試合が保存されなかった場合（参考記録・無効試合・読み率なし）は、推移に含まれないことを表示する。
+- 今の試合が保存されなかった場合（参考記録・無効試合・読み率なし）は、推移に含まれないことを表示する。中断が多くて参考記録になった試合は、その理由も示す。
 - 自己最高は履歴と同じ条件（パックの版・ヒントの有無を含む）ごと。以前の `bests` は引き継がない。
 - グラフは自前の SVG。実戦は読み率と差し合い率、ドリルは正答率（平均速度は数値表示）。0件と1件はそれぞれ専用の表示。
 
@@ -388,23 +433,32 @@ roundStart
 - **ランタイム / ビルド**: Node `22.19.0`, pnpm `11.25.0`, Vite `8.4.5`, TypeScript `7.1.2`（`strict`, `noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`）
 - **UI / 描画**: React `19.3.1`, PixiJS `8.24.0`, `@pixi/react` `9.0.1`
 - **PWA / 検証**: `vite-plugin-pwa` `2.0.0`, `workbox-window` `7.4.1`, Vitest `5.1.2`, `playwright-core` `1.66.1`
-- **バージョン同期ルール**: Node / pnpm の版を変更する場合は **`mise.toml` / `.node-version` / `package.json`（`packageManager`）** の3箇所を揃えること。
+- **バージョン同期ルール**: Node / pnpm の版を変更する場合は **`mise.toml` / `.node-version`（Node）/ `package.json` の `packageManager`（pnpm）/ Workers Builds の環境変数 `PNPM_VERSION`（pnpm。`README.md` の表も）** の4箇所を揃えること。
 
 ### 6.2 ディレクトリ構成
 
 | パス | 責務 |
 | --- | --- |
-| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `summary`, `types`, `balance.sim.test`） |
+| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `wakeup`, `shimmy`, `presets`, `summary`, `random`, `types`, `testSupport`, `balance.sim.test`, `patterns.sim.test`） |
 | `src/input/` | 押しっぱなし無効化付き入力ゲート（`gate.ts`） |
 | `src/packs/` | タイトル別読み合いパック（現行: `sf6.ts`） |
-| `src/ui/` | React画面（`GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `RecordsScreen`, `AboutScreen`, `screens`, `links`, `UpdateToast`, `VirtualStick`, `Fighter`）、音声/演出（`audio`, `feedback`, `scenes`, `text`） |
-| `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`, `stageView.test.ts`） |
+| `src/main.tsx`, `src/App.tsx` | 起動、画面遷移（`View`）と全体レイアウト |
+| `src/ui/` 画面 | `screens`（タイトル・遊び方・設定・結果）, `CustomScreen`, `GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `RecordsScreen`, `AboutScreen` |
+| `src/ui/` 部品 | `ControlPad`, `AttackPad`, `VirtualStick`, `exchange`（読み合いの表示）, `ShimmyConfirmBar`, `PauseOverlay`, `QuizTable`, `InstallButton`, `UpdateToast`, `links`, `Fighter`（SVG の代替表示） |
+| `src/ui/playHooks.ts` | プレイ画面で共有するフック（ゲームループ、キー入力、中断の検知、ステージ演出） |
+| `src/ui/` 音声・文言・画面用の純粋ロジック | `audio`, `feedback`, `juice`, `exchangeFaces`, `scenes`, `text`, `quizText`, `tutorialText`, `tutorialStage`, `customRules`, `records`, `keyboard` |
+| `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`）。`pokeReach.test.ts` は絵と判定のリーチの一致を検査 |
+| `src/styles.css` | 全画面のスタイル |
 | `src/storage.ts` | `localStorage` 永続化・マイグレーション |
 | `src/links.ts` | 外部リンクの定数 |
+| `src/share.ts` | X 共有の本文と URL |
+| `src/install.ts` | ホーム画面への追加 |
 | `src/pwaUpdate.ts` | Service Worker 更新監視・適用ストア |
-| `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、PWAアイコン |
-| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路） |
-| `.scratch/` | 過去の設計メモ・作業ログ（`fighting-genres/notes.md` 等） |
+| `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、フォント `fonts/`、PWAアイコン、リンクカード `ogp.png` |
+| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路、カスタム稽古の結果まで、実戦とドリルの中断・再開、ドリルのモード切り替え、座学のレベル切り替えと割合の見通し） |
+| `scripts/offline-check.mjs` | 初回表示の後に通信を切り、再読み込みで画面と3フォントが出ることの検証 |
+| `scripts/subset-fonts.mjs`, `scripts/make-ogp.mjs` | 和文フォントのサブセット生成、`ogp.png` の生成 |
+| `docs/licenses.md` | 同梱素材の利用条件 |
 
 ---
 
@@ -416,12 +470,10 @@ roundStart
 # テスト・型チェック・ビルドの一括検証（コミット前必須）
 mise run check
 
-# より厳格な未使用シンボル検査付き型チェック
-npx tsc --noEmit --noUnusedLocals --noUnusedParameters
-
-# ビルド済み dist を配信してヘッドレススモークテスト
+# ビルド済み dist を配信してヘッドレス検証（URL を省くと http://127.0.0.1:4173/）
 npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
-node scripts/smoke.mjs http://127.0.0.1:4173/
+node scripts/smoke.mjs
+node scripts/offline-check.mjs
 
 # Linux ホストでの LAN HTTPS 実機確認（PWA Service Worker・クリップボード確認用）
 mise run expose
@@ -439,12 +491,12 @@ mise run expose:stop
 ### 8.1 ブランチ
 
 - `main` が基点。作業は論理単位ごとのブランチで行います（リモートは `origin` = GitHub の公開リポジトリ `AquiTCD/counter-cue-dojo`。`main` への push は Cloudflare Workers の本番に反映されます）。
-- `tokon` / `tekken` パックは `feature/tokon-tekken-packs` にあり、`main` には未統合です。設計メモは `.scratch/fighting-genres/notes.md` を参照。
+- `tokon` / `tekken` パックは `feature/tokon-tekken-packs` にあり、`main` には未統合です。
 
 ### 8.2 既知の検討事項・未着手タスク
 
 1. **読み率のプレイ実測**
-   - 自己プレイボットは、根拠に従う完全記憶の上限（約 `99%`）と `meaty` 連打の下限（`3〜18%`）のみを検査します。難易度ごとの体感差は実機プレイで確認が必要です。
+   - 自己プレイボット（`balance.sim.test.ts`）は、根拠に従う完全記憶の上限（約 `99%`）、`meaty` 連打の下限（`3〜6%`）、当たる見込みが半分以上のときだけ先読みするボット（読み率は `91〜97%`。得点は根拠に従うボットを上級で約 `3%`、達人で約 `15%` 上回り、切替の少ない入門・中級ではほぼ同じ）、反応を見ずに `throw` と `shimmy` を交互に出すボットを検査します。難易度ごとの体感差は実機プレイで確認が必要です。
 2. **`守` スロットへの到達経路**
    - 差し合い課題の返しはすべて `起`（`A`）に遷移するため、`守`（`B`）は自分の牽制を当てたときだけ出現します。
 3. **マルチパック（`tokon` / `tekken`）の UI 接続**

@@ -1,25 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Drill, drillPresets, type DrillEvent, type DrillMode, type DrillPresetId } from '../core/drill';
 import { bestOptions } from '../core/judge';
-import type { OptionId } from '../core/types';
-import type { Control } from '../input/gate';
-import { observationLabels, sf6 } from '../packs/sf6';
+import { sf6 } from '../packs/sf6';
 import { canDeal } from '../core/scheduler';
 import { newRunId, recordDrill, type ButtonLayout, type ControlScheme } from '../storage';
-import { AttackPad, PadButton, type PadInput } from './AttackPad';
-import { play, unlockAudio } from './audio';
-import { keyMap } from './keyboard';
-import { observationFeedback, playScheduled, shimmyOutcomeFeedback, type HitStopTarget, type JuiceBurst } from './feedback';
+import type { PadInput } from './AttackPad';
+import { play, uiSound, unlockAudio } from './audio';
+import { ControlPad } from './ControlPad';
+import { habitLabel, LearningStrip, MatchupCard, optionLabel, ScoutRows } from './exchange';
+import { exchangeFaces } from './exchangeFaces';
+import { observationFeedback, playScheduled, shimmyOutcomeFeedback } from './feedback';
+import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
-import { gradeMarks, percent, rivalActionLabels } from './text';
-import { VirtualStick } from './VirtualStick';
+import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
+import { drillBadge, gradeMarks, percent } from './text';
+import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
-const optionLabel = (id: OptionId) => sf6.options.find((o) => o.id === id)?.label ?? id;
-const habitLabel = (id: string) => sf6.habits.find((h) => h.id === id)?.label ?? id;
 const formatSec = (ms: number | null) => (ms === null ? '―' : `${(ms / 1000).toFixed(2)}s`);
 
 const presetOrder: DrillPresetId[] = ['basic', 'standard', 'full'];
@@ -38,7 +37,6 @@ interface Props {
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
   hints: boolean;
-  onChangeLevel: (levelId: string) => void;
   onPlayMatch: () => void;
   onQuit: () => void;
 }
@@ -70,37 +68,13 @@ export function DrillScreen({
     [levelId, mode, reps, runKey, selectedHabits],
   );
   // A memory run on such a set would be won by holding one button.
-  const blocked = mode === 'memory' && !canDeal(sf6, drill.level, drill.slots);
+  const dealable = canDeal(sf6, drill.level, drill.slots);
+  const blocked = mode === 'memory' && !dealable;
   const clock = useRef(0);
   const paused = useRef(false);
-  const [reducedMotion] = useState(() => window.matchMedia(reducedMotionQuery).matches);
+  const [isPaused, setPaused] = useState(false);
   const [, setFrame] = useState(0);
-
-  const trauma = useRef(0);
-  const hitStopUntil = useRef(0);
-  const hitStopFrozenNow = useRef<number | null>(null);
-  const hitStopTargetRef = useRef<HitStopTarget>('foe');
-  const issenAlphaRef = useRef(0);
-  const flashState = useRef<{ alpha: number; color: number }>({ alpha: 0, color: 0xffbe2e });
-
-  const addJuice = (burst: JuiceBurst) => {
-    if (reducedMotion) return;
-    trauma.current = Math.min(1, trauma.current + burst.trauma);
-    if (burst.stopMs > 0) {
-      const target = clock.current + burst.stopMs;
-      if (target >= hitStopUntil.current) {
-        hitStopUntil.current = target;
-        hitStopFrozenNow.current = clock.current;
-        hitStopTargetRef.current = burst.stopTarget;
-      }
-    }
-    if (burst.flashColor !== undefined && (burst.flashAlpha ?? 0) > flashState.current.alpha) {
-      flashState.current = { alpha: burst.flashAlpha ?? 0, color: burst.flashColor };
-    }
-    if (burst.issen) {
-      issenAlphaRef.current = 1;
-    }
-  };
+  const { addJuice, decayJuice, resetJuice, visualNow, stageProps } = useStageJuice(clock);
 
   const handleEvent = (event: DrillEvent) => {
     if (event.type === 'shimmyBait') {
@@ -117,7 +91,7 @@ export function DrillScreen({
       if (r.observation) {
         const fb =
           r.shimmyConfirmed || r.shimmyFailed
-            ? shimmyOutcomeFeedback(r.observation, Boolean(r.shimmyConfirmed), r.verdict, r.grade)
+            ? shimmyOutcomeFeedback(r.observation, Boolean(r.shimmyConfirmed), r.grade)
             : observationFeedback(r.observation, r.verdict, r.grade);
         playScheduled(fb.sounds);
         addJuice(fb.juice);
@@ -128,54 +102,69 @@ export function DrillScreen({
     }
   };
 
-  useEffect(() => {
-    if (stage !== 'running') return;
-    clock.current = 0;
-    trauma.current = 0;
-    hitStopUntil.current = 0;
-    hitStopFrozenNow.current = null;
-    issenAlphaRef.current = 0;
-    flashState.current = { alpha: 0, color: 0xffbe2e };
+  const pause = () => {
+    // The summary has no clock to stop.
+    if (paused.current || drill.phase === 'done') return;
+    paused.current = true;
+    drill.interrupt();
+    setPaused(true);
+  };
 
-    let frame = 0;
-    let last: number | null = null;
-    const loop = (stamp: number) => {
-      const delta = last === null ? 0 : Math.min(stamp - last, 100);
-      last = stamp;
+  const resume = () => {
+    unlockAudio();
+    drill.resume(clock.current);
+    paused.current = false;
+    setPaused(false);
+  };
+
+  const padInput: PadInput = {
+    held: (control) => drill.gate.held(control),
+    onPress: (control) => {
+      if (paused.current) return;
+      drill.press(control, clock.current);
+      drill.drainEvents().forEach(handleEvent);
+    },
+    onRelease: (control) => drill.release(control),
+  };
+
+  const running = stage === 'running';
+  // Before the hooks below: `useInterruption` may pause the new run at once.
+  useEffect(() => {
+    if (!running) return;
+    paused.current = false;
+    setPaused(false);
+    clock.current = 0;
+    resetJuice();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drill, running]);
+  useGameLoop(
+    (delta) => {
+      // Pausing and resuming redraw by themselves, and nothing moves in between.
+      if (paused.current) return;
       clock.current += delta;
-      trauma.current = Math.max(0, trauma.current - delta * 0.0024);
-      flashState.current.alpha = Math.max(0, flashState.current.alpha - delta * 0.002);
-      issenAlphaRef.current = Math.max(0, issenAlphaRef.current - delta * 0.0055);
+      decayJuice(delta);
       drill.tick(clock.current);
       drill.drainEvents().forEach(handleEvent);
       setFrame((n) => n + 1);
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-
-    const onKey = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (!control || e.repeat) return;
-      unlockAudio();
-      drill.press(control, clock.current);
-      drill.drainEvents().forEach(handleEvent);
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      const control = keyMap(buttonLayout)[e.key.toLowerCase()];
-      if (control) drill.release(control);
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drill, stage]);
+    },
+    drill,
+    running,
+  );
+  usePadKeys(
+    buttonLayout,
+    {
+      ...padInput,
+      onPress: (control) => {
+        if (!paused.current) unlockAudio();
+        padInput.onPress(control);
+      },
+    },
+    running,
+  );
+  useInterruption(pause, drill, running);
 
   // Only a finished run is a record; the summary is recomputed on every frame, the save happens once.
-  const done = stage === 'running' && drill.phase === 'done';
+  const done = running && drill.phase === 'done';
   useEffect(() => {
     if (!done) return;
     recordDrill(window.localStorage, {
@@ -218,8 +207,7 @@ export function DrillScreen({
                   className={mode === 'reflex' ? 'button selected' : 'button'}
                   aria-pressed={mode === 'reflex'}
                   onClick={() => {
-                    unlockAudio();
-                    play('uiClick');
+                    uiSound('uiClick');
                     setMode('reflex');
                   }}
                 >
@@ -229,8 +217,7 @@ export function DrillScreen({
                   className={mode === 'memory' ? 'button selected' : 'button'}
                   aria-pressed={mode === 'memory'}
                   onClick={() => {
-                    unlockAudio();
-                    play('uiClick');
+                    uiSound('uiClick');
                     setMode('memory');
                   }}
                 >
@@ -243,8 +230,7 @@ export function DrillScreen({
                     className={reps === count ? 'button selected' : 'button'}
                     aria-pressed={reps === count}
                     onClick={() => {
-                      unlockAudio();
-                      play('uiClick');
+                      uiSound('uiClick');
                       setReps(count);
                     }}
                   >
@@ -256,8 +242,7 @@ export function DrillScreen({
                     className={`button drill-cheat-toggle ${showMemoryStrip ? 'selected' : ''}`}
                     aria-pressed={showMemoryStrip}
                     onClick={() => {
-                      unlockAudio();
-                      play('uiClick');
+                      uiSound('uiClick');
                       setShowMemoryStrip((v) => !v);
                     }}
                   >
@@ -278,8 +263,7 @@ export function DrillScreen({
                       className={activePreset === pid ? 'button selected' : 'button'}
                       aria-pressed={activePreset === pid}
                       onClick={() => {
-                        unlockAudio();
-                        play('uiClick');
+                        uiSound('uiClick');
                         setSelectedHabits([...p.habitIds]);
                       }}
                     >
@@ -303,8 +287,7 @@ export function DrillScreen({
                       className={`drill-habit-chip ${on ? 'active' : ''}`}
                       aria-pressed={on}
                       onClick={() => {
-                        unlockAudio();
-                        play('uiClick');
+                        uiSound('uiClick');
                         toggleHabit(h.id);
                       }}
                     >
@@ -320,8 +303,7 @@ export function DrillScreen({
             <button
               className="button"
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 onQuit();
               }}
             >
@@ -331,8 +313,7 @@ export function DrillScreen({
               className="button primary large"
               disabled={blocked}
               onClick={() => {
-                unlockAudio();
-                play('uiConfirm');
+                uiSound('uiConfirm');
                 setRunKey((k) => k + 1);
                 setStage('running');
               }}
@@ -345,58 +326,25 @@ export function DrillScreen({
     );
   }
 
-  const padInput: PadInput = {
-    held: (control) => drill.gate.held(control),
-    onPress: (control) => {
-      drill.press(control, clock.current);
-      drill.drainEvents().forEach(handleEvent);
-    },
-    onRelease: (control) => drill.release(control),
-  };
-
   const now = clock.current;
-  const inHitStop = !reducedMotion && now < hitStopUntil.current && hitStopFrozenNow.current !== null;
-  const visualNow = inHitStop ? hitStopFrozenNow.current! : now;
   const elapsed = Math.max(0, now - drill.phaseStartedAt);
   const { phase, slot } = drill;
   const record = phase === 'result' ? drill.lastRecord() : undefined;
   const lastTimed = drill.lastRecord()?.reactionMs ?? null;
   const shimmyPrompt = phase === 'shimmyConfirm' ? drill.shimmyPrompt : null;
-  const hasDelayed = drill.level.optionIds.includes('delayed');
   const promptLimit = drill.promptLimitMs();
   const promptRatio = Math.max(0, Math.min(1, 1 - elapsed / Math.max(1, promptLimit)));
 
-  const view = drillStageView(drill, visualNow);
-  const t2 = reducedMotion ? 0 : trauma.current * trauma.current;
-  const shakeX = t2 * (Math.sin(now * 0.072) * 12 + Math.sin(now * 0.121) * 5);
-  const shakeY = t2 * (Math.cos(now * 0.089) * 8 + Math.sin(now * 0.149) * 4);
+  const view = drillStageView(drill, visualNow());
   const impact = phase === 'result' && record?.correct ? Math.max(0, 1 - elapsed / 260) : 0;
 
-  const isPrompt = phase === 'prompt';
-  const promptDims: Control[] = hasDelayed
-    ? ['up', 'down', 'forward', 'offense']
-    : ['up', 'down', 'heavy', 'forward', 'offense'];
-  const shimmyDims: Control[] = ['up', 'down', 'back', 'forward', 'light', 'offense'];
-  const slotHistory = drill.slotHistory(slot.id);
   const showLearningStrip = mode === 'memory' && phase === 'prompt' && showMemoryStrip;
 
   const summary = phase === 'done' ? drill.summarize() : null;
 
   return (
     <div className="screen arena-backdrop drill-screen">
-      <Stage
-        view={view}
-        scale={scale}
-        now={visualNow}
-        realNow={now}
-        impact={impact}
-        shakeX={shakeX}
-        shakeY={shakeY}
-        hitStopTarget={inHitStop ? hitStopTargetRef.current : null}
-        flashAlpha={reducedMotion ? 0 : flashState.current.alpha}
-        flashColor={flashState.current.color}
-        issenAlpha={reducedMotion ? 0 : issenAlphaRef.current}
-      />
+      <Stage view={view} scale={scale} {...stageProps(impact)} />
 
       {/* Top compact Drill HUD */}
       <div className="drill-hud">
@@ -406,8 +354,7 @@ export function DrillScreen({
             aria-selected={mode === 'reflex'}
             className={mode === 'reflex' ? 'drill-tab active' : 'drill-tab'}
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               setMode('reflex');
               setRunKey((k) => k + 1);
             }}
@@ -419,10 +366,11 @@ export function DrillScreen({
             aria-selected={mode === 'memory'}
             className={mode === 'memory' ? 'drill-tab active' : 'drill-tab'}
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               setMode('memory');
               setRunKey((k) => k + 1);
+              // The setup says what is missing and refuses to start until it is fixed.
+              if (!dealable) setStage('setup');
             }}
           >
             記憶連戦
@@ -434,8 +382,7 @@ export function DrillScreen({
           <button
             className="drill-level"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               setStage('setup');
             }}
           >
@@ -452,8 +399,7 @@ export function DrillScreen({
           <button
             className="hud-util hud-quit"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               onQuit();
             }}
           >
@@ -469,33 +415,28 @@ export function DrillScreen({
           <span className="banner-ja">開始前</span>
           <div className="scout-card" role="status">
             <span className="scout-title">相手の癖</span>
-            <div className="scout-rows">
-              {drill.slots.map((s) => {
-                const seen = drill.scout[s.id];
-                const habit = sf6.habits.find((h) => h.id === seen?.habit);
-                return (
-                  <div key={s.id} className="scout-row">
-                    <span className="seal small scout-seal" style={{ background: s.color }}>
-                      {s.kanji}
-                    </span>
-                    <span className="scout-slot">{s.label}</span>
-                    <strong className="scout-habit">{habit?.label}</strong>
-                  </div>
-                );
-              })}
-            </div>
+            <ScoutRows slots={drill.slots} scout={drill.scout} />
             <button
               className="button primary scout-start"
               autoFocus
               onKeyDown={(e) => e.repeat && e.preventDefault()}
               onClick={() => {
-                unlockAudio();
-                play('uiConfirm');
+                if (paused.current) return;
+                uiSound('uiConfirm');
                 drill.begin(clock.current);
               }}
             >
               開始
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Ready beat after a pause: what comes next is not decided yet, so nothing hints at it */}
+      {phase === 'ready' && (
+        <div className="drill-prompt-card" role="status">
+          <div className="drill-prompt-head">
+            <strong className="drill-habit">構え</strong>
           </div>
         </div>
       )}
@@ -527,79 +468,23 @@ export function DrillScreen({
       )}
 
       {/* Cheat-sheet learning strip ONLY when enabled in Drill setup */}
-      {showLearningStrip && (
-        <div className="learning-strip drill-learning" role="status">
-          {slotHistory.length === 0 ? (
-            <span>初見：まずは反応を見よう</span>
-          ) : (
-            slotHistory.at(-1)!.habit ? (
-              // Still only what the briefing said: nothing has been tried yet.
-              <span>相手の癖：{sf6.habits.find((h) => h.id === slotHistory.at(-1)!.habit)?.label}</span>
-            ) : (
-              <span>
-                前回：{optionLabel(slotHistory.at(-1)!.option)} →{' '}
-                {rivalActionLabels[slotHistory.at(-1)!.observation]?.short ??
-                  observationLabels[slotHistory.at(-1)!.observation]}
-              </span>
-            )
-          )}
-        </div>
-      )}
+      {showLearningStrip && <LearningStrip className="drill-learning" last={drill.slotHistory(slot.id).at(-1)} />}
 
       {/* Shimmy Punish Confirm Bar */}
-      {shimmyPrompt && (
-        <div className="shimmy-confirm-bar" role="status">
-          <span className="shimmy-confirm-text">
-            {shimmyPrompt.observation === 'parryWhiff'
-              ? 'パリィ空振り！ → 投でパニカン！'
-              : shimmyPrompt.observation === 'reversalWhiff'
-                ? '無敵をガード！ → 強で確反！'
-                : '投げスカり！ → 強で確反！'}
-          </span>
-          <div className="shimmy-bar">
-            <i
-              style={{
-                width: `${Math.max(0, Math.min(1, (shimmyPrompt.deadlineAt - now) / Math.max(1, shimmyPrompt.deadlineAt - shimmyPrompt.startedAt))) * 100}%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
+      {shimmyPrompt && <ShimmyConfirmBar prompt={shimmyPrompt} now={now} />}
 
       {/* Result Editorial Matchup Card — always shows opponent text & coach on miss in Drill */}
       {phase === 'result' && record && (() => {
-        const rival = record.observation ? rivalActionLabels[record.observation] ?? null : null;
-        const myAction = record.option ? optionLabel(record.option) : '時間切れ';
-        const foeAction = rival?.short ?? (record.observation ? observationLabels[record.observation] : '―');
         const effectiveGrade = record.shimmyFailed || record.verdict === 'timeout' ? 'loss' : record.grade;
-        const subBadge = record.shimmyFailed
-          ? '確反ミス'
-          : record.verdict === 'timeout'
-            ? '時間切れ'
-            : record.correct
-              ? '正解！'
-              : '最適逃し';
         const bestLabels = bestOptions(sf6, drill.level, record.habitId).map(optionLabel).join('・');
         return (
           <div className="result-editorial drill-result" role="status" key={record.index}>
-            <div className="matchup-card">
-              <div className="matchup-side me">
-                <span className="matchup-eyebrow">己</span>
-                <strong className="matchup-move">{myAction}</strong>
-              </div>
-              <span className="matchup-x" aria-hidden="true">
-                ×
-              </span>
-              <div className={`matchup-side foe tone-${rival?.tone ?? 'guard'}`}>
-                <span className="matchup-eyebrow">敵</span>
-                <strong className="matchup-move">{foeAction}</strong>
-              </div>
-            </div>
+            <MatchupCard option={record.option} observation={record.observation} />
             <div className={`grade-stamp grade-${effectiveGrade}`}>
               <span className="grade-symbol">{gradeMarks[effectiveGrade]}</span>
             </div>
             <div className="drill-result-meta">
-              <span className={`grade-sub-badge grade-${effectiveGrade}`}>{subBadge}</span>
+              <span className={`grade-sub-badge grade-${effectiveGrade}`}>{drillBadge(record)}</span>
               {record.reactionMs !== null && <span className="drill-speed-badge">{formatSec(record.reactionMs)}</span>}
             </div>
             {record.shimmyFailed && (
@@ -618,103 +503,16 @@ export function DrillScreen({
 
       {/* Exact Fighting-Game Pad */}
       {phase !== 'done' && (
-        <div className="controls">
-          {controlScheme === 'stick' ? (
-            <VirtualStick
-              match={drill}
-              clock={clock}
-              paused={paused}
-              dim={
-                shimmyPrompt
-                  ? (['up', 'down', 'forward', 'back'] as const)
-                  : isPrompt
-                    ? (['up', 'down', 'forward'] as const)
-                    : []
-              }
-            />
-          ) : (
-            <div className="dpad-cluster">
-              <PadButton
-                control="back"
-                label={isPrompt ? 'シミー' : '◀'}
-                name="後ろ"
-                className="pad-back"
-                extra={[isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('back') && 'dim']
-                  .filter(Boolean)
-                  .join(' ')}
-                sub={isPrompt ? 'SHIMMY' : undefined}
-                {...padInput}
-              />
-              <PadButton
-                control="forward"
-                label="▶"
-                name="前"
-                className="pad-forward"
-                extra={(isPrompt && promptDims.includes('forward')) || (shimmyPrompt && shimmyDims.includes('forward'))
-                  ? 'dim'
-                  : ''}
-                {...padInput}
-              />
-              <PadButton
-                control="up"
-                label="▲"
-                name="上"
-                className="pad-up"
-                extra={(isPrompt && promptDims.includes('up')) || (shimmyPrompt && shimmyDims.includes('up')) ? 'dim' : ''}
-                {...padInput}
-              />
-              <PadButton
-                control="down"
-                label="▼"
-                name="しゃがみ"
-                className="pad-down"
-                extra={(isPrompt && promptDims.includes('down')) || (shimmyPrompt && shimmyDims.includes('down')) ? 'dim' : ''}
-                {...padInput}
-              />
-            </div>
-          )}
-          <AttackPad
-            layout={buttonLayout}
-            faces={{
-              heavy: {
-                label: isPrompt && hasDelayed ? '遅らせ' : '強',
-                extra: [
-                  isPrompt && hasDelayed && 'small-label',
-                  shimmyPrompt?.requiredControl === 'heavy' && 'hint glow',
-                  ((isPrompt && promptDims.includes('heavy')) || (shimmyPrompt && shimmyPrompt.requiredControl !== 'heavy')) &&
-                    'dim',
-                ]
-                  .filter(Boolean)
-                  .join(' '),
-                sub: shimmyPrompt?.requiredControl === 'heavy' ? '確反！' : isPrompt && hasDelayed ? 'DELAY' : 'HP',
-              },
-              throw: {
-                label: isPrompt ? '投げ' : '投',
-                extra: [
-                  isPrompt && 'small-label',
-                  shimmyPrompt?.requiredControl === 'throw' && 'hint glow',
-                  shimmyPrompt && shimmyPrompt.requiredControl !== 'throw' && 'dim',
-                ]
-                  .filter(Boolean)
-                  .join(' '),
-                sub: shimmyPrompt?.requiredControl === 'throw' ? '確反！' : isPrompt ? 'THROW' : 'TH',
-              },
-              light: {
-                label: isPrompt ? (hasDelayed ? '重ね' : '打撃') : '弱',
-                extra: [isPrompt && 'small-label', shimmyPrompt && shimmyDims.includes('light') && 'dim']
-                  .filter(Boolean)
-                  .join(' '),
-                sub: isPrompt ? (hasDelayed ? 'MEATY' : 'STRIKE') : 'LP',
-              },
-              offense: {
-                label: '追',
-                extra: (isPrompt && promptDims.includes('offense')) || (shimmyPrompt && shimmyDims.includes('offense')) ? 'dim' : '',
-                sub: 'CHASE',
-              },
-            }}
-            {...padInput}
-          />
-        </div>
+        <ControlPad
+          scheme={controlScheme}
+          layout={buttonLayout}
+          input={padInput}
+          faces={exchangeFaces({
+            deciding: phase === 'prompt',
+            hasDelayed: drill.level.optionIds.includes('delayed'),
+            shimmyPrompt,
+          })}
+        />
       )}
 
       {/* Done Summary & Weak-Habit Carte */}
@@ -759,8 +557,7 @@ export function DrillScreen({
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiClick');
+                  uiSound('uiClick');
                   setStage('setup');
                 }}
               >
@@ -769,8 +566,7 @@ export function DrillScreen({
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   setRunKey((k) => k + 1);
                 }}
               >
@@ -779,8 +575,7 @@ export function DrillScreen({
               <button
                 className="button primary large"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   onPlayMatch();
                 }}
               >
@@ -789,6 +584,10 @@ export function DrillScreen({
             </div>
           </div>
         </div>
+      )}
+
+      {isPaused && (
+        <PauseOverlay eyebrow="DRILL PAUSED" quitLabel="ドリルをやめる" onQuit={onQuit} onResume={resume} />
       )}
     </div>
   );

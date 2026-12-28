@@ -64,8 +64,8 @@ describe('Spacing', () => {
     expect(Math.abs(spacing.distanceAt(0) - 73)).toBeLessThanOrEqual(defaultSpacingConfig.noiseAmp);
   });
 
-  it('is stable outside the horizon it was queried at, when re-created fresh for a new round', () => {
-    // A fresh Spacing per round is how Match will use this: no state carries over.
+  it('starts near the initial value again when re-created for a new round', () => {
+    // Match makes a fresh Spacing per round: no state carries over.
     const roundOne = new Spacing(5, defaultSpacingConfig, 50);
     roundOne.distanceAt(60_000);
     const roundTwo = new Spacing(5, defaultSpacingConfig, 50);

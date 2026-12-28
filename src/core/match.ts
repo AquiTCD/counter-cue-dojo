@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { adaptedHabit, advise, candidates, cellOf, judge, remember, type Observed, type Verdict } from './judge';
+import { adaptedHabit, advise, cellOf, isRead, judge, remember, soundAttempt, type Observed, type Verdict } from './judge';
 import {
   answerTask,
   canKeisei,
@@ -18,36 +18,37 @@ import {
   type TaskKind,
 } from './neutral';
 import { levelFor, type CustomRules } from './presets';
-import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, taskGapByTempo, type Rng, type Tempo } from './scheduler';
-import { judgeShimmyConfirm } from './shimmy';
+import { dealHabits, mulberry32, nextTaskGap, pickSlot, slotsFor, type Rng, type Tempo } from './scheduler';
+import { introShimmyConfirmMs, judgeShimmyConfirm, shimmyConfirmMs, shimmyPromptFor, type ShimmyPrompt } from './shimmy';
 import { Spacing } from './spacing';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
+import { briefingHoldMs, optionFor, scoutSlots } from './wakeup';
 
 export const maxOffenseGauge = 2;
 export const offenseEmptyLockMs = 520;
+/** Reading what was seen scores steadily; foreseeing the switch again and again scores most. */
+export const verdictPoints: Partial<Record<Verdict, number>> = { foresee: 400, read: 300, safe: 150, probe: 80 };
+/** Exchanges a match may lose to automatic interruptions and still count as a record. */
+export const toleratedInterruptions = 2;
 
 export const timing = {
   roundStart: 1500,
   round: 90_000,
+  /** Long enough for a reaction aimed at the neutral task to land before choices are accepted. */
   cutIn: 760,
   /** The knockdown combo runs longer, so the foe is seen floating before it lands. */
   sweepCutIn: 1200,
-  /** Lets a reaction aimed at the neutral task land before choices are accepted. */
-  afterTask: 700,
   decide: 1800,
-  /** Legacy timing constant kept for flow contract; `delayed` now uses the dedicated `heavy` button. */
-  delayedFrom: 900,
-  shimmyConfirm: 950,
-  introShimmyConfirm: 1200,
+  shimmyConfirm: shimmyConfirmMs,
+  introShimmyConfirm: introShimmyConfirmMs,
   result: 1400,
   introResult: 2400,
   resume: 300,
+  /** The least time after a pause before the foe's next motion can show, so resuming is no ambush. */
+  resumeMargin: 600,
   roundBreak: 4000,
-  taskGap: [500, 1100] as const,
   /** How long the offense button stays lit after winning a neutral exchange. */
   offenseWindow: 1400,
-  /** Extra round length for the intro level, so first-timers aren't rushed. */
-  introBonusTime: 0,
 };
 
 const forwardSpeed = 55; // distance units / sec
@@ -76,12 +77,10 @@ export type Phase =
   | 'roundBreak'
   | 'matchResult';
 
-export interface ShimmyPrompt {
-  observation: 'techWhiff' | 'parryWhiff' | 'reversalWhiff';
-  requiredControl: 'heavy' | 'throw';
-  startedAt: number;
-  deadlineAt: number;
-}
+/** Why a neutral task was missed; `paused` is a pause by hand once the foe's motion showed. */
+export type MissReason = 'late' | 'wrongButton' | 'early' | 'paused';
+
+export type { ShimmyPrompt };
 
 export interface MatchConfig {
   levelId: string;
@@ -102,14 +101,11 @@ export interface Decision {
   verdict: Verdict;
   /** Whether anything had been seen in this slot before the choice. */
   informed: boolean;
-  /** Candidates left before the choice. */
-  candidates: number;
   /** 1 for the first time this slot appears. */
   appearance: number;
   sinceLastMs: number | null;
-  pressedAtMs: number | null;
-  neutralHits: number;
-  neutralMisses: number;
+  /** A sound attempt at foresight that did not come; left out of the read rate. */
+  unmetForesight?: boolean;
   shimmyFailed?: 'wrongButton' | 'late';
   shimmyConfirmed?: boolean;
 }
@@ -121,22 +117,43 @@ export type MatchEvent =
   | { type: 'keisei'; result: 'guard' | 'hit' | 'whiff'; strength: 'light' | 'heavy' }
   | { type: 'decided'; decision: Decision };
 
-const optionFor: Partial<Record<Control, OptionId>> = {
-  light: 'meaty',
-  heavy: 'delayed',
-  throw: 'throw',
-  back: 'shimmy',
+type PokeStrength = 'light' | 'heavy';
+
+type PlayerActionKind = 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
+
+interface PokeRules {
+  reach: number;
+  whiffLockMs: number;
+  /** Recovery after a hit or a block; null leaves none. */
+  landLockMs: number | null;
+  landAction: PlayerActionKind;
+  whiffAction: PlayerActionKind;
+}
+
+const pokes: Record<PokeStrength, PokeRules> = {
+  light: {
+    reach: keiseiReach,
+    whiffLockMs: keiseiWhiffLockMs,
+    landLockMs: null,
+    landAction: 'poke',
+    whiffAction: 'pokeWhiff',
+  },
+  heavy: {
+    reach: heavyPokeReach,
+    whiffLockMs: heavyPokeWhiffLockMs,
+    landLockMs: heavyPokeHitRecoveryMs,
+    landAction: 'heavyHit',
+    whiffAction: 'heavyWhiff',
+  },
 };
 
 /** A whole match, driven by an externally supplied game clock in milliseconds. */
-const briefingHoldMs = 400;
-
 export class Match {
   readonly level: Level;
   readonly slots: Slot[];
   readonly habits: Record<string, string>;
   /** Fair opening scouting observation given for every slot before Round 1 starts. */
-  readonly scout: Record<string, Observed> = {};
+  readonly scout: Record<string, Observed>;
   readonly gate = new InputGate();
   readonly decisions: Decision[] = [];
   phase: Phase = 'roundStart';
@@ -145,12 +162,9 @@ export class Match {
   roundEndsAt = 0;
   slot: Slot | null = null;
   task: NeutralTask | null = null;
-  lastTask: { result: 'hit' | 'miss'; at: number; kind: TaskKind; reason?: 'late' | 'wrongButton' | 'early' } | null =
-    null;
+  lastTask: { result: 'hit' | 'miss'; at: number; kind: TaskKind; reason?: MissReason } | null = null;
   neutralHits = 0;
   neutralMisses = 0;
-  /** Set once a neutral exchange is won; press 'offense' before it lapses to cut in. */
-  offenseWindowUntil: number | null = null;
   /** Chase gauge: self-initiated pokes spend 1 bar; neutral task counters are free and restore +1. */
   offenseGauge = maxOffenseGauge;
   lastOffenseEmptyAt = -Infinity;
@@ -161,6 +175,8 @@ export class Match {
   lastKeisei: { result: 'guard' | 'hit' | 'whiff'; at: number; strength: 'light' | 'heavy' } | null = null;
   /** A voided match keeps playing but never counts as a record. */
   voided = false;
+  /** Exchanges discarded by automatic interruptions (focus lost, page hidden, device upright). */
+  private autoDiscards = 0;
   private events: MatchEvent[] = [{ type: 'roundStart' }];
   private rng: Rng;
   private spacing: Spacing;
@@ -174,26 +190,22 @@ export class Match {
   private whiffLockDurationMs = 0;
   private pendingHeavyPoke: { startedAt: number; landsAt: number } | null = null;
   private lastHeavyPokeAt = -Infinity;
-  private lastPlayerAction: {
-    kind: 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
-    at: number;
-    taskKind?: TaskKind;
-  } | null = null;
+  private lastPlayerAction: { kind: PlayerActionKind; at: number; taskKind?: TaskKind } | null = null;
   /** The next task's kind and timing, drawn before the task exists, so its wind-up can be a real tell. */
-  private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number } | null = null;
-  private taskShownAt = -Infinity;
+  private upcomingTaskInfo: { kind: TaskKind; at: number; windupMs: number; eased?: boolean } | null = null;
+  /** When a chase window dropped by a pause would have closed: no new poke before then, as if it were still open. */
+  private droppedWindowUntil = -Infinity;
   private decideFrom = 0;
-  private offenseSlotId: string | null = null;
-  private offenseCutInKind: CutInKind | null = null;
+  /** Open once a neutral exchange is won; press 'offense' before it lapses to cut in. */
+  private offenseWindow: { until: number; slotId: string; cutInKind: CutInKind; cost: 0 | 1 } | null = null;
   private activeCutInKind: CutInKind | null = null;
-  private offenseWindowCost: 0 | 1 = 0;
+  /** What the running chase paid, to give back if an interrupt discards the exchange. */
+  private chaseCost: 0 | 1 = 0;
   private pendingShimmy: {
     slot: Slot;
     habitId: string;
     cell: Cell;
-    pressedAtMs: number;
     sinceLastMs: number | null;
-    poolLen: number;
     appearance: number;
   } | null = null;
   private lastKeiseiAt = -Infinity;
@@ -211,15 +223,15 @@ export class Match {
     this.rng = mulberry32(config.seed);
     this.slots = slotsFor(pack, config.rounds);
     this.habits = dealHabits(pack, level, this.slots, this.rng);
-    const probe: OptionId = level.optionIds.includes('meaty') ? 'meaty' : level.optionIds[0]!;
-    for (const slot of this.slots) {
-      const { observation } = cellOf(pack, this.habits[slot.id]!, probe);
-      const seen: Observed = { option: probe, observation, scouted: true, habit: this.habits[slot.id]! };
-      this.scout[slot.id] = seen;
-      this.history[slot.id] = [seen];
-    }
+    this.scout = scoutSlots(pack, level, this.slots, this.habits);
+    for (const slot of this.slots) this.history[slot.id] = [this.scout[slot.id]!];
     this.spacing = new Spacing(config.seed ^ (this.round * 0x1000193));
     this.phaseStartedAt = now;
+  }
+
+  /** Such a match keeps playing as a reference record: looking away over and over would buy thinking time too. */
+  get interruptedTooOften(): boolean {
+    return this.autoDiscards > toleratedInterruptions;
   }
 
   drainEvents(): MatchEvent[] {
@@ -240,9 +252,19 @@ export class Match {
     return this.playerDistanceOffset;
   }
 
+  /** When the open offense window lapses, or null while none is open. */
+  get offenseWindowUntil(): number | null {
+    return this.offenseWindow?.until ?? null;
+  }
+
+  /** Only closes the window, so that a caller can let one go without waiting for it to lapse. */
+  set offenseWindowUntil(_closed: null) {
+    this.offenseWindow = null;
+  }
+
   /** Gauge cost of the currently open offense window (`0` for free task counters, `1` for self-initiated pokes). */
   get offenseCost(): 0 | 1 {
-    return this.offenseWindowCost;
+    return this.offenseWindow?.cost ?? 0;
   }
 
   /** Which cut-in transition animation is currently playing (`antiairDash`, `sweepCombo`, or `guardString`). */
@@ -262,20 +284,13 @@ export class Match {
     this.playerDistanceOffset = 0;
     this.neutralElapsedMs = 0;
     this.offenseGauge = maxOffenseGauge;
-    this.offenseWindowCost = 0;
-    this.whiffLockUntil = -Infinity;
-    this.whiffLockDurationMs = 0;
-    this.pendingHeavyPoke = null;
     this.lastPlayerAction = null;
-    this.shimmyPrompt = null;
-    this.pendingShimmy = null;
     this.enterNeutral(now);
   }
 
   /** How long each round lasts, in ms. */
   get roundLengthMs(): number {
-    const bonus = this.level.id === 'intro' ? timing.introBonusTime : 0;
-    return (this.config.custom?.roundMs ?? timing.round) + bonus;
+    return this.config.custom?.roundMs ?? timing.round;
   }
 
   /** Duration (ms) to hold the `result` phase so beginners have extra reading time. */
@@ -297,7 +312,7 @@ export class Match {
   }
 
   slotStatus(slotId: string): 'unknown' | 'seen' | 'read' {
-    if (this.decisions.some((d) => d.slotId === slotId && d.verdict === 'read')) return 'read';
+    if (this.decisions.some((d) => d.slotId === slotId && isRead(d.verdict))) return 'read';
     return this.slotHistory(slotId).length > 0 ? 'seen' : 'unknown';
   }
 
@@ -305,10 +320,7 @@ export class Match {
     return (
       this.neutralHits * 100 +
       this.keiseiHits * 50 +
-      this.decisions.reduce(
-        (sum, d) => sum + (d.verdict === 'read' ? 400 : d.verdict === 'safe' ? 150 : d.verdict === 'probe' ? 80 : 0),
-        0,
-      )
+      this.decisions.reduce((sum, d) => sum + (verdictPoints[d.verdict] ?? 0), 0)
     );
   }
 
@@ -320,7 +332,7 @@ export class Match {
   /** Player walk direction during neutral: -1 forward (closing), 1 back (retreating), 0 still. */
   get moveDir(): -1 | 0 | 1 {
     // Planted while the chase window is open: walking off would chase from out of reach.
-    if (this.phase !== 'neutral' || this.isCrouching || this.offenseWindowUntil !== null) return 0;
+    if (this.phase !== 'neutral' || this.isCrouching || this.offenseWindow) return 0;
     const forward = this.gate.held('forward');
     const back = this.gate.held('back');
     if (forward && !back) return -1;
@@ -351,12 +363,7 @@ export class Match {
   /** Opponent walk direction during neutral: -1 closing, 1 retreating, 0 still. */
   get foeMoveDir(): -1 | 0 | 1 {
     if (this.phase !== 'neutral') return 0;
-    const foeBusy =
-      this.task !== null ||
-      this.pendingHeavyPoke !== null ||
-      this.inWindup(this.neutralTickAt) ||
-      (this.offenseWindowUntil !== null && this.neutralTickAt <= this.offenseWindowUntil);
-    if (foeBusy) return 0;
+    if (this.foeHeldAt(this.neutralTickAt)) return 0;
     const nowDist = this.spacing.distanceAt(this.neutralElapsedMs);
     const prevDist = this.spacing.distanceAt(Math.max(0, this.neutralElapsedMs - 50));
     const delta = nowDist - prevDist;
@@ -366,11 +373,7 @@ export class Match {
   }
 
   /** Most recent player neutral action, for responsive attack animation. */
-  get playerAction(): Readonly<{
-    kind: 'poke' | 'pokeWhiff' | 'heavyStartup' | 'heavyHit' | 'heavyWhiff' | 'counter';
-    at: number;
-    taskKind?: TaskKind;
-  }> | null {
+  get playerAction(): Readonly<{ kind: PlayerActionKind; at: number; taskKind?: TaskKind }> | null {
     return this.lastPlayerAction ? { ...this.lastPlayerAction } : null;
   }
 
@@ -381,7 +384,7 @@ export class Match {
 
   /** The slot a won neutral exchange is about to cut in to, while the offense button is lit. */
   get offenseSlot(): string | null {
-    return this.offenseSlotId;
+    return this.offenseWindow?.slotId ?? null;
   }
 
   tick(now: number): void {
@@ -427,7 +430,6 @@ export class Match {
   press(control: Control, now: number): void {
     if (!this.gate.press(control)) return;
     if (this.phase === 'roundStart') {
-      // A short hold-off, so a press carried over from the menu does not skip the briefing.
       const attack = control === 'light' || control === 'heavy' || control === 'throw';
       if (attack && now - this.phaseStartedAt >= briefingHoldMs) this.begin(now);
       return;
@@ -437,7 +439,7 @@ export class Match {
       this.tryOffense(now);
       return;
     }
-    if (this.phase === 'neutral' && (now < this.whiffLockUntil || this.pendingHeavyPoke !== null)) return;
+    if (this.phase === 'neutral' && (this.whiffLockedAt(now) || this.pendingHeavyPoke !== null)) return;
     if (this.phase === 'neutral' && this.task) {
       const result = answerTask(this.task, control, this.gate.held('down'), this.gate.held('back'));
       if (result) this.finishTask(result, now, result === 'miss' ? 'wrongButton' : undefined);
@@ -473,12 +475,17 @@ export class Match {
 
   /**
    * Drops an interrupt cut short by a pause, so it never counts as seen.
-   * Pausing by hand while a choice is pending would buy thinking time, so it voids the match.
+   * Pausing by hand would buy thinking time: while a choice is pending it voids the match,
+   * and once the foe's neutral motion shows (the task or its wind-up) it counts as a miss.
+   * An automatic interruption is only counted, and only when it discards an exchange.
+   * What the player cannot see yet, or is still committed to, carries on after the pause.
    */
   interrupt(now: number, byHand = false): void {
     this.gate.reset();
     if (this.phase === 'cutIn' || this.phase === 'decide' || this.phase === 'shimmyConfirm') {
       if (byHand) this.voided = true;
+      else this.autoDiscards += 1;
+      this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + this.chaseCost);
       this.shimmyPrompt = null;
       this.pendingShimmy = null;
       this.shown.pop();
@@ -486,19 +493,20 @@ export class Match {
       this.activeCutInKind = null;
       this.enter('resume', now);
     } else if (this.phase === 'neutral') {
+      // Pausing on a motion already seen would otherwise be a free way out of it.
+      const seen = this.task?.kind ?? this.woundUpKind(now);
+      if (byHand && seen) {
+        this.neutralMisses += 1;
+        this.lastTask = { result: 'miss', at: now, kind: seen, reason: 'paused' };
+        this.events.push({ type: 'task', result: 'miss' });
+      }
       this.task = null;
-      this.offenseWindowUntil = null;
-      this.offenseSlotId = null;
-      this.offenseCutInKind = null;
-      this.offenseWindowCost = 0;
-      this.whiffLockUntil = -Infinity;
-      this.whiffLockDurationMs = 0;
-      this.pendingHeavyPoke = null;
+      this.dropOffenseWindow();
       // Re-anchors the distance clock at this instant: GameScreen doesn't call tick() while
       // paused, so there is no real-world gap to skip, just a baseline to restart counting from.
       this.neutralTickAt = now;
-      // A longer-than-usual gap after an interrupt, so resuming doesn't ambush the player.
-      this.scheduleUpcoming(now, taskGapByTempo[this.config.tempo].base[1]);
+      if (seen) this.scheduleUpcoming(now);
+      else this.easeUpcoming(now);
     }
   }
 
@@ -515,24 +523,35 @@ export class Match {
     // Re-anchors at this instant, so the elapsed time added on the next tickNeutral call is only
     // what passes from here on, not the cut-in/decide/result stretch that just finished too.
     this.neutralTickAt = now;
-    this.offenseWindowUntil = null;
-    this.offenseSlotId = null;
-    this.offenseCutInKind = null;
+    this.offenseWindow = null;
     this.activeCutInKind = null;
-    this.offenseWindowCost = 0;
     this.shimmyPrompt = null;
     this.pendingShimmy = null;
-    this.whiffLockUntil = -Infinity;
-    this.whiffLockDurationMs = 0;
+    this.clearLock();
     this.pendingHeavyPoke = null;
     this.scheduleUpcoming(now);
   }
 
+  /**
+   * Puts off a motion that would show right after a pause. Once per task, or pausing again and
+   * again would keep it away; a recovery running into it moves along, so the pause does not
+   * shorten it. A heavy poke in progress needs no margin: the task waits for it to land anyway.
+   */
+  private easeUpcoming(now: number): void {
+    const u = this.upcomingTaskInfo;
+    if (!u || u.eased || this.pendingHeavyPoke) return;
+    const wait = now + timing.resumeMargin - (u.at - u.windupMs);
+    if (wait <= 0) return;
+    this.upcomingTaskInfo = { ...u, at: u.at + wait, eased: true };
+    if (this.whiffLockedAt(now)) this.whiffLockUntil += wait;
+    if (now < this.droppedWindowUntil) this.droppedWindowUntil += wait;
+  }
+
   /** Draws the next task's kind and wind-up length now, before it's shown, and schedules it. */
-  private scheduleUpcoming(now: number, gapOverride?: number): void {
+  private scheduleUpcoming(now: number): void {
     const kind = pickTaskKind(this.rng, this.distance, this.config.custom?.taskKinds);
     const windupMs = drawWindupMs(kind, this.rng);
-    const gap = gapOverride ?? nextTaskGap(this.rng, this.config.tempo);
+    const gap = nextTaskGap(this.rng, this.config.tempo);
     this.upcomingTaskInfo = { kind, at: now + gap, windupMs };
   }
 
@@ -542,20 +561,36 @@ export class Match {
     return u !== null && now >= u.at - u.windupMs && now < u.at;
   }
 
+  /** The upcoming task's kind once its wind-up has shown, even if a heavy poke now holds it back past its time. */
+  private woundUpKind(now: number): TaskKind | null {
+    const u = this.upcomingTaskInfo;
+    return u !== null && u.windupMs > 0 && now >= u.at - u.windupMs ? u.kind : null;
+  }
+
+  /** Whether the opponent stands its ground at `now`, so its own spacing does not advance. */
+  private foeHeldAt(now: number): boolean {
+    return (
+      this.task !== null ||
+      this.pendingHeavyPoke !== null ||
+      this.inWindup(now) ||
+      this.offenseOpenAt(now)
+    );
+  }
+
+  private offenseOpenAt(now: number): boolean {
+    return this.offenseWindow !== null && now <= this.offenseWindow.until;
+  }
+
   private tickNeutral(now: number): void {
     // neutralTickAt is always re-anchored to `now` by enterNeutral/interrupt, so this adds
     // exactly the real time elapsed since neutral was (re-)entered, with no cadence-dependent
     // rounding: the delta here is never skipped, unlike an earlier version that used -Infinity
     // as a "first tick, add nothing" sentinel and dropped up to one tick's worth each re-entry.
     const dt = now - this.neutralTickAt;
-    const foeBusy =
-      this.task !== null ||
-      this.inWindup(now) ||
-      (this.offenseWindowUntil !== null && now <= this.offenseWindowUntil);
-    if (!foeBusy) this.neutralElapsedMs += dt;
+    if (!this.foeHeldAt(now)) this.neutralElapsedMs += dt;
     this.neutralTickAt = now;
 
-    if (dt > 0 && !this.isCrouching && now >= this.whiffLockUntil && this.pendingHeavyPoke === null) {
+    if (dt > 0 && !this.isCrouching && !this.whiffLockedAt(now) && this.pendingHeavyPoke === null) {
       const dir = this.moveDir;
       if (dir === -1) this.playerDistanceOffset -= (forwardSpeed * dt) / 1000;
       else if (dir === 1) this.playerDistanceOffset += (backSpeed * dt) / 1000;
@@ -563,12 +598,7 @@ export class Match {
       this.playerDistanceOffset = Math.max(-base, Math.min(100 - base, this.playerDistanceOffset));
     }
 
-    if (this.offenseWindowUntil !== null && now > this.offenseWindowUntil) {
-      this.offenseWindowUntil = null;
-      this.offenseSlotId = null;
-      this.offenseCutInKind = null;
-      this.offenseWindowCost = 0;
-    }
+    if (!this.offenseOpenAt(now)) this.offenseWindow = null;
     if (now >= this.roundEndsAt) {
       this.endRound(now);
     } else {
@@ -577,7 +607,6 @@ export class Match {
       } else if (this.upcomingTaskInfo && now >= this.upcomingTaskInfo.at && this.pendingHeavyPoke === null) {
         // Held until a heavy poke has landed, so the two bodies never cross mid-step.
         this.task = { kind: this.upcomingTaskInfo.kind, shownAt: now, backed: false };
-        this.taskShownAt = now;
         this.upcomingTaskInfo = null;
         if (this.task.kind === 'rush') this.events.push({ type: 'rushTell' });
       }
@@ -587,28 +616,28 @@ export class Match {
     }
   }
 
-  /** Whether a fresh light press right now would land as a keisei poke. The UI hints off this too. */
-  canPokeNow(now: number): boolean {
+  /** Whether nothing is going on in neutral that a new poke would have to wait for. */
+  private neutralFreeAt(now: number): boolean {
     return (
       this.phase === 'neutral' &&
       this.task === null &&
       this.pendingHeavyPoke === null &&
-      now >= this.whiffLockUntil &&
-      (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
-      !this.inWindup(now) &&
-      canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt)
+      !this.whiffLockedAt(now) &&
+      !this.offenseOpenAt(now) &&
+      now > this.droppedWindowUntil &&
+      !this.inWindup(now)
     );
+  }
+
+  /** Whether a fresh light press right now would land as a keisei poke. The UI hints off this too. */
+  canPokeNow(now: number): boolean {
+    return this.neutralFreeAt(now) && canKeisei(now, false, this.lastTask?.at ?? -Infinity, this.lastKeiseiAt);
   }
 
   /** Whether a fresh heavy press right now can start a heavy poke. */
   canHeavyPokeNow(now: number): boolean {
     return (
-      this.phase === 'neutral' &&
-      this.task === null &&
-      this.pendingHeavyPoke === null &&
-      now >= this.whiffLockUntil &&
-      (this.offenseWindowUntil === null || now > this.offenseWindowUntil) &&
-      !this.inWindup(now) &&
+      this.neutralFreeAt(now) &&
       now - (this.lastTask?.at ?? -Infinity) >= keiseiCooldownAfterTask &&
       now - this.lastHeavyPokeAt >= heavyPokeCooldown &&
       now - this.lastKeiseiAt >= keiseiCooldownAfterTask
@@ -647,28 +676,9 @@ export class Match {
     this.events.push({ type: 'task', result });
   }
 
-  /**
-   * A poke thrown into empty neutral: whiffs with a long recovery lock if thrown beyond
-   * `keiseiReach`, or opens an offense window on whichever of B/C hasn't been visited lately.
-   */
   private keisei(now: number): void {
     this.lastKeiseiAt = now;
-    if (this.distance > keiseiReach) {
-      this.whiffLockUntil = now + keiseiWhiffLockMs;
-      this.whiffLockDurationMs = keiseiWhiffLockMs;
-      this.lastKeisei = { result: 'whiff', at: now, strength: 'light' };
-      this.lastPlayerAction = { kind: 'pokeWhiff', at: now };
-      this.events.push({ type: 'keisei', result: 'whiff', strength: 'light' });
-      return;
-    }
-    const slot = this.slots.length > 1 ? pickSlot(this.slots, this.shown, this.rng) : this.slots[0]!;
-    const result = slot.id === 'A' ? 'hit' : 'guard';
-    const cutInKind: CutInKind = result === 'hit' ? 'sweepCombo' : 'guardString';
-    if (result === 'hit') this.keiseiHits += 1;
-    this.lastKeisei = { result, at: now, strength: 'light' };
-    this.lastPlayerAction = { kind: 'poke', at: now };
-    this.openOffenseWindow(now, slot.id, 1, cutInKind);
-    this.events.push({ type: 'keisei', result, strength: 'light' });
+    this.landPoke('light', now);
   }
 
   private startHeavyPoke(now: number): void {
@@ -680,24 +690,30 @@ export class Match {
 
   private resolveHeavyPoke(now: number): void {
     this.pendingHeavyPoke = null;
-    if (this.task !== null || this.distance > heavyPokeReach) {
-      this.whiffLockUntil = now + heavyPokeWhiffLockMs;
-      this.whiffLockDurationMs = heavyPokeWhiffLockMs;
-      this.lastKeisei = { result: 'whiff', at: now, strength: 'heavy' };
-      this.lastPlayerAction = { kind: 'heavyWhiff', at: now };
-      this.events.push({ type: 'keisei', result: 'whiff', strength: 'heavy' });
+    this.landPoke('heavy', now);
+  }
+
+  /**
+   * A poke thrown into empty neutral reaches its end: it whiffs with a long recovery lock from beyond
+   * its reach, or opens an offense window on the slot `pickSlot` draws (A reads as a hit, B as blocked).
+   */
+  private landPoke(strength: PokeStrength, now: number): void {
+    const poke = pokes[strength];
+    if (this.distance > poke.reach) {
+      this.lock(now, poke.whiffLockMs);
+      this.lastKeisei = { result: 'whiff', at: now, strength };
+      this.lastPlayerAction = { kind: poke.whiffAction, at: now };
+      this.events.push({ type: 'keisei', result: 'whiff', strength });
       return;
     }
     const slot = this.slots.length > 1 ? pickSlot(this.slots, this.shown, this.rng) : this.slots[0]!;
     const result = slot.id === 'A' ? 'hit' : 'guard';
-    const cutInKind: CutInKind = result === 'hit' ? 'sweepCombo' : 'guardString';
     if (result === 'hit') this.keiseiHits += 1;
-    this.lastKeisei = { result, at: now, strength: 'heavy' };
-    this.lastPlayerAction = { kind: 'heavyHit', at: now };
-    this.whiffLockUntil = now + heavyPokeHitRecoveryMs;
-    this.whiffLockDurationMs = heavyPokeHitRecoveryMs;
-    this.openOffenseWindow(now, slot.id, 1, cutInKind);
-    this.events.push({ type: 'keisei', result, strength: 'heavy' });
+    this.lastKeisei = { result, at: now, strength };
+    this.lastPlayerAction = { kind: poke.landAction, at: now };
+    if (poke.landLockMs !== null) this.lock(now, poke.landLockMs);
+    this.openOffenseWindow(now, slot.id, 1, result === 'hit' ? 'sweepCombo' : 'guardString');
+    this.events.push({ type: 'keisei', result, strength });
   }
 
   /**
@@ -706,39 +722,48 @@ export class Match {
    * tell would play, and an early press would be scored, while the offense button is still lit.
    */
   private openOffenseWindow(now: number, slotId: string, cost: 0 | 1, cutInKind: CutInKind): void {
-    this.offenseWindowUntil = now + timing.offenseWindow;
-    this.offenseSlotId = slotId;
-    this.offenseCutInKind = cutInKind;
-    this.offenseWindowCost = cost;
+    const until = now + timing.offenseWindow;
+    this.offenseWindow = { until, slotId, cutInKind, cost };
     if (this.upcomingTaskInfo) {
-      const minAt = this.offenseWindowUntil + this.upcomingTaskInfo.windupMs;
+      const minAt = until + this.upcomingTaskInfo.windupMs;
       if (this.upcomingTaskInfo.at < minAt) {
         this.upcomingTaskInfo = { ...this.upcomingTaskInfo, at: minAt };
       }
     }
   }
 
+  /** Closes the window early, still holding new pokes off until it would have lapsed by itself. */
+  private dropOffenseWindow(): void {
+    if (!this.offenseWindow) return;
+    this.droppedWindowUntil = this.offenseWindow.until;
+    this.offenseWindow = null;
+  }
+
+  private lock(now: number, durationMs: number): void {
+    this.whiffLockUntil = now + durationMs;
+    this.whiffLockDurationMs = durationMs;
+  }
+
+  private clearLock(): void {
+    this.whiffLockUntil = -Infinity;
+    this.whiffLockDurationMs = 0;
+  }
+
   private tryOffense(now: number): void {
-    if (this.offenseWindowUntil === null || now > this.offenseWindowUntil) return;
-    if (this.offenseWindowCost === 1 && this.offenseGauge <= 0) {
-      this.offenseWindowUntil = null;
-      this.offenseSlotId = null;
-      this.offenseCutInKind = null;
-      this.offenseWindowCost = 0;
-      this.whiffLockUntil = now + offenseEmptyLockMs;
-      this.whiffLockDurationMs = offenseEmptyLockMs;
+    const open = this.offenseWindow;
+    if (!open || !this.offenseOpenAt(now)) return;
+    if (open.cost === 1 && this.offenseGauge <= 0) {
+      // Poking again before the window would have closed would keep pushing the next task back.
+      this.dropOffenseWindow();
+      this.lock(now, offenseEmptyLockMs);
       this.lastOffenseEmptyAt = now;
       this.events.push({ type: 'offenseEmpty' });
       return;
     }
-    this.offenseGauge = Math.max(0, this.offenseGauge - this.offenseWindowCost);
-    const slotId = this.offenseSlotId!;
-    const cutInKind = this.offenseCutInKind ?? (slotId === 'B' ? 'guardString' : 'sweepCombo');
-    this.offenseWindowUntil = null;
-    this.offenseSlotId = null;
-    this.offenseCutInKind = null;
-    this.offenseWindowCost = 0;
-    this.cutIn(now, slotId, cutInKind);
+    this.offenseGauge = Math.max(0, this.offenseGauge - open.cost);
+    this.chaseCost = open.cost;
+    this.offenseWindow = null;
+    this.cutIn(now, open.slotId, open.cutInKind);
   }
 
   private cutIn(now: number, slotId: string, kind: CutInKind): void {
@@ -746,10 +771,9 @@ export class Match {
     this.activeCutInKind = kind;
     this.shown.push(this.slot.id);
     this.task = null;
-    this.whiffLockUntil = -Infinity;
-    this.whiffLockDurationMs = 0;
+    this.clearLock();
     this.pendingHeavyPoke = null;
-    this.decideFrom = Math.max(now + cutInMs(kind), this.taskShownAt + timing.afterTask);
+    this.decideFrom = now + cutInMs(kind);
     this.enter('cutIn', now);
     this.events.push({ type: 'cutIn' });
   }
@@ -758,37 +782,23 @@ export class Match {
     const slot = this.slot!;
     const habitId = this.habits[slot.id]!;
     const history = (this.history[slot.id] ??= []);
-    const pool = candidates(this.pack, this.level, history);
     const cell = option ? cellOf(this.pack, habitId, option) : null;
     const lastSeen = this.lastSeenAt[slot.id];
-    const pressedAtMs = option ? now - this.phaseStartedAt : null;
     const sinceLastMs = lastSeen === undefined ? null : now - lastSeen;
     const appearance = this.shown.filter((id) => id === slot.id).length;
 
-    if (
-      option === 'shimmy' &&
-      cell &&
-      (cell.observation === 'techWhiff' || cell.observation === 'parryWhiff' || cell.observation === 'reversalWhiff')
-    ) {
-      const requiredControl: 'heavy' | 'throw' = cell.observation === 'parryWhiff' ? 'throw' : 'heavy';
-      const dur = this.level.id === 'intro' ? timing.introShimmyConfirm : timing.shimmyConfirm;
-      this.shimmyPrompt = {
-        observation: cell.observation,
-        requiredControl,
-        startedAt: now,
-        deadlineAt: now + dur,
-      };
+    const prompt = option === 'shimmy' && cell ? shimmyPromptFor(cell, this.level.id, now) : null;
+    if (cell && prompt) {
+      this.shimmyPrompt = prompt;
       this.pendingShimmy = {
         slot,
         habitId,
         cell,
-        pressedAtMs: pressedAtMs ?? 0,
         sinceLastMs,
-        poolLen: pool.length,
         appearance,
       };
       this.enter('shimmyConfirm', now);
-      this.events.push({ type: 'shimmyBait', prompt: this.shimmyPrompt });
+      this.events.push({ type: 'shimmyBait', prompt });
       return;
     }
 
@@ -801,12 +811,8 @@ export class Match {
       observation: cell?.observation ?? null,
       verdict: option ? judge(this.pack, this.level, history, habitId, option) : 'timeout',
       informed: history.length > 0,
-      candidates: pool.length,
       appearance,
       sinceLastMs,
-      pressedAtMs,
-      neutralHits: this.neutralHits,
-      neutralMisses: this.neutralMisses,
     };
     this.finalizeDecision(slot, habitId, history, option, cell, decision, now);
   }
@@ -829,12 +835,8 @@ export class Match {
       observation: pending.cell.observation,
       verdict: confirmed ? baseVerdict : 'miss',
       informed: history.length > 0,
-      candidates: pending.poolLen,
       appearance: pending.appearance,
       sinceLastMs: pending.sinceLastMs,
-      pressedAtMs: pending.pressedAtMs,
-      neutralHits: this.neutralHits,
-      neutralMisses: this.neutralMisses,
       ...mark,
     };
     this.finalizeDecision(pending.slot, pending.habitId, history, 'shimmy', pending.cell, decision, now, confirmed);
@@ -848,16 +850,21 @@ export class Match {
     cell: Cell | null,
     decision: Decision,
     now: number,
-    allowAdapt = true,
+    punished = true,
   ): void {
     if (option && cell) {
-      const next = remember(this.pack, this.level, history, { option, observation: cell.observation });
+      if (soundAttempt(this.pack, this.level, history, option, decision.verdict)) decision.unmetForesight = true;
+      const next = remember(this.pack, this.level, history, {
+        option,
+        observation: cell.observation,
+        ...(punished ? {} : { unpunished: true }),
+      });
       this.history[slot.id] = next;
-      if (allowAdapt) {
-        this.habits[slot.id] = adaptedHabit(this.pack, this.level, habitId, next, option, this.rng);
+      if (punished) {
+        this.habits[slot.id] = adaptedHabit(this.pack, this.level, habitId, next, this.rng);
       }
     }
-    if (decision.verdict === 'read') {
+    if (isRead(decision.verdict)) {
       this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
     }
     this.lastSeenAt[slot.id] = now;
@@ -871,9 +878,7 @@ export class Match {
     this.slot = null;
     this.activeCutInKind = null;
     this.upcomingTaskInfo = null;
-    this.offenseWindowUntil = null;
-    this.offenseSlotId = null;
-    this.offenseWindowCost = 0;
+    this.offenseWindow = null;
     this.shimmyPrompt = null;
     this.pendingShimmy = null;
     const last = this.round >= this.config.rounds;

@@ -1,6 +1,6 @@
 import { Application, extend } from '@pixi/react';
 import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Fighter } from '../Fighter';
 import type { HitStopTarget } from '../feedback';
 import { FOE, INK } from '../scenes';
@@ -95,28 +95,36 @@ function makeWhiteMaskTexture(url: string, fallback: Texture): Promise<Texture> 
   return pending;
 }
 
-function useSpriteTextures(urls: Record<string, string>): SpriteMap {
-  const [sprites, setSprites] = useState<SpriteMap>({});
+/** Null until every sprite is loaded. `onFail` must be stable: it runs at most once per set of URLs. */
+function useSpriteTextures(urls: Record<string, string>, onFail: () => void): SpriteMap | null {
+  const [sprites, setSprites] = useState<SpriteMap | null>(null);
   useEffect(() => {
     let cancelled = false;
     const entries = Object.entries(urls);
-    Assets.load(entries.map(([, url]) => url)).then(async (loaded: Record<string, Texture>) => {
-      const pairs = await Promise.all(
-        entries.map(async ([pose, url]) => {
-          const base = loaded[url]!;
-          const mask = await makeWhiteMaskTexture(url, base);
-          return [pose as StagePose, { base, mask }] as const;
-        }),
-      );
-      if (cancelled) return;
-      const map: SpriteMap = {};
-      for (const [pose, entry] of pairs) map[pose] = entry;
-      setSprites(map);
-    });
+    Assets.load(entries.map(([, url]) => url))
+      .then(async (loaded: Record<string, Texture>) => {
+        const pairs = await Promise.all(
+          entries.map(async ([pose, url]) => {
+            const base = loaded[url];
+            if (!base) throw new Error(`no texture for ${url}`);
+            const mask = await makeWhiteMaskTexture(url, base);
+            return [pose as StagePose, { base, mask }] as const;
+          }),
+        );
+        if (cancelled) return;
+        const map: SpriteMap = {};
+        for (const [pose, entry] of pairs) map[pose] = entry;
+        setSprites(map);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error('Fighter sprites failed to load; falling back to the SVG fighters.', error);
+        onFail();
+      });
     return () => {
       cancelled = true;
     };
-  }, [urls]);
+  }, [urls, onFail]);
   return sprites;
 }
 
@@ -356,20 +364,7 @@ function ArenaAtmosphere({ now, width, height, floorY }: { now: number; width: n
         const y = height - (((now / seed.speed) * 95 + seed.phase * 38) % (height - 20));
         const x = (seed.x / 844) * width + Math.sin(t) * seed.drift;
         const alpha = 0.16 + 0.15 * (0.5 + 0.5 * Math.sin(t * 1.4));
-        return (
-          <pixiGraphics
-            key={i}
-            x={x}
-            y={y}
-            draw={(g) => {
-              g.clear();
-              g.circle(0, 0, seed.size).fill({
-                color: i % 3 === 0 ? 0xffd670 : i % 3 === 1 ? 0xfff3d6 : 0xff6842,
-                alpha,
-              });
-            }}
-          />
-        );
+        return <pixiGraphics key={i} x={x} y={y} alpha={alpha} draw={seed.draw} />;
       })}
     </pixiContainer>
   );
@@ -773,6 +768,8 @@ function StageVfxLayer({ vfx, floorY, unitScale, width }: { vfx: StageVfx[]; flo
 
 interface PixiSceneProps {
   view: StageView;
+  inkSprites: SpriteMap;
+  foeSprites: SpriteMap;
   now: number;
   realNow?: number;
   impact: number;
@@ -789,16 +786,23 @@ interface PixiSceneProps {
 }
 
 const moteCount = 24;
+const moteColors = [0xffd670, 0xfff3d6, 0xff6842] as const;
 const moteSeeds = Array.from({ length: moteCount }, (_, i) => ({
   x: 36 + ((i * 131) % 780),
   phase: i * 0.65,
   speed: 3400 + (i % 5) * 800,
   drift: 11 + (i % 4) * 6,
-  size: 1.4 + (i % 3) * 0.75,
+  /** Made once per mote: a new `draw` rebuilds the geometry, and only position and alpha change per frame. */
+  draw: (g: Graphics) => {
+    g.clear();
+    g.circle(0, 0, 1.4 + (i % 3) * 0.75).fill({ color: moteColors[i % 3]! });
+  },
 }));
 
 function PixiScene({
   view,
+  inkSprites,
+  foeSprites,
   now,
   realNow,
   impact,
@@ -813,8 +817,6 @@ function PixiScene({
   floorY,
   unitScale,
 }: PixiSceneProps) {
-  const inkSprites = useSpriteTextures(inkTextureUrls);
-  const foeSprites = useSpriteTextures(foeTextureUrls);
   const effectiveRealNow = realNow ?? now;
   const jitter = (Math.floor(effectiveRealNow / 16) % 2 === 0 ? 1 : -1) * 5.5 * unitScale;
   const meJitterX = hitStopTarget === 'me' || hitStopTarget === 'both' ? jitter : 0;
@@ -914,6 +916,7 @@ class PixiErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 }
 
+/** How long the renderer may take to start. Loading sprites is not on this clock: a slow network is not a failure. */
 const initWatchdogMs = 3000;
 
 export function Stage({
@@ -949,15 +952,19 @@ export function Stage({
   floorY?: number;
   fighterScale?: number;
 }) {
-  const [ready, setReady] = useState(false);
+  const [initialized, setInitialized] = useState(false);
   const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
+  const inkSprites = useSpriteTextures(inkTextureUrls, fail);
+  const foeSprites = useSpriteTextures(foeTextureUrls, fail);
+  const ready = initialized && inkSprites !== null && foeSprites !== null;
   const resolution = Math.min(window.devicePixelRatio * scale, 3);
 
   useEffect(() => {
-    if (ready || failed) return;
-    const timer = window.setTimeout(() => setFailed(true), initWatchdogMs);
+    if (initialized || failed) return;
+    const timer = window.setTimeout(fail, initWatchdogMs);
     return () => window.clearTimeout(timer);
-  }, [ready, failed]);
+  }, [initialized, failed, fail]);
 
   const showSvg = failed || !ready;
 
@@ -971,7 +978,7 @@ export function Stage({
       )}
       {!failed && (
         <div className="pixi-stage" style={{ opacity: ready ? 1 : 0 }}>
-          <PixiErrorBoundary onFail={() => setFailed(true)}>
+          <PixiErrorBoundary onFail={fail}>
             <Application
               width={stageWidth}
               height={stageHeight}
@@ -979,24 +986,29 @@ export function Stage({
               autoDensity
               backgroundAlpha={0}
               antialias
-              onInit={() => setReady(true)}
+              onInit={() => setInitialized(true)}
             >
-              <PixiScene
-                view={view}
-                now={now}
-                realNow={realNow}
-                impact={impact}
-                shakeX={shakeX}
-                shakeY={shakeY}
-                flashAlpha={flashAlpha}
-                flashColor={flashColor}
-                hitStopTarget={hitStopTarget}
-                issenAlpha={issenAlpha}
-                stageWidth={stageWidth}
-                stageHeight={stageHeight}
-                floorY={floorY}
-                unitScale={fighterScale}
-              />
+              {/* Nothing to draw until the sprites are in: a hidden scene would still render every frame. */}
+              {inkSprites && foeSprites && (
+                <PixiScene
+                  view={view}
+                  inkSprites={inkSprites}
+                  foeSprites={foeSprites}
+                  now={now}
+                  realNow={realNow}
+                  impact={impact}
+                  shakeX={shakeX}
+                  shakeY={shakeY}
+                  flashAlpha={flashAlpha}
+                  flashColor={flashColor}
+                  hitStopTarget={hitStopTarget}
+                  issenAlpha={issenAlpha}
+                  stageWidth={stageWidth}
+                  stageHeight={stageHeight}
+                  floorY={floorY}
+                  unitScale={fighterScale}
+                />
+              )}
             </Application>
           </PixiErrorBoundary>
         </div>

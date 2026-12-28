@@ -1,78 +1,116 @@
 import { Fragment, useState } from 'react';
-import { percents, Quiz, type Mix } from '../core/quiz';
-import type { OptionId } from '../core/types';
-import { observationLabels, sf6 } from '../packs/sf6';
-import { play, unlockAudio } from './audio';
-import { observationFeedback, playScheduled } from './feedback';
+import { bestChoices, initialMix, type Mix } from '../core/quiz';
+import type { Level, OptionId } from '../core/types';
+import { sf6 } from '../packs/sf6';
+import { uiSound } from './audio';
 import { QuizTable } from './QuizTable';
-import { comparison, habitLabel, nextText, reasonSteps, type Comparison } from './quizText';
+import { lesson, optionLabel, outlook, reasonSteps, type Breakdown, type Cause, type Matchup } from './quizText';
 import { gradeMarks } from './text';
 
-/** The table and what it says about the last choice. */
-export function QuizLesson({
-  quiz,
-  onChoose,
-  onNext,
-}: {
-  quiz: Quiz;
-  onChoose: (option: OptionId) => void;
-  onNext: () => void;
-}) {
-  const { level, mix, turn } = quiz;
+/** The odds of one level, what each option is worth against them, and where keeping one up leads. */
+function QuizLesson({ level }: { level: Level }) {
+  const [mix, setMix] = useState<Mix>(() => initialMix(level));
+  const [cause, setCause] = useState<Cause | null>(null);
+  // Until a row is tapped, the recommended option is the one explained.
+  const [picked, setPicked] = useState<OptionId | null>(null);
+  const selected = picked ?? bestChoices(sf6, level, mix)[0]!;
+  const { rows, reason } = lesson(sf6, level, mix, selected);
+  const next = outlook(sf6, level, mix, selected);
+
+  const show = (to: Mix, by: Cause | null) => {
+    uiSound('uiConfirm');
+    setMix(to);
+    setCause(by);
+    setPicked(null);
+  };
+
   return (
     <div className="quiz-learn">
-      {/* Once answered, the room goes to the comparison; the reason for these odds has been read. */}
-      {!turn && (
+      <div className="quiz-top">
         <ol className="quiz-why">
-          {reasonSteps(sf6, quiz.cause).map((step) => (
+          {reasonSteps(sf6, mix, cause).map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>
-      )}
-      <QuizTable pack={sf6} level={level} mix={mix} turn={turn} onChoose={onChoose} />
-      {turn ? (
-        <div className="quiz-feedback">
-          <div className="quiz-answer" role="status">
-            <p className="quiz-line">
-              <em>今回</em>
-              <span className="quiz-wide">
-                <strong className={turn.grade}>{gradeMarks[turn.grade]}</strong> {observationLabels[turn.observation]}
-                （相手は{habitLabel(sf6, turn.habit)}）
-              </span>
-            </p>
-            {comparison(sf6, level, turn).map((row) => (
-              <CompareRow key={row.label} row={row} />
-            ))}
-            <p className="quiz-line">
-              <em>相手の次</em>
-              <span className="quiz-wide">
-                {/* After a △ the table above already shows these odds. */}
-                {turn.grade !== 'none' && <NextMix mix={turn.after} />}
-                <span className="quiz-chunk">{nextText(sf6, turn)}</span>
-              </span>
-            </p>
-          </div>
-          <button className="button primary" onClick={onNext}>
-            次へ
+        {cause && (
+          <button className="button quiz-step" onClick={() => show(initialMix(level), null)}>
+            ふだんの割合に戻す
           </button>
-        </div>
-      ) : (
-        <p className="quiz-legend">
-          ◎大きく勝つ(2点) ○勝つ(1点) △五分(0点) ×負ける(-1点)
-          <br />
-          ★＝いまの相手の割合なら、平均でいちばん点が高い手
+        )}
+      </div>
+      <QuizTable
+        pack={sf6}
+        level={level}
+        mix={mix}
+        cause={cause}
+        selected={selected}
+        onSelect={(option) => {
+          uiSound('uiClick');
+          setPicked(option);
+        }}
+      />
+      <div className="quiz-breakdown" role="status">
+        {rows.map((row) => (
+          <BreakdownRow key={row.label} row={row} />
+        ))}
+        <p className="quiz-line">
+          <em>{rows.length === 1 ? '理由' : '比べると'}</em>
+          <span className="quiz-wide">{reason}</span>
         </p>
-      )}
+      </div>
+      <div className="quiz-outlook">
+        {next.moves ? (
+          <>
+            <p>
+              <span className="quiz-chunk">
+                <b>{optionLabel(sf6, selected)}を通し続けると</b>、相手は
+              </span>
+              {next.rises.map(({ name, before, after }, i) => (
+                <Fragment key={name}>
+                  <span className="quiz-chunk">
+                    {name} {before}→{after}%{i < next.rises.length - 1 ? '・' : 'に寄る。'}
+                  </span>
+                  <wbr />
+                </Fragment>
+              ))}
+              <span className="quiz-chunk">
+                次に丸いのは
+                <b>
+                  ★{next.best} {next.value}
+                </b>
+              </span>
+            </p>
+            <button
+              className="button primary quiz-step"
+              onClick={() => show(next.after, { option: selected, before: mix })}
+            >
+              この割合に進む
+            </button>
+          </>
+        ) : (
+          <p>
+            <b>{optionLabel(sf6, selected)}を通し続けても</b>、
+            {next.beaten === 0
+              ? '勝てる行動がないので相手の割合は変わらない'
+              : `勝てる行動は合計${next.beaten}%だけなので、相手の割合はほとんど変わらない`}
+          </p>
+        )}
+      </div>
+      <p className="quiz-legend">
+        期待値＝◎2点・○1点・△0点・×-1点の平均　行を押すと内訳を表示　ファジー＝少し遅らせる守り（投げ抜けは通称「遅らせグラップ」）
+        <br />
+        実戦のシミーは、相手の反応を見たあとか、行動の変化を先読みして当てたときだけ高く評価される
+      </p>
     </div>
   );
 }
 
-function CompareRow({ row }: { row: Comparison }) {
-  const wins = row.groups.filter((group) => group.mark !== gradeMarks.loss);
-  const losses = row.groups.filter((group) => group.mark === gradeMarks.loss);
-  const group = ({ mark, names, share }: Comparison['groups'][number]) => (
-    <span key={mark} className="quiz-group">
-      <b className={mark === gradeMarks.big ? 'big' : mark === gradeMarks.gain ? 'gain' : 'loss'}>{mark}</b>{' '}
+function BreakdownRow({ row }: { row: Breakdown }) {
+  const wins = row.groups.filter((group) => group.grade !== 'loss');
+  const losses = row.groups.filter((group) => group.grade === 'loss');
+  const group = ({ grade, names, share }: Matchup) => (
+    <span key={grade} className="quiz-group">
+      <b className={grade}>{gradeMarks[grade]}</b>{' '}
       {names.map((name, i) => (
         // A long row breaks between habits, never inside a name.
         <Fragment key={name}>
@@ -95,34 +133,14 @@ function CompareRow({ row }: { row: Comparison }) {
       </span>
       <span className="quiz-groups">
         {wins.map(group)}
-        {row.noWin && <span className="quiz-group">勝てる癖なし</span>}
+        {row.noWin && <span className="quiz-group">勝てる行動なし</span>}
         {losses.map(group)}
-        {row.tie && <span className="quiz-group quiz-chunk">{row.tie}</span>}
       </span>
     </p>
   );
 }
 
-function NextMix({ mix }: { mix: Mix }) {
-  const shares = percents(mix);
-  // Only the likeliest few, so eight habits do not push the panel over.
-  const top = Object.keys(mix)
-    .filter((habit) => mix[habit]! > 0)
-    .sort((x, y) => mix[y]! - mix[x]!)
-    .slice(0, 3);
-  const rest = 100 - top.reduce((sum, habit) => sum + shares[habit]!, 0);
-  return (
-    <span className="quiz-next-mix">
-      {top.map((habit) => (
-          <span key={habit}>
-            {habitLabel(sf6, habit)} <b>{shares[habit]}%</b>
-          </span>
-      ))}
-      {rest > 0 && <span>他 {rest}%</span>}
-    </span>
-  );
-}
-
+/** Opens at the match's level; switching it here is only for the lesson. */
 export function QuizScreen({
   levelId,
   onGoDrill,
@@ -135,26 +153,8 @@ export function QuizScreen({
   onQuit: () => void;
 }) {
   const [tab, setTab] = useState<'guide' | 'quiz'>('guide');
-  const [quiz] = useState(() => new Quiz(sf6, levelId, Date.now() >>> 0));
-  const [, setVersion] = useState(0);
-  const refresh = () => setVersion((v) => v + 1);
-  const { level } = quiz;
+  const [level, setLevel] = useState(() => sf6.levels.find((l) => l.id === levelId)!);
   const slot = sf6.slots[0]!;
-
-  const choose = (option: OptionId) => {
-    unlockAudio();
-    const { observation, grade } = quiz.choose(option);
-    const read = grade === 'gain' || grade === 'big';
-    playScheduled(observationFeedback(observation, read ? 'read' : 'miss', grade).sounds);
-    refresh();
-  };
-
-  const next = () => {
-    unlockAudio();
-    play('uiConfirm');
-    quiz.next();
-    refresh();
-  };
 
   return (
     <div className="screen arena-backdrop quiz">
@@ -166,8 +166,7 @@ export function QuizScreen({
               aria-selected={tab === 'guide'}
               className={tab === 'guide' ? 'drill-tab active' : 'drill-tab'}
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 setTab('guide');
               }}
             >
@@ -178,12 +177,11 @@ export function QuizScreen({
               aria-selected={tab === 'quiz'}
               className={tab === 'quiz' ? 'drill-tab active' : 'drill-tab'}
               onClick={() => {
-                unlockAudio();
-                play('uiClick');
+                uiSound('uiClick');
                 setTab('quiz');
               }}
             >
-              座学クイズ
+              座学
             </button>
           </div>
           {tab === 'quiz' ? (
@@ -192,16 +190,29 @@ export function QuizScreen({
                 {slot.kanji}
               </span>
               <strong>{slot.label}</strong>
-              <span className="quiz-score">{level.label}</span>
+              <div className="quiz-levels" role="group" aria-label="レベル">
+                {sf6.levels.map((l) => (
+                  <button
+                    key={l.id}
+                    aria-pressed={l.id === level.id}
+                    className={l.id === level.id ? 'drill-tab active' : 'drill-tab'}
+                    onClick={() => {
+                      uiSound('uiClick');
+                      setLevel(l);
+                    }}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
             </>
           ) : (
-            <span className="quiz-score" />
+            <span className="quiz-levels" />
           )}
           <button
             className="button"
             onClick={() => {
-              unlockAudio();
-              play('uiClick');
+              uiSound('uiClick');
               onQuit();
             }}
           >
@@ -214,8 +225,8 @@ export function QuizScreen({
             <h3 className="tutorial-title">まずは体験チュートリアル</h3>
             <div className="tutorial-grid cols-3">
               <div className="tutorial-box">
-                <strong>STEP 1：座学クイズ</strong>
-                <p>相手の手の割合と得点の目安を見ながら、読み合いの回し方を時間無制限で学ぶ。</p>
+                <strong>STEP 1：座学</strong>
+                <p>相手の行動の割合と期待値から、どれを選ぶと丸いかを時間無制限で学ぶ。</p>
               </div>
               <div className="tutorial-box">
                 <strong>STEP 2：打ち込みドリル</strong>
@@ -226,23 +237,26 @@ export function QuizScreen({
                 <p>差し合い＋記憶＋適応を通して90秒の読み合いスコアに挑戦！</p>
               </div>
             </div>
+            <p className="quiz-legend">
+              投げは、いつもぴったり重なる前提。ファジー行動は動く前に数フレームのガードがあり、ファジー投げ抜け以外は投げられる。
+              <br />
+              最速ジャンプは、投げ無敵が切れる前に飛ぶので投げられない。
+            </p>
             <div className="tutorial-foot row">
               <button
                 className="button"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   setTab('quiz');
                 }}
               >
-                座学クイズへ
+                座学へ
               </button>
               {onGoDrill && (
                 <button
                   className="button"
                   onClick={() => {
-                    unlockAudio();
-                    play('uiConfirm');
+                    uiSound('uiConfirm');
                     onGoDrill();
                   }}
                 >
@@ -252,8 +266,7 @@ export function QuizScreen({
               <button
                 className="button primary large"
                 onClick={() => {
-                  unlockAudio();
-                  play('uiConfirm');
+                  uiSound('uiConfirm');
                   onTutorial();
                 }}
               >
@@ -262,7 +275,8 @@ export function QuizScreen({
             </div>
           </div>
         ) : (
-          <QuizLesson quiz={quiz} onChoose={choose} onNext={next} />
+          // Another level starts over from its usual odds.
+          <QuizLesson key={level.id} level={level} />
         )}
       </div>
     </div>
