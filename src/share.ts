@@ -21,7 +21,7 @@ export interface ShareResult {
   levelLabel: string;
   readRate: number | null;
   voided: boolean;
-  official: boolean;
+  interruptedTooOften: boolean;
 }
 
 export interface Share {
@@ -31,17 +31,17 @@ export interface Share {
 
 /** The X post for a finished match, or null when there is nothing worth posting. */
 export function buildShare(result: ShareResult, rng: () => number): Share | null {
-  if (result.voided || result.readRate === null) return null;
+  if (result.voided || result.interruptedTooOften || result.readRate === null) return null;
   const percent = Math.round(result.readRate * 100);
   const lines = shareLines[percent >= 80 ? 'high' : percent >= 50 ? 'middle' : 'low'];
   const text = [
     '格ゲーの読み合いを鍛える カンキュー道場',
-    `${result.levelLabel}稽古の結果${result.official ? '' : '（参考記録）'}`,
+    `${result.levelLabel}稽古の結果`,
     `読み率${percent}%`,
     lines[Math.floor(rng() * lines.length)],
     '',
     siteUrl,
-    '#カンキュー道場 #COUNTER_CUE_DOJO',
+    '#COUNTER_CUE_DOJO',
   ].join('\n');
   return { text, url: `https://x.com/intent/tweet?text=${encodeURIComponent(text)}` };
 }

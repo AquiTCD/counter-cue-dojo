@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildShare, shareLines } from './share';
 
-const run = { levelLabel: '中級', readRate: 0.78, voided: false, official: true };
+const run = { levelLabel: '中級', readRate: 0.78, voided: false, interruptedTooOften: false };
 const first = () => 0;
 
 describe('buildShare', () => {
@@ -14,7 +14,7 @@ describe('buildShare', () => {
         '伸びしろ、まだ半分。',
         '',
         'https://counter-cue.solunita.net',
-        '#カンキュー道場 #COUNTER_CUE_DOJO',
+        '#COUNTER_CUE_DOJO',
       ].join('\n'),
     );
   });
@@ -24,10 +24,6 @@ describe('buildShare', () => {
     const url = new URL(share.url);
     expect(url.origin + url.pathname).toBe('https://x.com/intent/tweet');
     expect(url.searchParams.get('text')).toBe(share.text);
-  });
-
-  test('marks an unofficial run on the second line', () => {
-    expect(buildShare({ ...run, official: false }, first)!.text.split('\n')[1]).toBe('中級稽古の結果（参考記録）');
   });
 
   test('offers nothing for a voided run or without a read rate', () => {
@@ -48,5 +44,9 @@ describe('buildShare', () => {
       const rng = () => (i + 0.5) / shareLines[tier].length;
       expect(buildShare({ ...run, readRate }, rng)!.text.split('\n')[3]).toBe(expected);
     }
+  });
+
+  test('offers nothing for a match interrupted too often', () => {
+    expect(buildShare({ ...run, interruptedTooOften: true }, first)).toBeNull();
   });
 });
