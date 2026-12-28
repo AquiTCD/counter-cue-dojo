@@ -5,10 +5,12 @@
 ## まず参照するドキュメント
 
 - **正本仕様書**: [docs/SPEC.md](docs/SPEC.md) — ゲームルール、定数、マトリクス、UI/音声/PWA仕様、ディレクトリ構成、残課題を網羅しています。
+
 ## 基本コマンド
 
 ```sh
-mise run check                                           # テスト + 型チェック + ビルドnode scripts/smoke.mjs http://127.0.0.1:4173/            # ヘッドレスブラウザ描画・エラー確認
+mise run check                                           # テスト + 型チェック + ビルド
+node scripts/smoke.mjs http://127.0.0.1:4173/            # ヘッドレスブラウザ描画・エラー確認
 mise run expose                                          # LAN HTTPS プレビュー公開（Linux + dev-expose）
 mise run expose:stop                                     # プレビュー停止
 ```
