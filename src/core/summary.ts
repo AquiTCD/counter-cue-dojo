@@ -1,4 +1,4 @@
-import { bestOptions, readRate } from './judge';
+import { bestOptions, isRead, readRate } from './judge';
 import type { Decision, Match } from './match';
 import type { OptionId } from './types';
 
@@ -11,7 +11,7 @@ export interface SlotSummary {
   habitIds: string[];
   best: OptionId[];
   decisions: Decision[];
-  /** Appearance number of the first read, or null if it never happened. */
+  /** Appearance number of the first read, foreseen or not, or null if it never happened. */
   firstRead: number | null;
 }
 
@@ -42,7 +42,7 @@ export function summarize(match: Match): Summary {
         habitIds: [...decisions.map((d) => d.habitId), habitId].filter((id, i, all) => id !== all[i - 1]),
         best: bestOptions(match.pack, match.level, habitId),
         decisions,
-        firstRead: decisions.find((d) => d.verdict === 'read')?.appearance ?? null,
+        firstRead: decisions.find((d) => isRead(d.verdict))?.appearance ?? null,
       };
     }),
   };

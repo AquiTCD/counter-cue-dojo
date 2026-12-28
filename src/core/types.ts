@@ -29,12 +29,10 @@ export interface Slot {
 }
 
 export interface AdaptProfile {
-  /** Probability of switching habit after the 1st painful big punish. */
-  bigFirstChance: number;
-  /** Probability of switching habit after the 2nd+ painful big punish. */
-  bigRepeatChance: number;
-  /** Chance increment per consecutive streak (>1) for 'repeat' rules (capped at 0.85). */
-  repeatChancePerStreak: number;
+  /** Probability of switching habit after being beaten once. */
+  firstChance: number;
+  /** Added for each further success of the same option in a row (capped, see `switchChance`). */
+  chancePerRepeat: number;
 }
 
 /** Difficulty-tiered UI scaffolding controlling cheat-sheets, foe action labels, and coaching. */
@@ -70,14 +68,12 @@ export interface Level {
   assist?: AssistProfile;
 }
 
-/** Eating a big punish or seeing an option repeated can push the opponent into another habit. */
+/** Being beaten by an option can push the opponent into a habit that answers it. */
 export interface Adaptation {
   option: OptionId;
   from: string[];
   /** Candidate target habits (filtered to habits present in the current level). */
   to: string[];
-  /** 'big': triggered by eating a painful big punish/counter; 'repeat': triggered by repeated options. */
-  trigger: 'big' | 'repeat';
 }
 
 export interface Pack {

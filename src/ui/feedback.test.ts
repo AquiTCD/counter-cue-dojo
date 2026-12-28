@@ -37,6 +37,7 @@ describe('feedback', () => {
   it('upgrades decisive read verdicts with crisp readSuccess, Issen flash, and weighty hit-stop', () => {
     for (const obs of allObservations) {
       const fb = observationFeedback(obs, 'read');
+      expect(observationFeedback(obs, 'foresee')).toEqual(fb);
       expect(fb.sounds.some((s) => s.sound === 'readSuccess')).toBe(true);
       expect(fb.juice.issen).toBe(true);
       expect(fb.juice.stopMs).toBeGreaterThanOrEqual(105);

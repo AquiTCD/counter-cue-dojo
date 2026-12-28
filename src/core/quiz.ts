@@ -1,4 +1,4 @@
-import { cellOf } from './judge';
+import { cellOf, switchesFrom } from './judge';
 import type { Grade, Level, OptionId, Pack } from './types';
 
 /** How likely the opponent is to take each habit of the level on a wake-up. */
@@ -8,7 +8,6 @@ const points: Record<Grade, number> = { loss: -1, none: 0, gain: 1, big: 2 };
 
 /** How much of a habit that keeps losing moves to its counters; the rest stays on it. */
 const counterShare = { gain: 0.7, big: 1 };
-const fallbackCounters = ['guard', 'mash'];
 
 export function initialMix(level: Level): Mix {
   const sum = Object.values(level.habitWeights).reduce((a, b) => a + b, 0);
@@ -42,23 +41,13 @@ export function percents(mix: Mix): Record<string, number> {
   return Object.fromEntries(shares.map((s) => [s.habit, s.floor + (raised.has(s) ? 1 : 0)]));
 }
 
-/** What the opponent switches to after this option beat this habit. */
-export function counterHabits(pack: Pack, level: Level, habit: string, option: OptionId): string[] {
-  const rule = pack.adaptations.find((a) => a.option === option && a.from.includes(habit));
-  const inLevel = (ids: readonly string[]) => ids.filter((id) => id in level.habitWeights);
-  const targets = inLevel(rule?.to ?? []);
-  if (targets.length > 0) return targets;
-  // Mash loses to the same meaty that caught the jump, so it is no answer to it.
-  return inLevel(habit === 'fastJump' && option === 'meaty' ? ['guard', 'parry'] : fallbackCounters);
-}
-
 /** Where the mix settles if the player keeps taking one option: what it beats moves to the counters. */
 export function forecast(pack: Pack, level: Level, mix: Mix, option: OptionId): Mix {
   const next: Mix = { ...mix };
   for (const [habit, p] of Object.entries(mix)) {
     const { grade } = cellOf(pack, habit, option);
     if (p === 0 || grade === 'none' || grade === 'loss') continue;
-    const counters = counterHabits(pack, level, habit, option).filter((id) => grade !== 'big' || id !== habit);
+    const counters = switchesFrom(pack, level, habit, option);
     if (counters.length === 0) continue;
     const moved = p * counterShare[grade];
     next[habit] = next[habit]! - moved;

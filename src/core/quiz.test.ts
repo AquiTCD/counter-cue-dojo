@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { bestChoices, counterHabits, expectedValues, forecast, initialMix, percents, type Mix } from './quiz';
+import { switchesFrom } from './judge';
+import { bestChoices, expectedValues, forecast, initialMix, percents, type Mix } from './quiz';
 import type { Level } from './types';
 
 const level = (id: string): Level => sf6.levels.find((l) => l.id === id)!;
@@ -49,20 +50,20 @@ describe('the opponent mix', () => {
     }
   });
 
-  test('takes the counters from the adaptation rules, or guard and mash without one', () => {
-    expect(counterHabits(sf6, intro, 'guard', 'throw')).toEqual(['delayTech']);
+  test('takes the counters from the adaptation rules', () => {
+    expect(switchesFrom(sf6, intro, 'guard', 'throw')).toEqual(['delayTech']);
     // Parry is not part of the intro level.
-    expect(counterHabits(sf6, intro, 'mash', 'meaty')).toEqual(['guard', 'reversal']);
-    expect(counterHabits(sf6, level('advanced'), 'fuzzyJump', 'delayed')).toEqual(['guard', 'mash']);
+    expect(switchesFrom(sf6, intro, 'mash', 'meaty')).toEqual(['guard', 'reversal']);
+    expect(switchesFrom(sf6, level('advanced'), 'fuzzyJump', 'delayed')).toEqual(['guard', 'parry']);
     // Guard and mash lose to the throw as well, so neither answers it.
-    expect(counterHabits(sf6, level('advanced'), 'fuzzyJump', 'throw')).toEqual(['delayTech']);
+    expect(switchesFrom(sf6, level('advanced'), 'fuzzyJump', 'throw')).toEqual(['delayTech']);
   });
 
   test('never counters a meaty that caught a jump with mash, which loses to it too', () => {
     const advanced = level('advanced');
-    expect(counterHabits(sf6, advanced, 'fastJump', 'meaty')).toEqual(['guard', 'parry']);
+    expect(switchesFrom(sf6, advanced, 'fastJump', 'meaty')).toEqual(['guard', 'parry']);
     const { parry: _, ...habitWeights } = advanced.habitWeights;
-    expect(counterHabits(sf6, { ...advanced, habitWeights }, 'fastJump', 'meaty')).toEqual(['guard']);
+    expect(switchesFrom(sf6, { ...advanced, habitWeights }, 'fastJump', 'meaty')).toEqual(['guard']);
     expect(forecast(sf6, advanced, only(advanced, 'fastJump'), 'meaty').mash).toBe(0);
   });
 });

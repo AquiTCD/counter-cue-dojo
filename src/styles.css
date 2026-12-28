@@ -40,6 +40,7 @@
   --ai-bright: #5ca4e6;
   --ai-deep: #153559;
   --jade: #2eb872;
+  --foresee: #cea0ff;
   --font-brush: 'Yuji Syuku', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
   --font-latin: 'Righteous', 'Arial Black', sans-serif;
   --font-ui: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', system-ui, sans-serif;
@@ -2351,6 +2352,12 @@ button {
 }
 
 /* Judgement colours stay clear of the slot colours (shu for 起, ai for 守). */
+.chip.foresee {
+  background: var(--foresee);
+  color: var(--lacquer);
+  box-shadow: 0 0 9px rgb(206 160 255 / 65%);
+}
+
 .chip.read {
   background: linear-gradient(165deg, var(--gold-bright), var(--gold));
   color: var(--lacquer);
@@ -2422,16 +2429,16 @@ button {
   margin-left: 0;
 }
 
+.legend-dot.foresee {
+  background: var(--foresee);
+}
+
 .legend-dot.read {
   background: var(--gold);
 }
 
 .legend-dot.safe {
   background: var(--jade);
-}
-
-.legend-dot.other {
-  background: rgb(255 245 225 / 28%);
 }
 
 .button.danger {

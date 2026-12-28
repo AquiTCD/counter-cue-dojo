@@ -120,7 +120,7 @@ roundStart
   - ラウンド開始時に `2` 本へ回復。
   - N課題返し成功時は追撃コスト `0` かつゲージ `+1` 回復（上限 `2`）。
   - 自牽制（弱/強）ヒット・ガードからの追撃はコスト `1` を消費。ゲージ `0` 本で押すと `offenseEmptyLockMs = 520ms` の硬直ペナルティ。
-  - 読み切り（`verdict === 'read'`）達成時に `+1` 回復（上限 `2`）。
+  - 読み切りか先読み（`isRead(verdict)`）の達成時に `+1` 回復（上限 `2`）。
   - 追撃後の攻防（`cutIn` / `decide` / `shimmyConfirm`）が中断で破棄されたら、その追撃で払ったコストを返します。
 - **一時停止と中断（`Match.interrupt`）**: 止めて考える時間を得にさせません。見えている課題や攻防は破棄し、再開後に新しく始めます。
   - 手動・自動とも、まだ見えていない次の課題は、種類も残り時間もそのまま引き継ぎます。硬直の残りと発生中の強牽制も続きます。追撃窓は閉じ、その窓が閉じるはずだった時刻まで次の牽制は出せません。
@@ -180,38 +180,47 @@ roundStart
 
 ### 3.7 判定・評価・スコア（`src/core/judge.ts`, `src/core/summary.ts`）
 
-- **`Verdict`（7種）**: `read`（読み切り）/ `safe`（安全な選択）/ `probe`（仕掛け）/ `repeat`（単調）/ `lucky`（たまたま）/ `miss`（見落とし）/ `timeout`（時間切れ）。
-  - `requiresEvidence: true` な択（`shimmy`）は、候補全件に有利であると根拠づけられない限りヒットしても `lucky` 扱い。
-- **読み率（`readRate`）**: `informed === true` な全決断中の `(read + safe) / total`。
+- **`Verdict`（8種）**: `foresee`（先読み）/ `read`（読み切り）/ `safe`（安全な選択）/ `probe`（仕掛け）/ `repeat`（単調）/ `lucky`（たまたま）/ `miss`（見落とし）/ `timeout`（時間切れ）。
+  - **読み合いの流れ**: 自分の択が勝つ → 相手が嫌がって手を変える → 変化を先読みして倒す → また変える。どの択から始めても回ります。
+  - `foresee`: そのスロットの直前の選択で勝っていて、適応ルールの切替先へ相手が実際に移り、今回の択がそれに勝ったとき。直前と同じ択を繰り返した場合は、勝っても先読みに数えません。シミーの確反ミス（`Observed.unpunished`）と事前偵察は「勝った」に含めません。
+  - 切替を狙ったのに外れた場合（相手が変わらなかった、または別の手に変わった）: それまでの候補と切替先のどれにも負けない択なら `probe`、負けうるなら `miss`。変わらなくても元の根拠だけで安全な択だったときは `safe` のまま。
+  - 分かっている情報での最適択: 勝てば `read`。相手がすでに切り替えていて勝てなければ `safe`。
+  - `requiresEvidence: true` な択（`shimmy`）は、候補全件に有利であると根拠づけられるか、先読みが当たったときを除き、ヒットしても `lucky` 扱い。
+- **読み率（`readRate`）**: `informed === true` な全決断中の `(foresee + read + safe) / total`。
 - **公式記録条件**: `!voided && !interruptedTooOften && neutralRate !== null && neutralRate >= 0.7`（`neutralFloor = 0.7`）。`cutIn` / `decide` / `shimmyConfirm` 中の手動一時停止は思考時間稼ぎ防止のため `voided = true`。同じ場面の自動の中断は、1試合に3回以上で `interruptedTooOften = true`（無効試合ではなく参考記録）。どちらも一時停止画面と結果画面に理由を出し、両方に当たるときは無効試合とします。
 - **スコア計算式**:
-  `neutralHits * 100 + keiseiHits * 50 + Σ(read: 400, safe: 150, probe: 80, 他: 0)`
+  `neutralHits * 100 + keiseiHits * 50 + Σ(foresee: 400, read: 300, safe: 150, probe: 80, 他: 0)`
+  - 安定して稼げるのは読み切り、最高得点は先読みの連続です。先読みは外れることもあるため、読み率は読み切り中心のほうが高くなります。
 
 ### 3.8 適応アルゴリズム＆難易度別設定表
 
-#### 適応ルール（`sf6.adaptations`、全7件）
+#### 適応ルール（`sf6.adaptations`、全9件）
 
-| トリガー | 自分の択 | 遷移元 (`from`) | 遷移先 (`to`) |
-| --- | --- | --- | --- |
-| `repeat` | `throw` | `guard`, `mash`, `fuzzyMash`, `fuzzyJump` | `delayTech` |
-| `big` | `shimmy` | `reversal` | `guard`, `mash` |
-| `big` | `shimmy` | `delayTech` | `guard`, `mash` |
-| `big` | `delayed` | `delayTech`, `fuzzyMash` | `mash`, `reversal`, `guard` |
-| `big` | `meaty` | `mash` | `guard`, `reversal`, `parry` |
-| `big` | `throw` | `parry` | `delayTech`, `mash`, `fastJump` |
-| `big` | `shimmy` | `parry` | `guard`, `mash` |
+自分の択が勝つ（◎・○）組み合わせには、必ず規則が1つあります（`src/core/foresee.test.ts` で検査）。
 
-- `big` トリガー: セルが `grade === 'big'` または `observation === 'parryWhiff'` のとき発火。`history` 内でプレイヤー自身が選んだ同択の回数（偵察・お手本の観察は数えない） `hitCount` が `1` なら `bigFirstChance`、`2` 以上なら `bigRepeatChance` の確率で `to` のうち現在レベルに存在する手癖へ切替。
-- `repeat` トリガー: `Math.min(0.85, repeatChancePerStreak * (streak(history, option) - 1))` の確率で切替。
+| 自分の択 | 遷移元 (`from`) | 遷移先 (`to`) |
+| --- | --- | --- |
+| `throw` | `guard`, `mash`, `fuzzyMash`, `fuzzyJump` | `delayTech` |
+| `throw` | `parry` | `delayTech`, `mash`, `fastJump` |
+| `shimmy` | `reversal` | `guard`, `mash` |
+| `shimmy` | `delayTech` | `guard`, `mash` |
+| `shimmy` | `parry` | `guard`, `mash` |
+| `delayed` | `delayTech`, `fuzzyMash` | `mash`, `reversal`, `guard` |
+| `delayed` | `fuzzyJump` | `guard`, `parry` |
+| `meaty` | `mash` | `guard`, `reversal`, `parry` |
+| `meaty` | `fastJump` | `guard`, `parry` |
+
+- 勝つたびに `min(0.95, firstChance + chancePerRepeat * (連続成功数 - 1))` の確率で、`to` のうち現在レベルに存在する手癖へ等確率で切り替わります（`switchChance`）。◎と○の区別はありません。
+- 連続成功数は、同じスロットで同じ択を続けて勝った回数です。偵察は数えず、シミーの確反ミスで途切れます。
 
 #### 難易度比較表
 
-| レベル | 解放択 | 手癖数 / 内容 | `bigFirst` / `bigRepeat` / `repeatPerStreak` | `taskLimitScale` | `AssistProfile`（履歴 / 敵文字 / コーチ） |
+| レベル | 解放択 | 手癖数 / 内容 | `firstChance` / `chancePerRepeat` | `taskLimitScale` | `AssistProfile`（履歴 / 敵文字 / コーチ） |
 | --- | --- | --- | --- | --- | --- |
-| `intro`（入門） | 3択（遅らせなし） | 4種（ガード/ファジー投げ抜け/最速暴れ/無敵暴れ） | `0` / `0.25` / `0.25` | `1.0` | `true` / `immediate` / `always` |
-| `middle`（中級） | 4択 | 6種（＋ファジー暴れ/パリィ） | `0.35` / `0.8` / `0.35` | `1.0` | `false` / `immediate` / `missOnly` |
-| `advanced`（上級） | 4択 | 8種（＋最速/ファジージャンプ） | `0.65` / `0.95` / `0.45` | `1.0` | `false` / `delayed`（500ms） / `never` |
-| `expert`（達人） | 4択 | 8種（高難度重み） | `0.85` / `1.0` / `0.55` | `0.85` | `false` / `hidden` / `never` |
+| `intro`（入門） | 3択（遅らせなし） | 4種（ガード/ファジー投げ抜け/最速暴れ/無敵暴れ） | `0.20` / `0.25` | `1.0` | `true` / `immediate` / `always` |
+| `middle`（中級） | 4択 | 6種（＋ファジー暴れ/パリィ） | `0.35` / `0.35` | `1.0` | `false` / `immediate` / `missOnly` |
+| `advanced`（上級） | 4択 | 8種（＋最速/ファジージャンプ） | `0.65` / `0.45` | `1.0` | `false` / `delayed`（500ms） / `never` |
+| `expert`（達人） | 4択 | 8種（高難度重み） | `0.85` / `0.55` | `0.85` | `false` / `hidden` / `never` |
 
 ### 3.9 固定メニューとカスタム稽古（`src/core/presets.ts`）
 
@@ -277,8 +286,8 @@ roundStart
 | ◎ | 100% が対抗手へ（等分） |
 | △・× | 動かない |
 
-  - 対抗手は `sf6.adaptations` の（自分の択, 相手の手癖）に一致する規則の `to`（レベル内に限る）。該当がなければ `ガード` と `最速暴れ`。ただし `重ね打撃` が `最速ジャンプ` を落とした場合は `ガード` と `パリィ`（レベルにない手は除く。最速暴れは同じ重ね打撃に負けるため対抗手にしない）。
-  - 実戦の評価（`judge.ts`）との違いとして、`シミー` は相手の反応を見たあとに選んだときだけ高く評価される旨を、表の下に明記する。
+  - 対抗手は `sf6.adaptations` の（自分の択, 相手の手癖）に一致する規則の `to`（レベル内に限る）。
+  - 実戦の評価（`judge.ts`）との違いとして、`シミー` は相手の反応を見たあとか、行動の変化を先読みして当てたときだけ高く評価される旨を、表の下に明記する。
 
 ### 4.3 体験チュートリアル（`src/core/tutorial.ts`, `src/ui/TutorialScreen.tsx`）
 
@@ -310,7 +319,7 @@ roundStart
 - 稽古の初回の「相手の癖」カードにも、立ち回りでできること（対空・止め・差し返し・牽制・追撃）を並べます。
 - 舞台は `tutorialStageInput`（`src/ui/tutorialStage.ts`）が実戦の `MatchStageInput` を組み立て、`stageView` で描きます。
 - `スキップ` はどの段からも押せます。修了とスキップのどちらでも `settings.seenTutorial` を保存し、未保存の既存利用者にも1回だけ勧めます。`seenHowTo` は変えないため、未読なら修了後にも遊び方を表示します。
-- 台本の相手は、同じ投げの2回目で抜けます。実戦の適応は2回続けた後から確率で起きるため、台本は1手ぶん短くしています。
+- 台本の相手は、同じ投げの2回目で抜けます。実戦でも1回勝った後から切り替わりますが、確率で決まります。台本では必ず切り替わります。
 
 ---
 
@@ -470,7 +479,7 @@ mise run expose:stop
 ### 8.2 既知の検討事項・未着手タスク
 
 1. **読み率のプレイ実測**
-   - 自己プレイボットは、根拠に従う完全記憶の上限（約 `99%`）と `meaty` 連打の下限（`3〜18%`）のみを検査します。難易度ごとの体感差は実機プレイで確認が必要です。
+   - 自己プレイボット（`balance.sim.test.ts`）は、根拠に従う完全記憶の上限（約 `99%`）、`meaty` 連打の下限（`3〜6%`）、切替を先読みするボット（入門 `94%` 〜 上級 `72%`、得点は全級で根拠に従うボットを上回る）を検査します。難易度ごとの体感差は実機プレイで確認が必要です。
 2. **`守` スロットへの到達経路**
    - 差し合い課題の返しはすべて `起`（`A`）に遷移するため、`守`（`B`）は自分の牽制を当てたときだけ出現します。
 3. **マルチパック（`tokon` / `tekken`）の UI 接続**

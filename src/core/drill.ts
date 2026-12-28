@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { adaptedHabit, bestOptions, cellOf, judge, remember, type Observed, type Verdict } from './judge';
+import { adaptedHabit, bestOptions, cellOf, isSuccess, judge, remember, type Observed, type Verdict } from './judge';
 import { dealHabits, mulberry32, pickSlot, weightedPick, type Rng } from './scheduler';
 import { judgeShimmyConfirm, shimmyPromptFor, type ShimmyPrompt } from './shimmy';
 import type { Cell, Grade, Level, OptionId, Pack, Slot } from './types';
@@ -378,7 +378,7 @@ export class Drill {
 
     const history = this.slotHistory(this.slot.id);
     const verdict: Verdict = option ? judge(this.pack, this.level, history, this.habitId, option) : 'timeout';
-    const correct = verdict === 'read' || verdict === 'safe';
+    const correct = isSuccess(verdict);
     this.finalizeRecord(
       {
         index: this.records.length,
@@ -413,7 +413,7 @@ export class Drill {
     } else {
       const history = this.slotHistory(pending.slot.id);
       const baseVerdict = judge(this.pack, this.level, history, pending.habitId, 'shimmy');
-      correct = confirmed && (baseVerdict === 'read' || baseVerdict === 'safe');
+      correct = confirmed && isSuccess(baseVerdict);
       verdict = confirmed ? baseVerdict : control === null ? 'timeout' : 'miss';
     }
 
@@ -438,7 +438,7 @@ export class Drill {
     );
   }
 
-  private finalizeRecord(record: DrillRecord, cell: Cell | null, now: number, allowAdapt = true): void {
+  private finalizeRecord(record: DrillRecord, cell: Cell | null, now: number, punished = true): void {
     if (this.mode === 'reflex') {
       if (record.correct) {
         this.streak += 1;
@@ -452,9 +452,13 @@ export class Drill {
     } else {
       if (record.option && cell) {
         const prev = this.slotHistory(record.slotId);
-        const next = remember(this.pack, this.level, prev, { option: record.option, observation: cell.observation });
+        const next = remember(this.pack, this.level, prev, {
+          option: record.option,
+          observation: cell.observation,
+          ...(punished ? {} : { unpunished: true }),
+        });
         this.history[record.slotId] = next;
-        if (allowAdapt) {
+        if (punished) {
           this.habits[record.slotId] = adaptedHabit(this.pack, this.level, record.habitId, next, record.option, this.rng);
         }
       }

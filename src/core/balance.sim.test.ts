@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { cellOf, streak, switchChance, switchTargets, type Verdict } from './judge';
 import { Match, timing, type MatchConfig } from './match';
 import type { TaskKind } from './neutral';
 import type { OptionId } from './types';
@@ -20,7 +21,9 @@ import { mulberry32, type Rng, type Tempo } from './scheduler';
  *  - casual: mean 340ms, sd 90ms, floored at 180ms — someone who hasn't trained the read yet.
  * Offense strategy is separate from reaction skill. 'evidence' picks among `match.slotAdvice`, i.e.
  * only what a player could deduce from the reactions seen so far. 'spam' always presses meaty and is
- * the negative control: read rate must not reward it. 'evidence' has perfect memory, so it is an
+ * the negative control: read rate must not reward it. 'foresight' answers the switch before seeing it,
+ * once its successes have made one likelier than not; otherwise it follows the evidence.
+ * 'evidence' has perfect memory, so it is an
  * upper bound that checks the game's advice and verdicts agree, not a measure of difficulty.
  */
 
@@ -48,7 +51,20 @@ function reactionDelay(rng: Rng, profile: ReactionProfile): number {
   return Math.max(profile.floorMs, profile.meanMs + gaussian(rng) * profile.sdMs);
 }
 
-type Strategy = 'evidence' | 'spam';
+type Strategy = 'evidence' | 'foresight' | 'spam';
+
+/** The option beating most of what the opponent may switch to, once a switch is likelier than not. */
+function foreseenOption(match: Match, slotId: string): OptionId | null {
+  const { level } = match;
+  const history = match.slotHistory(slotId);
+  const targets = switchTargets(sf6, level, history);
+  if (targets.length === 0) return null;
+  const last = history.at(-1)!.option;
+  if (switchChance(level, streak(history, last)) < 0.5) return null;
+  const beaten = (option: OptionId) =>
+    targets.filter((h) => ['gain', 'big'].includes(cellOf(sf6, h, option).grade)).length;
+  return level.optionIds.filter((o) => o !== last).sort((x, y) => beaten(y) - beaten(x))[0]!;
+}
 
 function runBot(
   levelId: string,
@@ -56,7 +72,14 @@ function runBot(
   seed: number,
   profile: ReactionProfile,
   strategy: Strategy,
-): { neutralHits: number; neutralMisses: number; readRate: number | null; neutralRate: number | null } {
+): {
+  neutralHits: number;
+  neutralMisses: number;
+  readRate: number | null;
+  neutralRate: number | null;
+  score: number;
+  verdicts: Verdict[];
+} {
   const config: MatchConfig = { levelId, rounds: 2, tempo, seed };
   const match = new Match(sf6, config, 0);
   const botRng = mulberry32(seed ^ 0x9e3779b9);
@@ -74,6 +97,8 @@ function runBot(
   let pendingShimmyAt: number | null = null;
   const pickOption = (slotId: string): OptionId => {
     if (strategy === 'spam') return 'meaty';
+    const foreseen = strategy === 'foresight' ? foreseenOption(match, slotId) : null;
+    if (foreseen) return foreseen;
     const advised = match.slotAdvice(slotId);
     return advised[Math.floor(botRng() * advised.length)]!;
   };
@@ -181,6 +206,8 @@ function runBot(
     neutralMisses: match.neutralMisses,
     readRate: summary.readRate,
     neutralRate: summary.neutralRate,
+    score: match.score,
+    verdicts: match.decisions.map((d) => d.verdict),
   };
 }
 
@@ -189,10 +216,14 @@ function aggregate(levelId: string, tempo: Tempo, profile: ReactionProfile, seed
   let neutralMisses = 0;
   let readSum = 0;
   let readCount = 0;
+  let scoreSum = 0;
+  const verdicts: Partial<Record<Verdict, number>> = {};
   for (const seed of seeds) {
     const r = runBot(levelId, tempo, seed, profile, strategy);
     neutralHits += r.neutralHits;
     neutralMisses += r.neutralMisses;
+    scoreSum += r.score;
+    for (const v of r.verdicts) verdicts[v] = (verdicts[v] ?? 0) + 1;
     if (r.readRate !== null) {
       readSum += r.readRate;
       readCount += 1;
@@ -200,7 +231,7 @@ function aggregate(levelId: string, tempo: Tempo, profile: ReactionProfile, seed
   }
   const neutralRate = neutralHits + neutralMisses === 0 ? null : neutralHits / (neutralHits + neutralMisses);
   const readRate = readCount === 0 ? null : readSum / readCount;
-  return { neutralRate, readRate, neutralHits, neutralMisses };
+  return { neutralRate, readRate, neutralHits, neutralMisses, score: Math.round(scoreSum / seeds.length), verdicts };
 }
 
 describe('difficulty balance (self-play telemetry, not vibes)', () => {
@@ -247,5 +278,18 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
     expect(advanced.readRate).not.toBeNull();
     expect(expert.readRate).not.toBeNull();
     expect(expert.readRate!).toBeLessThanOrEqual(advanced.readRate! + 0.05);
+  });
+
+  test.each(['intro', ...levels])('%s: foreseeing the switch outscores waiting to see it, and both outscore spam', (levelId) => {
+    const by = (strategy: Strategy) => {
+      const { score, readRate, verdicts } = aggregate(levelId, 'fast', reasonable, seeds, strategy);
+      return { score, readRate, verdicts };
+    };
+    const scores = { spam: by('spam'), evidence: by('evidence'), foresight: by('foresight') };
+    console.log(`[balance] ${levelId} score:`, JSON.stringify(scores));
+    expect(scores.foresight.score).toBeGreaterThan(scores.evidence.score);
+    expect(scores.evidence.score).toBeGreaterThan(scores.spam.score * 2);
+    // The steady way keeps the better read rate: foresight can be wrong.
+    expect(scores.evidence.readRate!).toBeGreaterThan(scores.foresight.readRate!);
   });
 });

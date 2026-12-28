@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { adaptedHabit, advise, cellOf, judge, remember, type Observed, type Verdict } from './judge';
+import { adaptedHabit, advise, cellOf, isRead, judge, remember, type Observed, type Verdict } from './judge';
 import {
   answerTask,
   canKeisei,
@@ -26,6 +26,8 @@ import { briefingHoldMs, optionFor, scoutSlots } from './wakeup';
 
 export const maxOffenseGauge = 2;
 export const offenseEmptyLockMs = 520;
+/** Reading what was seen scores steadily; foreseeing the switch again and again scores most. */
+const verdictPoints: Partial<Record<Verdict, number>> = { foresee: 400, read: 300, safe: 150, probe: 80 };
 /** Exchanges a match may lose to automatic interruptions and still count as a record. */
 export const toleratedInterruptions = 2;
 
@@ -308,7 +310,7 @@ export class Match {
   }
 
   slotStatus(slotId: string): 'unknown' | 'seen' | 'read' {
-    if (this.decisions.some((d) => d.slotId === slotId && d.verdict === 'read')) return 'read';
+    if (this.decisions.some((d) => d.slotId === slotId && isRead(d.verdict))) return 'read';
     return this.slotHistory(slotId).length > 0 ? 'seen' : 'unknown';
   }
 
@@ -316,10 +318,7 @@ export class Match {
     return (
       this.neutralHits * 100 +
       this.keiseiHits * 50 +
-      this.decisions.reduce(
-        (sum, d) => sum + (d.verdict === 'read' ? 400 : d.verdict === 'safe' ? 150 : d.verdict === 'probe' ? 80 : 0),
-        0,
-      )
+      this.decisions.reduce((sum, d) => sum + (verdictPoints[d.verdict] ?? 0), 0)
     );
   }
 
@@ -849,16 +848,20 @@ export class Match {
     cell: Cell | null,
     decision: Decision,
     now: number,
-    allowAdapt = true,
+    punished = true,
   ): void {
     if (option && cell) {
-      const next = remember(this.pack, this.level, history, { option, observation: cell.observation });
+      const next = remember(this.pack, this.level, history, {
+        option,
+        observation: cell.observation,
+        ...(punished ? {} : { unpunished: true }),
+      });
       this.history[slot.id] = next;
-      if (allowAdapt) {
+      if (punished) {
         this.habits[slot.id] = adaptedHabit(this.pack, this.level, habitId, next, option, this.rng);
       }
     }
-    if (decision.verdict === 'read') {
+    if (isRead(decision.verdict)) {
       this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + 1);
     }
     this.lastSeenAt[slot.id] = now;

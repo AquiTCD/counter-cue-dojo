@@ -5,6 +5,7 @@ import type { Grade, OptionId } from '../core/types';
 export const gradeMarks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '×' };
 
 export const verdictLabels: Record<Verdict, string> = {
+  foresee: '先読み！',
   read: '読み切り！',
   safe: '安全な選択',
   probe: '仕掛け',

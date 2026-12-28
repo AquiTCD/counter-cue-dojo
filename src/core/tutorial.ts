@@ -32,7 +32,7 @@ const taskOf: Partial<Record<TutorialStep, TaskKind>> = { task: 'jump', rush: 'r
 
 /**
  * The scripted opponent blocks, takes one throw, then techs the same throw repeated. A real match
- * adapts only from the second throw on; the script shows the tech on that second one to stay short.
+ * switches after a success only by chance; the script always does.
  */
 export const tutorialReads = {
   probe: { control: 'light', option: 'meaty', habit: 'guard' },

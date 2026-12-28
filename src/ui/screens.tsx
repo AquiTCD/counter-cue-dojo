@@ -254,7 +254,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
               <li>
                 N勝利（自弱・自強含む）で <kbd className="keycap offense">追</kbd> 発光
               </li>
-              <li>自攻撃→追は1消費。N課題返しは無料＆+1、読み切りで+1回復</li>
+              <li>自攻撃→追は1消費。N課題返しは無料＆+1、読み切り・先読みで+1回復</li>
               <li>0本で自攻撃→追を押すと硬直ペナルティ</li>
             </ul>
           </section>
@@ -270,7 +270,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
               <li>
                 <span className="mini-seal slot-a">起</span> は倒した起き攻め、<span className="mini-seal slot-b">守</span> はガード後。癖は別々に読む
               </li>
-              <li>同じ手を続けると相手が対応してくる</li>
+              <li>読み勝つと相手は手を変えてくる。それを倒す<b>先読み</b>が最高得点</li>
             </ul>
           </section>
           <section className="howto-card">
@@ -482,7 +482,7 @@ export function Result(props: {
   const takeaway = missedSlot
     ? `次の課題：「${sf6.slots.find((x) => x.id === missedSlot.slotId)?.label ?? missedSlot.slotId}」の ${missedSlot.habitIds.map((id) => labelOf(sf6.habits, id)).join('→')} には ${missedSlot.best.map((id) => labelOf(sf6.options, id)).join('・')}`
     : readSlot
-      ? `今回の学び：「${sf6.slots.find((x) => x.id === readSlot.slotId)?.label ?? readSlot.slotId}」を ${readSlot.firstRead} 回目で読み切り！`
+      ? `今回の学び：「${sf6.slots.find((x) => x.id === readSlot.slotId)?.label ?? readSlot.slotId}」を ${readSlot.firstRead} 回目で読めた！`
       : '今回の学び：まずは各状況で打撃・投げを振って反応を集めよう';
 
   return (
@@ -530,7 +530,7 @@ export function Result(props: {
                     <dd>{s.best.map((id) => labelOf(sf6.options, id)).join('・')}</dd>
                   </div>
                   <div>
-                    <dt>読み切り</dt>
+                    <dt>読めた</dt>
                     <dd>{s.firstRead === null ? '―' : `${s.firstRead}回目`}</dd>
                   </div>
                 </dl>
@@ -553,8 +553,8 @@ export function Result(props: {
 
         <div className="result-foot">
           <p className="legend">
-            判断: <span className="legend-dot read" /> 読み切り <span className="legend-dot safe" /> 安全{' '}
-            <span className="legend-dot other" /> その他
+            判断: <span className="legend-dot foresee" /> 先読み <span className="legend-dot read" /> 読み切り{' '}
+            <span className="legend-dot safe" /> 安全
           </p>
           <div className="row">
             <button

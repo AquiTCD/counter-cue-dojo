@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { bestOptions } from '../core/judge';
+import { bestOptions, isRead } from '../core/judge';
 import { Match, maxOffenseGauge, timing, type MatchConfig, type MatchEvent } from '../core/match';
 import type { TaskKind } from '../core/neutral';
 import { assistFor } from '../core/types';
@@ -17,7 +17,7 @@ import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
 import { interruptedLabel } from './records';
-import { failureReasonLabels, gradeMarks, rivalAction, taskCorrectInputLabels } from './text';
+import { failureReasonLabels, gradeMarks, rivalAction, taskCorrectInputLabels, verdictLabels } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
@@ -325,7 +325,7 @@ export function GameScreen({
   const decision = slot !== null && (phase === 'result' || phase === 'resume') ? match.lastDecision() : undefined;
   const interrupted =
     slot !== null && (phase === 'cutIn' || phase === 'decide' || phase === 'shimmyConfirm' || decision !== undefined);
-  const read = decision?.verdict === 'read';
+  const read = isRead(decision?.verdict);
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? match.roundLengthMs : match.roundEndsAt - now;
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
 
@@ -677,13 +677,13 @@ export function GameScreen({
         const effectiveGrade =
           decision.shimmyFailed || decision.verdict === 'timeout'
             ? 'loss'
-            : (decision.grade ?? (decision.verdict === 'read' ? 'big' : decision.verdict === 'safe' ? 'gain' : decision.verdict === 'miss' ? 'loss' : 'none'));
+            : (decision.grade ?? (read ? 'big' : decision.verdict === 'safe' ? 'gain' : decision.verdict === 'miss' ? 'loss' : 'none'));
         const subBadge = decision.shimmyFailed
           ? '確反ミス'
           : decision.verdict === 'timeout'
             ? '時間切れ'
-            : decision.verdict === 'read'
-              ? '読み切り！'
+            : read
+              ? verdictLabels[decision.verdict]
               : decision.verdict === 'miss' && effectiveGrade !== 'loss'
                 ? '最適逃し'
                 : null;
@@ -691,7 +691,7 @@ export function GameScreen({
         const showCoach =
           !decision.shimmyFailed &&
           effectiveGrade !== 'big' &&
-          decision.verdict !== 'read' &&
+          !read &&
           (assist.coachMode === 'always'
             ? hintsOn
             : assist.coachMode === 'missOnly'

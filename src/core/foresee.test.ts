@@ -1,0 +1,299 @@
+import { describe, expect, test } from 'vitest';
+import type { Control } from '../input/gate';
+import { sf6 } from '../packs/sf6';
+import { Drill } from './drill';
+import {
+  adaptedHabit,
+  candidates,
+  cellOf,
+  isRead,
+  isSuccess,
+  judge,
+  readRate,
+  remember,
+  switchChance,
+  switchTargets,
+  type Observed,
+  type Verdict,
+} from './judge';
+import { Match } from './match';
+import { summarize } from './summary';
+import { untilDecide } from './testSupport';
+import type { Level, OptionId } from './types';
+import { optionFor } from './wakeup';
+
+const level = (id: string): Level => sf6.levels.find((l) => l.id === id)!;
+const wins = (habit: string, option: OptionId) => ['gain', 'big'].includes(cellOf(sf6, habit, option).grade);
+const stated = (habit: string): Observed => ({
+  option: 'meaty',
+  observation: cellOf(sf6, habit, 'meaty').observation,
+  scouted: true,
+  habit,
+});
+
+/** Plays [habit held, option taken] pairs in one slot, after a briefing on the first habit. */
+function play(l: Level, steps: readonly (readonly [string, OptionId])[], scout = true): Verdict[] {
+  let history: Observed[] = scout ? [stated(steps[0]![0])] : [];
+  return steps.map(([habit, option]) => {
+    const verdict = judge(sf6, l, history, habit, option);
+    history = remember(sf6, l, history, { option, observation: cellOf(sf6, habit, option).observation });
+    return verdict;
+  });
+}
+
+const pairs = sf6.habits.flatMap(({ id }) => sf6.options.filter((o) => wins(id, o.id)).map((o) => [id, o.id] as const));
+
+describe('the opponent dislikes what beat it', () => {
+  test.each(pairs)('%s beaten by %s has one rule, to habits that option does not simply beat again', (habit, option) => {
+    const rules = sf6.adaptations.filter((a) => a.option === option && a.from.includes(habit));
+    expect(rules).toHaveLength(1);
+    expect(rules[0]!.to).not.toContain(habit);
+    // At least one way out is really a way out.
+    expect(rules[0]!.to.some((to) => !wins(to, option))).toBe(true);
+    // A switch can always be told from staying, or a stay could pass for a foreseen switch.
+    for (const to of rules[0]!.to) {
+      expect(cellOf(sf6, to, option).observation).not.toBe(cellOf(sf6, habit, option).observation);
+    }
+  });
+
+  test.each(sf6.levels)('$id: every winning pair of the level has somewhere to go, and an answer to it', (l) => {
+    for (const habit of Object.keys(l.habitWeights)) {
+      for (const option of l.optionIds.filter((o) => wins(habit, o))) {
+        const rolls = [0, 0.999];
+        const switched = rolls.map((at) => {
+          const draws = [0, at];
+          return adaptedHabit(sf6, l, habit, [{ option, observation: cellOf(sf6, habit, option).observation }], option, () => draws.shift()!);
+        });
+        for (const to of switched) {
+          expect(to).not.toBe(habit);
+          expect(l.habitWeights[to]).toBeDefined();
+          expect(l.optionIds.some((o) => o !== option && wins(to, o))).toBe(true);
+        }
+      }
+    }
+  });
+
+  test('no rule covers a choice that did not win', () => {
+    for (const rule of sf6.adaptations) for (const from of rule.from) expect(wins(from, rule.option)).toBe(true);
+  });
+
+  test.each([
+    ['intro', 0.2],
+    ['middle', 0.35],
+    ['advanced', 0.65],
+    ['expert', 0.85],
+  ] as const)('%s: one success, big or not, makes it switch at %s', (id, chance) => {
+    const l = level(id);
+    const after = (habit: string, option: OptionId, roll: number) => {
+      const seen = { option, observation: cellOf(sf6, habit, option).observation };
+      return adaptedHabit(sf6, l, habit, [stated(habit), seen], option, () => roll);
+    };
+    for (const [habit, option] of [['guard', 'throw'], ['delayTech', 'shimmy'], ['mash', 'meaty']] as const) {
+      expect(after(habit, option, chance - 0.001)).not.toBe(habit);
+      expect(after(habit, option, chance)).toBe(habit);
+    }
+  });
+
+  test.each(sf6.levels)('$id: repeating the success raises the chance, never to certainty', (l) => {
+    const chances = [1, 2, 3, 4, 10].map((n) => switchChance(l, n));
+    for (let i = 1; i < chances.length; i++) expect(chances[i]!).toBeGreaterThanOrEqual(chances[i - 1]!);
+    expect(chances[1]!).toBeGreaterThan(chances[0]!);
+    expect(Math.max(...chances)).toBeLessThan(1);
+  });
+
+  test('a choice that did not win changes nothing', () => {
+    expect(adaptedHabit(sf6, level('expert'), 'guard', [], 'meaty', () => 0)).toBe('guard');
+  });
+});
+
+describe('foreseeing the switch', () => {
+  test.each(['middle', 'advanced', 'expert'])('%s: throw, shimmy, throw, shimmy chains', (id) => {
+    const steps = [['guard', 'throw'], ['delayTech', 'shimmy'], ['guard', 'throw'], ['delayTech', 'shimmy']] as const;
+    expect(play(level(id), steps)).toEqual(['read', 'foresee', 'foresee', 'foresee']);
+  });
+
+  test('intro: the chain runs there too, even from an unknown habit', () => {
+    const steps = [['guard', 'throw'], ['delayTech', 'shimmy'], ['mash', 'throw'], ['delayTech', 'shimmy']] as const;
+    expect(play(level('intro'), steps, false)).toEqual(['probe', 'foresee', 'foresee', 'foresee']);
+  });
+
+  test.each(sf6.levels)('$id: from every success, every switch can be foreseen', (l) => {
+    for (const habit of Object.keys(l.habitWeights)) {
+      for (const first of l.optionIds.filter((o) => wins(habit, o))) {
+        const seen = { option: first, observation: cellOf(sf6, habit, first).observation };
+        const targets = switchTargets(sf6, l, [stated(habit), seen]);
+        expect(targets.length).toBeGreaterThan(0);
+        for (const to of targets) {
+          for (const next of l.optionIds.filter((o) => o !== first && wins(to, o))) {
+            expect(play(l, [[habit, first], [to, next]])[1], `${habit} ${first} ${to} ${next}`).toBe('foresee');
+          }
+        }
+      }
+    }
+  });
+
+  test('a long loop through every option', () => {
+    expect(
+      play(level('expert'), [
+        ['mash', 'meaty'],
+        ['parry', 'throw'],
+        ['fastJump', 'meaty'],
+        ['guard', 'throw'],
+        ['delayTech', 'delayed'],
+        ['reversal', 'shimmy'],
+        ['mash', 'meaty'],
+      ]),
+    ).toEqual(['read', 'foresee', 'foresee', 'foresee', 'foresee', 'foresee', 'foresee']);
+  });
+
+  test('two successes before the switch still lead to it', () => {
+    const steps = [['guard', 'throw'], ['guard', 'throw'], ['delayTech', 'shimmy'], ['mash', 'meaty']] as const;
+    expect(play(level('expert'), steps)).toEqual(['read', 'read', 'foresee', 'foresee']);
+  });
+
+  test('a switch that did not come is a probe when the choice could not lose', () => {
+    expect(play(level('expert'), [['guard', 'throw'], ['guard', 'shimmy']])).toEqual(['read', 'probe']);
+    expect(play(level('expert'), [['delayTech', 'shimmy'], ['delayTech', 'throw']])).toEqual(['read', 'probe']);
+  });
+
+  test('and a miss when it could', () => {
+    // Shimmying a fast mash loses, and a mash was still possible.
+    expect(play(level('expert'), [['mash', 'throw'], ['mash', 'shimmy']])).toEqual(['miss', 'miss']);
+    // They did switch, but to the one the throw loses to.
+    expect(play(level('expert'), [['mash', 'meaty'], ['reversal', 'throw']])).toEqual(['read', 'miss']);
+  });
+
+  test('a cover that also expects the switch keeps its worth when they stay', () => {
+    // Blocked, then thrown: guard, a fuzzy mash or a fuzzy jump. The delayed strike covers the last two and the tech.
+    const steps = [['fuzzyMash', 'meaty'], ['fuzzyMash', 'throw'], ['fuzzyMash', 'delayed']] as const;
+    expect(play(level('expert'), steps, false)[2]).toBe('safe');
+    const switched = [['fuzzyMash', 'meaty'], ['fuzzyMash', 'throw'], ['delayTech', 'delayed']] as const;
+    expect(play(level('expert'), switched, false)[2]).toBe('foresee');
+  });
+
+  test('only the success just before is foreseen from', () => {
+    // The shimmy in between won nothing, so what follows rests on what is known.
+    const steps = [['guard', 'throw'], ['guard', 'shimmy'], ['delayTech', 'shimmy']] as const;
+    expect(play(level('expert'), steps)[2]).toBe('lucky');
+    // A briefing is not the player's own success either.
+    expect(judge(sf6, level('expert'), [stated('mash')], 'guard', 'throw')).toBe('miss');
+  });
+});
+
+describe('repeating on old information', () => {
+  test('is a read while it holds and only safe once they have moved', () => {
+    expect(play(level('expert'), [['delayTech', 'shimmy'], ['delayTech', 'shimmy']])).toEqual(['read', 'read']);
+    expect(play(level('expert'), [['delayTech', 'shimmy'], ['guard', 'shimmy']])).toEqual(['read', 'safe']);
+    expect(play(level('expert'), [['mash', 'meaty'], ['reversal', 'meaty']])).toEqual(['read', 'safe']);
+  });
+
+  test('the same option winning against the switch is not foresight', () => {
+    expect(play(level('expert'), [['parry', 'throw'], ['mash', 'throw']])).toEqual(['read', 'read']);
+  });
+
+  test('is a miss once the failure has been seen', () => {
+    expect(play(level('expert'), [['guard', 'throw'], ['delayTech', 'throw'], ['delayTech', 'throw']])).toEqual([
+      'read',
+      'safe',
+      'miss',
+    ]);
+  });
+});
+
+describe('foresight counts as a success', () => {
+  test('in the read rate', () => {
+    expect([isRead('foresee'), isRead('read'), isRead('safe')]).toEqual([true, true, false]);
+    expect([isSuccess('foresee'), isSuccess('safe'), isSuccess('probe')]).toEqual([true, true, false]);
+    expect(readRate([{ verdict: 'foresee', informed: true }, { verdict: 'miss', informed: true }])).toBe(0.5);
+  });
+
+  const tap = (match: Match, control: Control, now: number) => {
+    match.press(control, now);
+    match.release(control);
+  };
+
+  test('in a match: worth 400 against 300 for a read, with the gauge, the first read and the clue', () => {
+    const match = new Match(sf6, { levelId: 'expert', rounds: 2, tempo: 'fast', seed: 3 }, 0);
+    let now = 0;
+    const face = (habit: string, control: Control) => {
+      now = untilDecide(match, now + 20);
+      expect(match.slot!.id).toBe('A');
+      match.habits.A = habit;
+      match.offenseGauge = 0;
+      const before = match.score;
+      tap(match, control, now);
+      if (match.shimmyPrompt) tap(match, match.shimmyPrompt.requiredControl, now);
+      return { verdict: match.lastDecision()!.verdict, points: match.score - before, gauge: match.offenseGauge };
+    };
+    // The briefing states a habit; drop it so that the first choice is a probe.
+    (match as unknown as { history: Record<string, Observed[]> }).history.A = [];
+    expect(face('guard', 'throw')).toEqual({ verdict: 'probe', points: 80, gauge: 0 });
+    expect(face('delayTech', 'back')).toEqual({ verdict: 'foresee', points: 400, gauge: 1 });
+    expect(summarize(match).slots.find((s) => s.slotId === 'A')!.firstRead).toBe(2);
+    expect(match.slotStatus('A')).toBe('read');
+    expect(face('delayTech', 'back')).toEqual({ verdict: 'read', points: 300, gauge: 1 });
+  });
+
+  test('but a whiff left unpunished is no success to foresee from', () => {
+    const match = new Match(sf6, { levelId: 'expert', rounds: 1, tempo: 'fast', seed: 3 }, 0);
+    let now = untilDecide(match, 0);
+    match.habits.A = 'delayTech';
+    tap(match, 'back', now);
+    tap(match, 'throw', now);
+    expect(match.lastDecision()!.shimmyFailed).toBe('wrongButton');
+    expect(match.habits.A).toBe('delayTech');
+    expect(switchTargets(sf6, match.level, match.slotHistory('A'))).toEqual([]);
+    now = untilDecide(match, now + 20);
+    match.habits.A = 'guard';
+    tap(match, 'throw', now);
+    expect(match.lastDecision()!.verdict).toBe('miss');
+  });
+
+  test('in the memory drill', () => {
+    const drill = new Drill(sf6, 'expert', 'memory', 3, 0, 20);
+    const inner = drill as unknown as { habits: Record<string, string>; history: Record<string, Observed[]> };
+    drill.begin(0);
+    let now = 0;
+    const verdicts: [Verdict, boolean][] = [];
+    const answers: Partial<Record<OptionId, Control>> = Object.fromEntries(
+      Object.entries(optionFor).map(([control, option]) => [option, control]),
+    );
+    const held: Record<string, number> = { A: 0, B: 0 };
+    const chain = [['guard', 'throw'], ['delayTech', 'shimmy'], ['mash', 'meaty']] as const;
+    for (const id of ['A', 'B']) inner.history[id] = [stated('guard')];
+    while (verdicts.length < 6) {
+      const step = held[drill.slot.id]!;
+      held[drill.slot.id] = step + 1;
+      if (step >= chain.length) break;
+      const [habit, option] = chain[step]!;
+      drill.habitId = habit;
+      now += 300;
+      drill.press(answers[option]!, now);
+      drill.release(answers[option]!);
+      if (drill.shimmyPrompt) {
+        const control = drill.shimmyPrompt.requiredControl;
+        drill.press(control, now);
+        drill.release(control);
+      }
+      const record = drill.lastRecord()!;
+      expect(record.verdict).toBe(step === 0 ? 'read' : 'foresee');
+      verdicts.push([record.verdict, record.correct]);
+      now += drill.resultDurationMs() + 10;
+      drill.tick(now);
+    }
+    expect(verdicts.filter(([v]) => v === 'foresee').length).toBeGreaterThan(1);
+    expect(verdicts.every(([, correct]) => correct)).toBe(true);
+    expect(drill.streak).toBe(verdicts.length);
+  });
+});
+
+test('a history that explains the last success never leaves a switch target among the candidates', () => {
+  for (const l of sf6.levels) {
+    for (const [habit, option] of pairs) {
+      if (!(habit in l.habitWeights) || !l.optionIds.includes(option)) continue;
+      const history = [{ option, observation: cellOf(sf6, habit, option).observation }];
+      const pool = candidates(sf6, l, history);
+      for (const to of switchTargets(sf6, l, history)) expect(pool).not.toContain(to);
+    }
+  }
+});

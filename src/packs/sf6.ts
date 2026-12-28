@@ -13,13 +13,15 @@ export const sf6: Pack = {
   id: 'sf6-offense',
   version: 6,
   adaptations: [
-    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash', 'fuzzyJump'], to: ['delayTech'], trigger: 'repeat' },
-    { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'], trigger: 'big' },
-    { option: 'shimmy', from: ['delayTech'], to: ['guard', 'mash'], trigger: 'big' },
-    { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: ['mash', 'reversal', 'guard'], trigger: 'big' },
-    { option: 'meaty', from: ['mash'], to: ['guard', 'reversal', 'parry'], trigger: 'big' },
-    { option: 'throw', from: ['parry'], to: ['delayTech', 'mash', 'fastJump'], trigger: 'big' },
-    { option: 'shimmy', from: ['parry'], to: ['guard', 'mash'], trigger: 'big' },
+    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash', 'fuzzyJump'], to: ['delayTech'] },
+    { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'] },
+    { option: 'shimmy', from: ['delayTech'], to: ['guard', 'mash'] },
+    { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: ['mash', 'reversal', 'guard'] },
+    { option: 'meaty', from: ['mash'], to: ['guard', 'reversal', 'parry'] },
+    { option: 'meaty', from: ['fastJump'], to: ['guard', 'parry'] },
+    { option: 'delayed', from: ['fuzzyJump'], to: ['guard', 'parry'] },
+    { option: 'throw', from: ['parry'], to: ['delayTech', 'mash', 'fastJump'] },
+    { option: 'shimmy', from: ['parry'], to: ['guard', 'mash'] },
   ],
   options: [
     { id: 'meaty', label: '重ね打撃' },
@@ -58,7 +60,7 @@ export const sf6: Pack = {
       label: '入門',
       optionIds: ['meaty', 'throw', 'shimmy'],
       habitWeights: { guard: 28, delayTech: 28, mash: 29, reversal: 15 },
-      adaptProfile: { bigFirstChance: 0, bigRepeatChance: 0.25, repeatChancePerStreak: 0.25 },
+      adaptProfile: { firstChance: 0.2, chancePerRepeat: 0.25 },
       assist: { showHistoryStrip: true, foeTextMode: 'immediate', coachMode: 'always' },
     },
     {
@@ -67,7 +69,7 @@ export const sf6: Pack = {
       optionIds: ['meaty', 'delayed', 'throw', 'shimmy'],
       // Middle adds delayed strike and parry; jumps unlock at advanced.
       habitWeights: { guard: 18, delayTech: 19, mash: 19, fuzzyMash: 17, reversal: 12, parry: 15 },
-      adaptProfile: { bigFirstChance: 0.35, bigRepeatChance: 0.8, repeatChancePerStreak: 0.35 },
+      adaptProfile: { firstChance: 0.35, chancePerRepeat: 0.35 },
       assist: { showHistoryStrip: false, foeTextMode: 'immediate', coachMode: 'missOnly' },
     },
     {
@@ -84,7 +86,7 @@ export const sf6: Pack = {
         fuzzyJump: 12,
         parry: 12,
       },
-      adaptProfile: { bigFirstChance: 0.65, bigRepeatChance: 0.95, repeatChancePerStreak: 0.45 },
+      adaptProfile: { firstChance: 0.65, chancePerRepeat: 0.45 },
       assist: { showHistoryStrip: false, foeTextMode: 'delayed', coachMode: 'never' },
     },
     {
@@ -102,7 +104,7 @@ export const sf6: Pack = {
         fuzzyJump: 15,
         parry: 16,
       },
-      adaptProfile: { bigFirstChance: 0.85, bigRepeatChance: 1.0, repeatChancePerStreak: 0.55 },
+      adaptProfile: { firstChance: 0.85, chancePerRepeat: 0.55 },
       taskLimitScale: 0.85,
       assist: { showHistoryStrip: false, foeTextMode: 'hidden', coachMode: 'never' },
     },

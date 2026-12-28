@@ -1,4 +1,4 @@
-import type { Verdict } from '../core/judge';
+import { isRead as hasRead, type Verdict } from '../core/judge';
 import type { CutInKind } from '../core/match';
 import type { Grade } from '../core/types';
 import { play, type Sound } from './audio';
@@ -16,7 +16,7 @@ function resolveEffectiveGrade(verdict: Verdict | null, grade: Grade | null): Gr
   if (verdict === 'timeout') return 'loss';
   if (grade) return grade;
   if (verdict === 'miss') return 'loss';
-  if (verdict === 'read') return 'big';
+  if (hasRead(verdict)) return 'big';
   if (verdict === 'safe') return 'gain';
   return 'none';
 }
@@ -88,7 +88,7 @@ export function observationFeedback(
   verdict: Verdict | null,
   grade: Grade | null = null,
 ): ObservationFeedback {
-  const isRead = verdict === 'read';
+  const isRead = hasRead(verdict);
   let result: ObservationFeedback;
 
   switch (observation) {

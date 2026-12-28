@@ -14,7 +14,7 @@ import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
 import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
-import { gradeMarks, percent } from './text';
+import { gradeMarks, percent, verdictLabels } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
@@ -481,7 +481,9 @@ export function DrillScreen({
           : record.verdict === 'timeout'
             ? '時間切れ'
             : record.correct
-              ? '正解！'
+              ? record.verdict === 'foresee'
+                ? verdictLabels.foresee
+                : '正解！'
               : '最適逃し';
         const bestLabels = bestOptions(sf6, drill.level, record.habitId).map(optionLabel).join('・');
         return (

@@ -14,9 +14,9 @@ describe('repetition', () => {
     expect(judge(sf6, intro, [thrown, thrown], 'guard', 'throw')).toBe('repeat');
   });
 
-  test('shimmy against a tech baited by repeated throws is a read', () => {
-    expect(judge(sf6, intro, [thrown, thrown], 'delayTech', 'shimmy')).toBe('read');
-    expect(judge(sf6, intro, [thrown], 'delayTech', 'shimmy')).toBe('lucky');
+  test('shimmy against a tech baited by throws is foreseen, after one as after two', () => {
+    expect(judge(sf6, intro, [thrown, thrown], 'delayTech', 'shimmy')).toBe('foresee');
+    expect(judge(sf6, intro, [thrown], 'delayTech', 'shimmy')).toBe('foresee');
   });
 
   test('a reaction nothing explains replaces what was known', () => {
@@ -97,7 +97,7 @@ describe('scouting is not the player attacking', () => {
   const middle = sf6.levels.find((l) => l.id === 'middle')!;
   const scouted: Observed = { option: 'meaty', observation: 'counterHit', scouted: true };
   const own: Observed = { option: 'meaty', observation: 'counterHit' };
-  /** Between bigFirstChance (0.35) and bigRepeatChance (0.8): only a repeat punish switches habit. */
+  /** Between the chance after one success (0.35) and after two (0.7). */
   const roll = () => 0.5;
 
   test("the first own choice after a scout adapts at the first-time chance", () => {

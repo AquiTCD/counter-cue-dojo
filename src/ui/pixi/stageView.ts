@@ -1,5 +1,5 @@
 import type { Drill, DrillRecord } from '../../core/drill';
-import type { Verdict } from '../../core/judge';
+import { isRead, type Verdict } from '../../core/judge';
 import { cutInMs, timing, type Decision, type Match } from '../../core/match';
 import { heavyPokeStartupMs, heavyPokeWhiffLockMs, keiseiWhiffLockMs, taskLimits } from '../../core/neutral';
 import type { Slot } from '../../core/types';
@@ -587,7 +587,7 @@ export function projectObservation(
   }
 
   // Amplify read verdict victory feel
-  if (verdict === 'read') {
+  if (isRead(verdict)) {
     speedlines = Math.max(speedlines, 0.9 * (1 - p * 0.75));
     darkness = Math.max(darkness, 0.55 * (1 - p * 0.75));
   } else if (verdict === 'safe') {
@@ -696,7 +696,7 @@ export function projectShimmyOutcome(
     };
   }
 
-  if (verdict === 'read' && confirmed) {
+  if (isRead(verdict) && confirmed) {
     speedlines = Math.max(speedlines, 0.9 * (1 - p * 0.75));
     darkness = Math.max(darkness, 0.55 * (1 - p * 0.75));
   }

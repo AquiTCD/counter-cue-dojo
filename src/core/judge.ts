@@ -1,6 +1,6 @@
 import type { Cell, Grade, Level, OptionId, Pack } from './types';
 
-export type Verdict = 'read' | 'safe' | 'probe' | 'repeat' | 'lucky' | 'miss' | 'timeout';
+export type Verdict = 'foresee' | 'read' | 'safe' | 'probe' | 'repeat' | 'lucky' | 'miss' | 'timeout';
 
 export interface Observed {
   option: OptionId;
@@ -9,7 +9,15 @@ export interface Observed {
   scouted?: boolean;
   /** Set when the game stated the habit itself, not only how it reacted. */
   habit?: string;
+  /** The opening was seen but the punish failed, so the opponent was not beaten. */
+  unpunished?: boolean;
 }
+
+/** The player had the opponent read: on what was seen, or by foreseeing the switch. */
+export const isRead = (verdict: Verdict | null | undefined): boolean => verdict === 'read' || verdict === 'foresee';
+
+/** A choice that counts toward the read rate. */
+export const isSuccess = (verdict: Verdict): boolean => isRead(verdict) || verdict === 'safe';
 
 const value: Record<Grade, number> = { loss: -1, none: 0, gain: 1, big: 2 };
 
@@ -41,12 +49,12 @@ export function commonBest(pack: Pack, level: Level, habitIds: readonly string[]
   );
 }
 
-/** How many times in a row the player has just used this option in the slot. */
+/** How many times in a row the player has just used this option in the slot, a failed punish ending the run. */
 export function streak(history: readonly Observed[], option: OptionId): number {
   let count = 0;
   while (count < history.length) {
     const seen = history[history.length - 1 - count]!;
-    if (seen.option !== option || seen.scouted) break;
+    if (seen.option !== option || seen.scouted || seen.unpunished) break;
     count += 1;
   }
   return count;
@@ -58,7 +66,30 @@ export function remember(pack: Pack, level: Level, history: readonly Observed[],
   return candidates(pack, level, next).length > 0 ? next : [seen];
 }
 
-/** The habit the opponent holds after this choice, given the pack's adaptation rules and level profile. */
+/** The habits of the level the opponent may turn to once `option` has beaten `habitId`. */
+export function switchesFrom(pack: Pack, level: Level, habitId: string, option: OptionId): string[] {
+  const rule = pack.adaptations.find((a) => a.option === option && a.from.includes(habitId));
+  return rule?.to.filter((id) => id in level.habitWeights) ?? [];
+}
+
+/** What the player can expect a switch to, if the last choice in the slot beat the opponent. */
+export function switchTargets(pack: Pack, level: Level, history: readonly Observed[]): string[] {
+  const last = history[history.length - 1];
+  if (!last || last.scouted || last.unpunished) return [];
+  const beaten = candidates(pack, level, history).filter((habit) => value[cellOf(pack, habit, last.option).grade] > 0);
+  return [...new Set(beaten.flatMap((habit) => switchesFrom(pack, level, habit, last.option)))];
+}
+
+/** Even a success repeated over and over can work once more. */
+const maxSwitchChance = 0.95;
+
+/** How likely the opponent is to switch after this many successes of one option in a row. */
+export function switchChance(level: Level, successes: number): number {
+  const { firstChance, chancePerRepeat } = level.adaptProfile;
+  return Math.min(maxSwitchChance, firstChance + chancePerRepeat * (successes - 1));
+}
+
+/** The habit the opponent holds after this choice: being beaten may make it switch. `history` includes the choice. */
 export function adaptedHabit(
   pack: Pack,
   level: Level,
@@ -67,26 +98,10 @@ export function adaptedHabit(
   option: OptionId,
   rng: () => number,
 ): string {
-  const rule = pack.adaptations.find((a) => a.option === option && a.from.includes(habitId));
-  if (!rule) return habitId;
-  const targets = rule.to.filter((id) => id in level.habitWeights);
-  if (targets.length === 0) return habitId;
-
-  let chance = 0;
-  if (rule.trigger === 'big') {
-    const cell = cellOf(pack, habitId, option);
-    const painful = cell.grade === 'big' || cell.observation === 'parryWhiff';
-    if (!painful) return habitId;
-    const hitCount = Math.max(1, history.filter((seen) => seen.option === option && !seen.scouted).length);
-    chance = hitCount === 1 ? level.adaptProfile.bigFirstChance : level.adaptProfile.bigRepeatChance;
-  } else {
-    chance = Math.min(0.85, level.adaptProfile.repeatChancePerStreak * (streak(history, option) - 1));
-  }
-
-  if (chance > 0 && rng() < chance) {
-    return targets[Math.min(targets.length - 1, Math.floor(rng() * targets.length))]!;
-  }
-  return habitId;
+  if (value[cellOf(pack, habitId, option).grade] <= 0) return habitId;
+  const targets = switchesFrom(pack, level, habitId, option);
+  if (targets.length === 0 || rng() >= switchChance(level, Math.max(1, streak(history, option)))) return habitId;
+  return targets[Math.min(targets.length - 1, Math.floor(rng() * targets.length))]!;
 }
 
 /** The choices that are sound with what is known, without peeking at the habit. */
@@ -116,42 +131,44 @@ export function judge(
   option: OptionId,
 ): Verdict {
   const pool = candidates(pack, level, history);
-  const grades = pool.map((habit) => cellOf(pack, habit, option).grade);
-  const landed = value[cellOf(pack, habitId, option).grade] > 0;
+  const gradeAgainst = (habit: string) => cellOf(pack, habit, option).grade;
+  const grades = pool.map(gradeAgainst);
+  const landed = value[gradeAgainst(habitId)] > 0;
   const needsEvidence = pack.options.find((o) => o.id === option)?.requiresEvidence === true;
   const justified = !needsEvidence || grades.every((grade) => value[grade] > 0);
   const informed = pool.length < Object.keys(level.habitWeights).length;
 
+  // The option that just won, taken again, expects no switch even if it happens to beat one.
+  const targets = history[history.length - 1]?.option === option ? [] : switchTargets(pack, level, history);
+  if (landed && targets.includes(habitId)) return 'foresee';
+
   if (!informed) return landed && !justified ? 'lucky' : 'probe';
 
-  // Seeing your own repetition coming back at you is a read too.
-  const anticipated = pack.adaptations.some(
-    (a) => a.to.includes(habitId) && streak(history, a.option) >= 2 && bestOptions(pack, level, habitId).includes(option),
-  );
-  if (anticipated && landed) return 'read';
-
   const agreed = commonBest(pack, level, pool);
-  if (agreed.length > 0) {
-    if (agreed.includes(option)) return 'read';
-    return landed && !justified ? 'lucky' : 'miss';
-  }
+  // The best answer to all that was known only fails when the opponent has switched since.
+  if (agreed.includes(option)) return landed ? 'read' : 'safe';
   if (landed && !justified) return 'lucky';
 
   const noRisk = grades.every((grade) => grade !== 'loss');
-  if (!noRisk) return 'miss';
-  if (needsEvidence || !grades.some((grade) => value[grade] > 0)) return 'probe';
+  if (agreed.length === 0 && noRisk && !needsEvidence && grades.some((grade) => value[grade] > 0)) {
+    // A choice that cannot narrow things down is a safe cover once, not a habit.
+    const narrows = new Set(pool.map((habit) => cellOf(pack, habit, option).observation)).size > 1;
+    const covered = history.some(
+      (seen, i) => seen.option === option && candidates(pack, level, history.slice(0, i)).join() === pool.join(),
+    );
+    return !narrows && covered ? 'repeat' : 'safe';
+  }
 
-  // A choice that cannot narrow things down is a safe cover once, not a habit.
-  const narrows = new Set(pool.map((habit) => cellOf(pack, habit, option).observation)).size > 1;
-  const covered = history.some(
-    (seen, i) => seen.option === option && candidates(pack, level, history.slice(0, i)).join() === pool.join(),
-  );
-  return !narrows && covered ? 'repeat' : 'safe';
+  // Aimed at a switch that did not come: fair to try as long as nothing expected could beat it.
+  if (targets.some((habit) => value[gradeAgainst(habit)] > 0)) {
+    return noRisk && targets.every((habit) => gradeAgainst(habit) !== 'loss') ? 'probe' : 'miss';
+  }
+  return agreed.length === 0 && noRisk ? 'probe' : 'miss';
 }
 
 /** Read rate: justified choices over every decision made after something was seen. */
 export function readRate(decisions: readonly { verdict: Verdict; informed: boolean }[]): number | null {
   const judged = decisions.filter((d) => d.informed);
   if (judged.length === 0) return null;
-  return judged.filter((d) => d.verdict === 'read' || d.verdict === 'safe').length / judged.length;
+  return judged.filter((d) => isSuccess(d.verdict)).length / judged.length;
 }
