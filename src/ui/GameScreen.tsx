@@ -17,7 +17,7 @@ import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
 import { interruptedLabel } from './records';
-import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
+import { failureReasonLabels, gradeMarks, rivalAction, taskCorrectInputLabels } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 
 const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: '振' };
@@ -405,7 +405,7 @@ export function GameScreen({
     return false;
   };
   const rivalStampKey = shimmyPrompt?.observation ?? null;
-  const rivalStamp = rivalStampKey ? rivalActionLabels[rivalStampKey] ?? null : null;
+  const rivalStamp = rivalStampKey ? rivalAction('shimmy', rivalStampKey) ?? null : null;
 
   // Right-side COUNTER / PUNISH fighting-game callout.
   let combatTag: { kind: 'counter' | 'punish'; en: string } | null = null;

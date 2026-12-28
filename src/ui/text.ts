@@ -1,6 +1,6 @@
 import type { Verdict } from '../core/judge';
 import type { MissReason } from '../core/match';
-import type { Grade } from '../core/types';
+import type { Grade, OptionId } from '../core/types';
 
 export const gradeMarks: Record<Grade, string> = { big: '◎', gain: '○', none: '△', loss: '×' };
 
@@ -35,7 +35,7 @@ export interface RivalActionLabel {
   tone: 'danger' | 'guard' | 'whiff' | 'parry';
 }
 
-export const rivalActionLabels: Record<string, RivalActionLabel> = {
+const rivalActionLabels: Record<string, RivalActionLabel> = {
   blocked: { ja: '相手：ガード！', short: 'ガード', tone: 'guard' },
   guarding: { ja: '相手：ガード！', short: 'ガード', tone: 'guard' },
   thrown: { ja: '相手：投げられた！', short: '投げられた', tone: 'whiff' },
@@ -55,3 +55,12 @@ export const rivalActionLabels: Record<string, RivalActionLabel> = {
   parryThrown: { ja: '相手：パリィ空振り！', short: 'パリィ', tone: 'whiff' },
   parryWhiff: { ja: '相手：パリィ空振り！', short: 'パリィ空振り', tone: 'parry' },
 };
+
+/** A delayed strike counters either fuzzy action, and the hit does not tell which. */
+const delayedCounterHit: RivalActionLabel = { ja: '相手：ファジー行動！', short: 'ファジー行動', tone: 'whiff' };
+
+/** What the opponent was seen doing; undefined for an outcome without a caption. */
+export function rivalAction(option: OptionId | null, observation: string): RivalActionLabel | undefined {
+  if (option === 'delayed' && observation === 'counterHit') return delayedCounterHit;
+  return rivalActionLabels[observation];
+}

@@ -1,7 +1,7 @@
 import type { Observed } from '../core/judge';
 import type { OptionId, Slot } from '../core/types';
 import { observationLabels, sf6 } from '../packs/sf6';
-import { rivalActionLabels } from './text';
+import { rivalAction } from './text';
 
 export const optionLabel = (id: OptionId): string => sf6.options.find((o) => o.id === id)?.label ?? id;
 export const habitLabel = (id: string): string => sf6.habits.find((h) => h.id === id)?.label ?? id;
@@ -43,7 +43,7 @@ export function LearningStrip({ last, className = '' }: { last: Observed | undef
         <span>相手の癖：{habitLabel(last.habit)}</span>
       ) : (
         <span>
-          前回：{optionLabel(last.option)} → {rivalActionLabels[last.observation]?.short ?? observationLabels[last.observation]}
+          前回：{optionLabel(last.option)} → {rivalAction(last.option, last.observation)?.short ?? observationLabels[last.observation]}
         </span>
       )}
     </div>
@@ -59,7 +59,7 @@ interface MatchupCardProps {
 
 /** Your choice against the foe's action. */
 export function MatchupCard({ option, observation, mask }: MatchupCardProps) {
-  const rival = observation === null ? undefined : rivalActionLabels[observation];
+  const rival = observation === null ? undefined : rivalAction(option, observation);
   const foeAction = rival?.short ?? (observation === null ? '―' : observationLabels[observation]);
   return (
     <div className="matchup-card">
