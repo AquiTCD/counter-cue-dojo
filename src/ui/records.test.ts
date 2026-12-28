@@ -1,14 +1,15 @@
 import { expect, test } from 'vitest';
 import type { DrillCondition, MatchCondition } from '../storage';
 import { chartX, chartY, conditionLabel, habitTrail, newestFirst, pickCondition, resultStatus, runNotices, unsavedReason } from './records';
+import { sf6 } from '../packs/sf6';
 
-const intro: MatchCondition = { kind: 'match', levelId: 'intro', rounds: 2, tempo: 'slow', packVersion: 3, hints: true };
+const intro: MatchCondition = { kind: 'match', levelId: 'intro', rounds: 2, tempo: 'slow', packVersion: sf6.version, hints: true };
 const drill: DrillCondition = {
   kind: 'drill',
   mode: 'memory',
   preset: 'basic',
   levelId: 'middle',
-  packVersion: 3,
+  packVersion: sf6.version,
   cheatSheet: false,
   reps: 20,
 };

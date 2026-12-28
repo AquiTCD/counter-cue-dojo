@@ -346,14 +346,13 @@ test.each([
   expect(loadSettings(savedSettings(value))).toEqual(defaultSettings);
 });
 
-test('broken records, and those of another pack version, are unusable', () => {
+test('broken records are unusable', () => {
   const entry = { runId: 'a', playedAt: 'x', readRate: 1, neutralRate: null };
   const history = (condition: unknown, entries: unknown = [entry]) =>
     memory({ 'ccd.v1.history': JSON.stringify([{ condition, entries }]) });
   expect(hasUnusableData(history(matchCondition))).toBe(false);
   const { reps: _, ...withoutReps } = drillCondition;
   for (const store of [
-    history({ ...matchCondition, packVersion: sf6.version - 1 }),
     history({ ...matchCondition, levelId: 'nope' }),
     history({ ...drillCondition, preset: 'nope' }, []),
     history(withoutReps, []),

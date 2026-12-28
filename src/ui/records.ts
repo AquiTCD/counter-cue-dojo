@@ -20,6 +20,8 @@ export function conditionLabel(c: HistoryCondition): { title: string; detail: st
     if (c.mode === 'memory') detail.push(c.cheatSheet ? 'カンペあり' : 'カンペなし');
     detail.push(`${c.reps}本`);
   }
+  // Played under other rules, so not to be compared with today's.
+  if (c.packVersion !== sf6.version) detail.push('旧版');
   return { title, detail: detail.join('・') };
 }
 

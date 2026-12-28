@@ -205,7 +205,8 @@ const isNumberOrNull = (value: unknown): boolean => value === null || Number.isF
 function isCondition(value: unknown): value is HistoryCondition {
   if (!isObject(value)) return false;
   const c = value as Fields;
-  if (!isKnownLevel(c.levelId) || c.packVersion !== sf6.version) return false;
+  // An earlier pack's records are still readable: they are kept, apart from the current ones.
+  if (!isKnownLevel(c.levelId) || !Number.isFinite(c.packVersion)) return false;
   if (c.kind === 'match') return Number.isFinite(c.rounds) && isTempo(c.tempo) && typeof c.hints === 'boolean';
   return (
     c.kind === 'drill' &&
