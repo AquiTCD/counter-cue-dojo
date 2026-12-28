@@ -102,7 +102,8 @@ export function commonBest(pack: Pack, level: Level, habitIds: readonly string[]
 
 /**
  * How many times in a row the player has just used this option in the slot to the same reaction.
- * A failed punish or a new reaction ends the run.
+ * A failed punish or a new reaction ends the run. It only decides when a `worn` way out opens up:
+ * how likely a switch is goes by `punishes`.
  */
 export function streak(history: readonly Observed[], option: OptionId): number {
   const last = history[history.length - 1];
@@ -111,6 +112,21 @@ export function streak(history: readonly Observed[], option: OptionId): number {
     const seen = history[history.length - 1 - count]!;
     if (seen.option !== option || seen.observation !== last!.observation || seen.scouted || seen.unpunished) break;
     count += 1;
+  }
+  return count;
+}
+
+/**
+ * How many times an opponent holding `habitId` has been punished since it took that habit up, whatever
+ * was chosen in between. No switch passes for staying, so the last reaction the habit does not explain
+ * marks where it was taken up, and the reactions alone give the count.
+ */
+export function punishes(pack: Pack, habitId: string, history: readonly Observed[]): number {
+  let count = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const seen = history[i]!;
+    if (cellOf(pack, habitId, seen.option).observation !== seen.observation) break;
+    if (!seen.scouted && !seen.unpunished && wins(pack, habitId, seen.option)) count += 1;
   }
   return count;
 }
@@ -152,14 +168,14 @@ export function switchTargets(pack: Pack, level: Level, history: readonly Observ
   return fresh ? turned : [];
 }
 
-/** Even a success repeated over and over can work once more. */
+/** Even a habit punished over and over can be held once more. */
 const maxSwitchChance = 0.95;
 
 /** How likely an opponent holding `habitId` is to switch, now that the last choice in `history` has beaten it. */
 export function switchChance(pack: Pack, level: Level, habitId: string, history: readonly Observed[]): number {
   const { option } = history[history.length - 1]!;
   const { firstChance, chancePerRepeat } = level.adaptProfile;
-  let chance = firstChance + chancePerRepeat * (Math.max(1, streak(history, option)) - 1);
+  let chance = firstChance + chancePerRepeat * (Math.max(1, punishes(pack, habitId, history)) - 1);
   const reluctance = ruleFor(pack, level, habitId, option)?.reluctance;
   if (reluctance) {
     const { factor, wary } = reluctance;

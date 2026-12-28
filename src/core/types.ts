@@ -31,7 +31,7 @@ export interface Slot {
 export interface AdaptProfile {
   /** Probability of switching habit after being beaten once. */
   firstChance: number;
-  /** Added for each further success of the same option in a row (capped, see `switchChance`). */
+  /** Added for each further time the same habit is punished before it switches (capped, see `switchChance`). */
   chancePerRepeat: number;
 }
 
