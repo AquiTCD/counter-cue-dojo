@@ -44,7 +44,7 @@ export const rivalActionLabels: Record<string, RivalActionLabel> = {
   counterHit: { ja: '相手：最速暴れ！', short: '最速暴れ', tone: 'whiff' },
   gotHit: { ja: '相手：最速暴れ打撃！', short: '最速暴れ', tone: 'danger' },
   jabHit: { ja: '相手：最速暴れ！', short: '最速暴れ', tone: 'danger' },
-  lateJab: { ja: '相手：遅らせ暴れ！', short: '遅らせ暴れ', tone: 'whiff' },
+  lateJab: { ja: '相手：ファジー暴れ！', short: 'ファジー暴れ', tone: 'whiff' },
   reversal: { ja: '相手：無敵暴れ！', short: '無敵暴れ', tone: 'danger' },
   reversalWhiff: { ja: '相手：無敵をガード！', short: '無敵ガード', tone: 'whiff' },
   jumpCaught: { ja: '相手：ジャンプ逃げ！', short: 'ジャンプ逃げ', tone: 'whiff' },

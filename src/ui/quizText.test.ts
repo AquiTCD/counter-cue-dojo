@@ -41,7 +41,7 @@ describe('the choice set against the best one', () => {
         tie: null,
         noWin: false,
         groups: [
-          { mark: '◎', names: ['投げ抜け', '無敵暴れ'], share: 43 },
+          { mark: '◎', names: ['ファジー投げ抜け', '無敵暴れ'], share: 43 },
           { mark: '×', names: ['最速暴れ'], share: 29 },
         ],
       },
@@ -96,7 +96,7 @@ describe('the choice set against the best one', () => {
       option: '投げ',
       groups: [
         { mark: '◎', names: ['パリィ'], share: 50 },
-        { mark: '○', names: ['遅らせ暴れ'], share: 50 },
+        { mark: '○', names: ['ファジー暴れ'], share: 50 },
       ],
     });
   });
@@ -116,7 +116,7 @@ describe('what the opponent does next', () => {
   test('follows from the last result', () => {
     expect(nextText(sf6, turnOf('meaty', 'guard'))).toBe('割合はそのまま');
     expect(nextText(sf6, turnOf('throw', 'guard'))).toBe('投げを抜けたい（まだガードのままかも）');
-    expect(nextText(sf6, turnOf('shimmy', 'delayTech'))).toContain('投げ抜けはもうしない');
+    expect(nextText(sf6, turnOf('shimmy', 'delayTech'))).toContain('ファジー投げ抜けはもうしない');
     expect(nextText(sf6, turnOf('meaty', 'reversal'))).toBe('うまくいったので、無敵暴れを続けたい');
   });
 });

@@ -29,12 +29,12 @@ export const sf6: Pack = {
   ],
   habits: [
     { id: 'guard', label: 'ガード' },
-    { id: 'delayTech', label: '投げ抜け' },
+    { id: 'delayTech', label: 'ファジー投げ抜け' },
     { id: 'mash', label: '最速暴れ' },
-    { id: 'fuzzyMash', label: '遅らせ暴れ' },
+    { id: 'fuzzyMash', label: 'ファジー暴れ' },
     { id: 'reversal', label: '無敵暴れ' },
     { id: 'fastJump', label: '最速ジャンプ' },
-    { id: 'fuzzyJump', label: '遅らせジャンプ' },
+    { id: 'fuzzyJump', label: 'ファジージャンプ' },
     { id: 'parry', label: 'パリィ' },
   ],
   slots: [

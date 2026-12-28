@@ -9,7 +9,7 @@ const wishes: Record<string, string> = {
   guard: 'ガードで固まりたい',
   delayTech: '投げを抜けたい',
   mash: '暴れて割り込みたい',
-  fuzzyMash: '遅らせて暴れたい',
+  fuzzyMash: 'ファジーで暴れたい',
   reversal: '無敵技で切り返したい',
   fastJump: 'すぐ飛んで逃げたい',
   fuzzyJump: '様子を見て飛びたい',

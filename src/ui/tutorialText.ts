@@ -50,7 +50,7 @@ export const stepLines: Record<ActionStep, Lines> = {
 
 /** Shown under the reaction, after the steps that stop to watch it. */
 export const reviewLines: Partial<Record<ActionStep, string>> = {
-  probe: 'ガードか投げ抜けのどちらか。暴れではなさそう。損はしていない。',
+  probe: 'ガードかファジー投げ抜けのどちらか。暴れではなさそう。損はしていない。',
   exploit: '根拠を使って勝てた。これで相手はガードしていたと分かる。',
   again: '同じ投げを続けると抜けに来る。痛手はないが、相手は変わった。',
   confirm: '見る → 根拠で勝つ → 相手の次を読む。これが読み合いの回し方。',
@@ -93,7 +93,7 @@ const hints: Record<ActionStep, Partial<Record<Control, string>> & { other: stri
   heavy: { light: '弱は届かない距離。【強】', other: 'ここは【強】。' },
   heavyChase: { other: '追撃は【追】。' },
   probe: {
-    back: 'シミーは投げ抜けを誘う手。まだ投げていないので、まず打撃。',
+    back: 'シミーはファジー投げ抜けを誘う手。まだ投げていないので、まず打撃。',
     throw: '投げは反応を見てから。まず打撃で様子を見る。',
     other: '最初は【打撃】で反応を集める。',
   },

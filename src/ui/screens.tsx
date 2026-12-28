@@ -399,7 +399,7 @@ export function Setup(props: {
               {settings.levelId === 'intro'
                 ? '入門：4手癖・カンペ／敵文字／コーチあり'
                 : settings.levelId === 'middle'
-                  ? '中級：+パリィ・遅らせ暴れ / カンペOFF・ミス時コーチ'
+                  ? '中級：+パリィ・ファジー暴れ / カンペOFF・ミス時コーチ'
                   : settings.levelId === 'advanced'
                     ? '上級：+ジャンプ2種 / 敵文字0.5秒遅延・コーチOFF'
                     : '達人：全8手癖 / 敵文字OFF（動きと音のみ）'}

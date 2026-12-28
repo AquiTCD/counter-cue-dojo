@@ -12,3 +12,13 @@ test('waiting out a parry is as good as throwing it', () => {
   // A changed matrix is a new series in the records.
   expect(sf6.version).toBe(5);
 });
+
+test('a delayed defence is called fuzzy, a delayed attack is not', () => {
+  const names = [...sf6.habits, ...sf6.options].map(({ id, label }) => [id, label]);
+  expect(Object.fromEntries(names)).toMatchObject({
+    delayTech: 'ファジー投げ抜け',
+    fuzzyMash: 'ファジー暴れ',
+    fuzzyJump: 'ファジージャンプ',
+    delayed: '遅らせ打撃',
+  });
+});

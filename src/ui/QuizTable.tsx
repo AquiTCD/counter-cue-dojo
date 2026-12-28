@@ -22,7 +22,9 @@ export function QuizTable({
   const habits = Object.keys(mix).filter((habit) => mix[habit]! > 0);
   const values = expectedValues(pack, level, mix);
   const best = bestChoices(pack, level, mix);
-  const columns = { gridTemplateColumns: `96px repeat(${habits.length}, minmax(0, 1fr)) 60px` };
+  // Even columns, except that a long name (10px a character) takes the room it needs.
+  const widths = habits.map((habit) => `minmax(${habitLabel(pack, habit).length * 10 + 4}px, 1fr)`);
+  const columns = { gridTemplateColumns: `96px ${widths.join(' ')} 60px` };
 
   return (
     <div className={turn ? 'quiz-table answered' : 'quiz-table'}>

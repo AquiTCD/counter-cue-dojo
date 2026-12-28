@@ -156,17 +156,19 @@ roundStart
 
 ### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v5）
 
+呼び方: 守る側が遅らせる行動は `ファジー◯◯`、攻める側は `遅らせ` で統一します。`ファジー投げ抜け` が通称「遅らせグラップ」であることは、座学クイズの凡例で説明します。結果を伝える文（`投げ抜けされた` など）は短い呼び方のままです。
+
 `◎`=`big`（2点）、`○`=`gain`（1点）、`△`=`none`（0点）、`×`=`loss`（-1点）。括弧内は観察キー（全18種）。
 
 | 相手の手癖 \ 自分の択 | 重ね打撃 (`meaty`) | 遅らせ打撃 (`delayed`) | 投げ (`throw`) | シミー (`shimmy`) |
 | --- | --- | --- | --- | --- |
 | ガード (`guard`) | △ (`blocked`) | △ (`blocked`) | ○ (`thrown`) | △ (`guarding`) |
-| 投げ抜け (`delayTech`) | △ (`blocked`) | ◎ (`counterHit`) | △ (`teched`) | ◎ (`techWhiff`) |
+| ファジー投げ抜け (`delayTech`) | △ (`blocked`) | ◎ (`counterHit`) | △ (`teched`) | ◎ (`techWhiff`) |
 | 最速暴れ (`mash`) | ◎ (`counterHit`) | × (`gotHit`) | ○ (`thrown`) | × (`jabHit`) |
-| 遅らせ暴れ (`fuzzyMash`) | △ (`blocked`) | ◎ (`counterHit`) | ○ (`thrown`) | △ (`lateJab`) |
+| ファジー暴れ (`fuzzyMash`) | △ (`blocked`) | ◎ (`counterHit`) | ○ (`thrown`) | △ (`lateJab`) |
 | 無敵暴れ (`reversal`) | × (`reversal`) | × (`reversal`) | × (`reversal`) | ◎ (`reversalWhiff`) |
 | 最速ジャンプ (`fastJump`) | ○ (`jumpCaught`) | △ (`jumped`) | × (`throwJumped`) | △ (`jumpedAway`) |
-| 遅らせジャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | × (`throwJumped`) | △ (`jumpedAway`) |
+| ファジージャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | × (`throwJumped`) | △ (`jumpedAway`) |
 | パリィ (`parry`) | × (`parried`) | △ (`parried`) | ◎ (`parryThrown`) | ◎ (`parryWhiff`) |
 
 ### 3.7 判定・評価・スコア（`src/core/judge.ts`, `src/core/summary.ts`）
@@ -199,9 +201,9 @@ roundStart
 
 | レベル | 解放択 | 手癖数 / 内容 | `bigFirst` / `bigRepeat` / `repeatPerStreak` | `taskLimitScale` | `AssistProfile`（履歴 / 敵文字 / コーチ） |
 | --- | --- | --- | --- | --- | --- |
-| `intro`（入門） | 3択（遅らせなし） | 4種（ガード/投げ抜け/最速暴れ/無敵暴れ） | `0` / `0.25` / `0.25` | `1.0` | `true` / `immediate` / `always` |
-| `middle`（中級） | 4択 | 6種（＋遅らせ暴れ/パリィ） | `0.35` / `0.8` / `0.35` | `1.0` | `false` / `immediate` / `missOnly` |
-| `advanced`（上級） | 4択 | 8種（＋最速/遅らせジャンプ） | `0.65` / `0.95` / `0.45` | `1.0` | `false` / `delayed`（500ms） / `never` |
+| `intro`（入門） | 3択（遅らせなし） | 4種（ガード/ファジー投げ抜け/最速暴れ/無敵暴れ） | `0` / `0.25` / `0.25` | `1.0` | `true` / `immediate` / `always` |
+| `middle`（中級） | 4択 | 6種（＋ファジー暴れ/パリィ） | `0.35` / `0.8` / `0.35` | `1.0` | `false` / `immediate` / `missOnly` |
+| `advanced`（上級） | 4択 | 8種（＋最速/ファジージャンプ） | `0.65` / `0.95` / `0.45` | `1.0` | `false` / `delayed`（500ms） / `never` |
 | `expert`（達人） | 4択 | 8種（高難度重み） | `0.85` / `1.0` / `0.55` | `0.85` | `false` / `hidden` / `never` |
 
 ### 3.9 固定メニューとカスタム稽古（`src/core/presets.ts`）
