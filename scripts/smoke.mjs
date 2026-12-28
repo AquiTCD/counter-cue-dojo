@@ -120,6 +120,26 @@ async function customPath() {
   return (await page.getByRole('link', { name: 'Xでシェア' }).count()) === 0;
 }
 
+// Deleting the data takes the settings and the seen marks too: the next start offers the tutorial again.
+async function deletePath() {
+  const page = await firstVisit();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await click(page, '達人');
+  await click(page, '戻る');
+  await click(page, 'このアプリについて');
+  await click(page, 'データをすべて削除');
+  await Promise.all([page.waitForEvent('load'), click(page, '削除する')]);
+  await page.getByText('稽古を始める').waitFor();
+  const left = await page.evaluate(() => Object.keys(localStorage));
+  if (left.length > 0) throw new Error(`left behind: ${left.join()}`);
+  await page.getByText('稽古を始める').click();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await page.getByRole('button', { name: '初級', exact: true, pressed: true }).waitFor();
+  return true;
+}
+
 const landscape = { width: 1000, height: 600 };
 const portrait = { width: 600, height: 1000 };
 
@@ -275,12 +295,13 @@ try {
   const skip = await run(skipPath);
   const completed = await run(completePath);
   const customUnrecorded = await run(customPath);
+  const deleted = await run(deletePath);
   const matchPause = await run(matchPausePath);
   const drillPause = await run(drillPausePath);
   const drillSet = await run(drillSetPath);
   const lesson = await run(lessonPath);
 
-  const result = { url, ...skip, completed, customUnrecorded, matchPause, drillPause, drillSet, lesson, consoleErrors, pageErrors };
+  const result = { url, ...skip, completed, customUnrecorded, deleted, matchPause, drillPause, drillSet, lesson, consoleErrors, pageErrors };
   console.log(JSON.stringify(result, null, 2));
 
   const ok = customUnrecorded && skip.canvasCount > 0 && skip.svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;

@@ -2,8 +2,8 @@ import { expect, test } from 'vitest';
 import type { DrillSummary } from './core/drill';
 import type { Summary } from './core/summary';
 import {
-  clearRecords,
   defaultSettings,
+  deleteAllData,
   listConditions,
   loadHistory,
   loadSettings,
@@ -294,10 +294,24 @@ test('custom matches are never recorded', () => {
   expect(listConditions(store)).toEqual([]);
 });
 
-test('deleting records clears every play result and keeps the settings', () => {
-  const removed: string[] = [];
-  expect(clearRecords({ removeItem: (key) => removed.push(key) })).toBe(true);
-  expect(removed).toEqual(['ccd.v1.history', 'ccd.v1.bestsByCondition', 'ccd.v1.bests', 'ccd.v1.logs']);
+test('deleting the data clears every key of the app, settings included, and nothing else', () => {
+  const data = new Map(['ccd.v1.settings', 'ccd.v1.history', 'other', 'ccd.v1.bestsByCondition'].map((k) => [k, '1']));
+  const store = {
+    get length() {
+      return data.size;
+    },
+    key: (i: number) => [...data.keys()][i] ?? null,
+    removeItem: (key: string) => void data.delete(key),
+  };
+  expect(deleteAllData(store)).toBe(true);
+  expect([...data.keys()]).toEqual(['other']);
+});
+
+test('a storage that refuses the deletion is reported', () => {
+  const removeItem = () => {
+    throw new Error('denied');
+  };
+  expect(deleteAllData({ length: 1, key: () => 'ccd.v1.settings', removeItem })).toBe(false);
 });
 
 test('custom rules default to none and survive a round trip', () => {

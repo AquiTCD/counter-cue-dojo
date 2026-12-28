@@ -312,13 +312,11 @@ export function loadHistory<C extends HistoryCondition>(store: Store, condition:
   return (series?.entries ?? []) as HistoryEntry<C>[];
 }
 
-/** Every key that holds play results. `logs` and `bests` are no longer written, but may still be there. */
-const recordKeys = ['history', bestsKey, 'bests', 'logs'];
-
-/** Deletes the play records and leaves the settings. Says whether storage allowed it. */
-export function clearRecords(store: Pick<Storage, 'removeItem'>): boolean {
+/** Deletes everything the app has stored, settings included. Says whether storage allowed it. */
+export function deleteAllData(store: Pick<Storage, 'length' | 'key' | 'removeItem'>): boolean {
   try {
-    for (const key of recordKeys) store.removeItem(prefix + key);
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
+    for (const key of keys) if (key?.startsWith('ccd.')) store.removeItem(key);
     return true;
   } catch {
     return false;

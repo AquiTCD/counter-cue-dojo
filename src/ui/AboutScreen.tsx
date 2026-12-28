@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { clearRecords } from '../storage';
+import { deleteAllData } from '../storage';
 import { uiSound } from './audio';
 
 const sections: { title: string; body: string }[] = [
@@ -34,8 +34,13 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
     action();
   };
   const remove = () => {
+    // A fresh start is the first visit itself: nothing in memory can write the old state back.
+    if (deleteAllData(window.localStorage)) {
+      window.location.reload();
+      return;
+    }
     setAsking(false);
-    setStatus(clearRecords(window.localStorage) ? '削除しました' : '削除できませんでした');
+    setStatus('削除できませんでした');
   };
 
   return (
@@ -63,7 +68,7 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
                 削除する
               </button>
               <span className="copy-status" role="status">
-                成績と推移がすべて消えます
+                成績も設定もすべて消え、初回の画面に戻ります
               </span>
             </>
           ) : (
@@ -75,7 +80,7 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
                   setAsking(true);
                 })}
               >
-                稽古の記録を削除
+                データをすべて削除
               </button>
               <button className="button primary" onClick={press(onClose)}>
                 もどる
