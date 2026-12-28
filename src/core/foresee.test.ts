@@ -4,6 +4,7 @@ import { sf6 } from '../packs/sf6';
 import { Drill } from './drill';
 import {
   adaptedHabit,
+  advise,
   candidates,
   cellOf,
   isRead,
@@ -17,6 +18,7 @@ import {
   type Verdict,
 } from './judge';
 import { Match } from './match';
+import { mulberry32 } from './scheduler';
 import { summarize } from './summary';
 import { untilDecide } from './testSupport';
 import type { Level, OptionId } from './types';
@@ -171,12 +173,70 @@ describe('foreseeing the switch', () => {
     expect(play(level('expert'), switched, false)[2]).toBe('foresee');
   });
 
-  test('only the success just before is foreseen from', () => {
-    // The shimmy in between won nothing, so what follows rests on what is known.
+  test('a switch the reactions have since ruled out is not foreseen', () => {
+    // The shimmy in between showed that they were still guarding.
     const steps = [['guard', 'throw'], ['guard', 'shimmy'], ['delayTech', 'shimmy']] as const;
     expect(play(level('expert'), steps)[2]).toBe('lucky');
     // A briefing is not the player's own success either.
     expect(judge(sf6, level('expert'), [stated('mash')], 'guard', 'throw')).toBe('miss');
+  });
+});
+
+describe('a success, then a reaction that does not settle whether they switched', () => {
+  const blockedAfterThrow = [['guard', 'throw'], ['delayTech', 'meaty']] as const;
+  const historyOf = (l: Level, steps: readonly (readonly [string, OptionId])[]) =>
+    steps.reduce<Observed[]>(
+      (history, [habit, option]) =>
+        remember(sf6, l, history, { option, observation: cellOf(sf6, habit, option).observation }),
+      [stated(steps[0]![0])],
+    );
+
+  test.each(sf6.levels)('$id: keeps the switch among the candidates and the advice', (l) => {
+    const history = historyOf(l, blockedAfterThrow);
+    expect(candidates(sf6, l, history)).toEqual(['guard', 'delayTech']);
+    // The throw is still a safe cover, no longer the one answer.
+    expect(advise(sf6, l, history)).toEqual(l.optionIds.filter((o) => o === 'delayed' || o === 'throw'));
+  });
+
+  test.each(sf6.levels)('$id: beating that switch is foresight, not luck or a mistake', (l) => {
+    for (const option of l.optionIds.filter((o) => wins('delayTech', o))) {
+      expect(play(l, [...blockedAfterThrow, ['delayTech', option]])[2], option).toBe('foresee');
+      // They had stayed after all: nothing was lost by trying.
+      expect(['probe', 'safe']).toContain(play(l, [['guard', 'throw'], ['guard', 'meaty'], ['guard', option]])[2]);
+    }
+  });
+
+  test('later reactions narrow the switches down, and seeing the switch makes the answer a read', () => {
+    const l = level('expert');
+    // Shimmied, they may guard or mash. Thrown next, it is one of the two and no longer the tech.
+    const thrown = [['delayTech', 'shimmy'], ['mash', 'throw']] as const;
+    expect(candidates(sf6, l, historyOf(l, thrown))).toEqual(['guard', 'mash']);
+    // A mash hit by the meaty never turns to a fuzzy action, so a block can only be the guard.
+    const blocked = [['mash', 'meaty'], ['guard', 'meaty']] as const;
+    expect(candidates(sf6, l, historyOf(l, blocked))).toEqual(['guard']);
+    expect(play(l, [...blocked, ['guard', 'throw']])).toEqual(['read', 'safe', 'read']);
+  });
+
+  test('a choice that tells nothing new is a probe once, then monotonous', () => {
+    const steps = [...blockedAfterThrow, ['delayTech', 'meaty'], ['delayTech', 'meaty']] as const;
+    expect(play(level('intro'), steps).slice(2)).toEqual(['probe', 'repeat']);
+  });
+
+  test.each(sf6.levels)('$id: whatever is played, what they hold is never ruled out', (l) => {
+    const rng = mulberry32(5);
+    const pick = <T,>(list: readonly T[]) => list[Math.floor(rng() * list.length)]!;
+    for (let game = 0; game < 300; game++) {
+      let habit = pick(Object.keys(l.habitWeights));
+      let history: Observed[] = [stated(habit)];
+      for (let i = 0; i < 12; i++) {
+        const option = pick(l.optionIds);
+        const next = remember(sf6, l, history, { option, observation: cellOf(sf6, habit, option).observation });
+        expect(next).toHaveLength(history.length + 1);
+        history = next;
+        habit = adaptedHabit(sf6, l, habit, history, option, rng);
+        expect([...candidates(sf6, l, history), ...switchTargets(sf6, l, history)]).toContain(habit);
+      }
+    }
   });
 });
 
@@ -287,7 +347,7 @@ describe('foresight counts as a success', () => {
   });
 });
 
-test('a history that explains the last success never leaves a switch target among the candidates', () => {
+test('right after a success the candidates are what it beat, and the switch targets stand apart', () => {
   for (const l of sf6.levels) {
     for (const [habit, option] of pairs) {
       if (!(habit in l.habitWeights) || !l.optionIds.includes(option)) continue;

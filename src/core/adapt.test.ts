@@ -19,9 +19,12 @@ describe('repetition', () => {
     expect(judge(sf6, intro, [thrown], 'delayTech', 'shimmy')).toBe('foresee');
   });
 
-  test('a reaction nothing explains replaces what was known', () => {
+  test('a reaction the switch explains adds to what was known, and one nothing explains replaces it', () => {
     const teched: Observed = { option: 'throw', observation: 'teched' };
-    expect(remember(sf6, intro, [thrown, thrown], teched)).toEqual([teched]);
+    expect(remember(sf6, intro, [thrown, thrown], teched)).toEqual([thrown, thrown, teched]);
+    // Being thrown never leads to a reversal.
+    const reversal: Observed = { option: 'throw', observation: 'reversal' };
+    expect(remember(sf6, intro, [thrown, thrown], reversal)).toEqual([reversal]);
   });
 
   test.each(sf6.levels)('$id: throwing every time stays at 55% or below', (level) => {
@@ -107,6 +110,12 @@ describe('scouting is not the player attacking', () => {
 
   test('a scout does not count toward a repetition streak', () => {
     expect(streak([scouted, own], 'meaty')).toBe(1);
+  });
+
+  test('a new reaction to the same option starts the streak over, even when it won again', () => {
+    const parry: Observed = { option: 'throw', observation: 'parryThrown' };
+    expect(streak([parry, parry], 'throw')).toBe(2);
+    expect(streak([parry, parry, thrown], 'throw')).toBe(1);
   });
 
   test.each(sf6.levels)('$id: match scouting is marked', (level) => {

@@ -23,6 +23,7 @@ import { mulberry32, type Rng, type Tempo } from './scheduler';
  * only what a player could deduce from the reactions seen so far. 'spam' always presses meaty and is
  * the negative control: read rate must not reward it. 'foresight' answers the switch before seeing it,
  * once its successes have made one likelier than not; otherwise it follows the evidence.
+ * 'alternate' (throw, shimmy, throw, ... in each slot) and 'random' never look at a reaction.
  * 'evidence' has perfect memory, so it is an
  * upper bound that checks the game's advice and verdicts agree, not a measure of difficulty.
  */
@@ -51,7 +52,7 @@ function reactionDelay(rng: Rng, profile: ReactionProfile): number {
   return Math.max(profile.floorMs, profile.meanMs + gaussian(rng) * profile.sdMs);
 }
 
-type Strategy = 'evidence' | 'foresight' | 'spam';
+type Strategy = 'evidence' | 'foresight' | 'spam' | 'alternate' | 'random';
 
 /** The option beating most of what the opponent may switch to, once a switch is likelier than not. */
 function foreseenOption(match: Match, slotId: string): OptionId | null {
@@ -97,6 +98,8 @@ function runBot(
   let pendingShimmyAt: number | null = null;
   const pickOption = (slotId: string): OptionId => {
     if (strategy === 'spam') return 'meaty';
+    if (strategy === 'alternate') return match.decisions.filter((d) => d.slotId === slotId).length % 2 === 0 ? 'throw' : 'shimmy';
+    if (strategy === 'random') return match.level.optionIds[Math.floor(botRng() * match.level.optionIds.length)]!;
     const foreseen = strategy === 'foresight' ? foreseenOption(match, slotId) : null;
     if (foreseen) return foreseen;
     const advised = match.slotAdvice(slotId);
@@ -280,14 +283,19 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
     expect(expert.readRate!).toBeLessThanOrEqual(advanced.readRate! + 0.05);
   });
 
-  test.each(['intro', ...levels])('%s: foreseeing the switch outscores waiting to see it, and both outscore spam', (levelId) => {
+  test.each(['intro', ...levels])('%s: foreseeing the switch pays where they switch often, and neither way loses to spam or blind play', (levelId) => {
     const by = (strategy: Strategy) => {
       const { score, readRate, verdicts } = aggregate(levelId, 'fast', reasonable, seeds, strategy);
       return { score, readRate, verdicts };
     };
-    const scores = { spam: by('spam'), evidence: by('evidence'), foresight: by('foresight') };
+    const scores = { spam: by('spam'), evidence: by('evidence'), foresight: by('foresight'), alternate: by('alternate'), random: by('random') };
     console.log(`[balance] ${levelId} score:`, JSON.stringify(scores));
-    expect(scores.foresight.score).toBeGreaterThan(scores.evidence.score);
+    // At the lower levels switches are rare, and guessing at them comes out about even with waiting.
+    const often = levelId === 'advanced' || levelId === 'expert';
+    expect(scores.foresight.score).toBeGreaterThan(scores.evidence.score * (often ? 1 : 0.97));
+    expect(scores.foresight.score).toBeGreaterThan(scores.alternate.score);
+    expect(scores.evidence.score).toBeGreaterThan(scores.random.score * 1.2);
+    expect(scores.evidence.readRate!).toBeGreaterThan(scores.alternate.readRate! + 0.2);
     expect(scores.evidence.score).toBeGreaterThan(scores.spam.score * 2);
     // The steady way keeps the better read rate: foresight can be wrong.
     expect(scores.evidence.readRate!).toBeGreaterThan(scores.foresight.readRate!);
