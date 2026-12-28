@@ -2446,8 +2446,9 @@ button {
 }
 
 /* === Quiz Screen === */
+/* Tight at the top and bottom: the fullest breakdown needs the height. */
 .quiz-panel {
-  padding: 12px 20px 12px;
+  padding: 8px 20px 6px;
   text-align: center;
 }
 
@@ -2476,7 +2477,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-top: 4px;
+  padding-top: 1px;
   font-family: var(--font-ui);
   font-weight: 700;
   /* Break Japanese between phrases, not inside words. */

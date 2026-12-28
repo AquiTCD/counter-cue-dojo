@@ -98,6 +98,8 @@ function QuizLesson({ level }: { level: Level }) {
       </div>
       <p className="quiz-legend">
         期待値＝◎2点・○1点・△0点・×-1点の平均　行を押すと内訳を表示　ファジー＝少し遅らせる守り（投げ抜けは通称「遅らせグラップ」）
+        <br />
+        実戦のシミーは、相手の反応を見たあとに選んだときだけ高く評価される
       </p>
     </div>
   );

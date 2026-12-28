@@ -239,6 +239,7 @@ async function lessonPath() {
 
     const opening = await text('.quiz-learn');
     await page.getByText('これを選んでおくと丸い').waitFor();
+    await page.getByText('実戦のシミーは、相手の反応を見たあとに').waitFor();
     await page.locator('button.quiz-row:not(:has(.best))').first().click();
     await page.getByText('選んだ手').waitFor();
     await click(page, 'この割合に進む');
