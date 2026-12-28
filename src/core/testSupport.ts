@@ -1,7 +1,9 @@
 import type { Control } from '../input/gate';
 import { sf6 } from '../packs/sf6';
 import type { Drill } from './drill';
+import { candidates, cellOf, streak, switchChance, switchTargets, switchWeights, type Observed } from './judge';
 import { Match, type MatchConfig } from './match';
+import type { Level, OptionId } from './types';
 
 /** Clears whatever neutral task is up with the one input that beats it. */
 export function clearTask(match: Match, now: number): void {
@@ -157,4 +159,24 @@ export function playDrill(drill: Drill, from: number, answer: () => Control): vo
       drill.tick(now);
     }
   }
+}
+
+/**
+ * What a player who foresees switches takes: the option likelier than not to beat a switch nothing has
+ * shown yet. Null when no option is, and waiting for evidence is the better choice.
+ */
+export function foreseenOption(level: Level, history: readonly Observed[]): OptionId | null {
+  if (switchTargets(sf6, level, history).length === 0) return null;
+  const last = history[history.length - 1]!.option;
+  const beaten = candidates(sf6, level, history);
+  const chanceOf = (option: OptionId) =>
+    beaten.reduce((sum, habit) => {
+      const weights = Object.entries(switchWeights(sf6, level, habit, last, streak(history, last)));
+      const whole = weights.reduce((total, [, weight]) => total + weight, 0);
+      const won = weights.filter(([to]) => ['gain', 'big'].includes(cellOf(sf6, to, option).grade));
+      const share = won.reduce((total, [, weight]) => total + weight, 0) / whole;
+      return sum + (switchChance(sf6, level, habit, history) * share) / beaten.length;
+    }, 0);
+  const best = level.optionIds.filter((o) => o !== last).sort((x, y) => chanceOf(y) - chanceOf(x))[0]!;
+  return chanceOf(best) >= 0.5 ? best : null;
 }

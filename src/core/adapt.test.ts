@@ -92,7 +92,7 @@ test('shimmying a reversal on advanced can make the opponent adapt away from rev
   }
   expect(switched.size).toBeGreaterThan(0);
   for (const target of switched) {
-    expect(['guard', 'mash']).toContain(target);
+    expect(['guard', 'fastJump']).toContain(target);
   }
 });
 
@@ -104,8 +104,8 @@ describe('scouting is not the player attacking', () => {
   const roll = () => 0.5;
 
   test("the first own choice after a scout adapts at the first-time chance", () => {
-    expect(adaptedHabit(sf6, middle, 'mash', [scouted, own], 'meaty', roll)).toBe('mash');
-    expect(adaptedHabit(sf6, middle, 'mash', [scouted, own, own], 'meaty', roll)).not.toBe('mash');
+    expect(adaptedHabit(sf6, middle, 'mash', [scouted, own], roll)).toBe('mash');
+    expect(adaptedHabit(sf6, middle, 'mash', [scouted, own, own], roll)).not.toBe('mash');
   });
 
   test('a scout does not count toward a repetition streak', () => {

@@ -17,8 +17,8 @@ test('every wrong input on every step has a hint', () => {
 });
 
 test('the lines promise no switch after a win, and call foresight what the match does', () => {
-  // The opponent switches only by chance, likelier at the higher levels.
-  expect(stepLines.shimmy.why).toMatch(/ことがある.*上の級ほど/);
+  // The opponent switches only by chance, and skilled ones jump out of throws rather than tech them.
+  expect(stepLines.shimmy.why).toMatch(/抜けに変えることがある.*上級からは主にジャンプ/);
   // Foresight beats a change that has happened but has not been seen yet.
   expect(reviewLines.confirm).toMatch(/変化を見る前に.*【先読み】/);
   expect(reviewLines.confirm).not.toContain('変わる前');

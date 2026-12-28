@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { switchesFrom } from './judge';
+import { switchWeights } from './judge';
 import { bestChoices, expectedValues, forecast, initialMix, percents, type Mix } from './quiz';
 import type { Level } from './types';
 
@@ -51,19 +51,19 @@ describe('the opponent mix', () => {
   });
 
   test('takes the counters from the adaptation rules', () => {
-    expect(switchesFrom(sf6, intro, 'guard', 'throw')).toEqual(['delayTech']);
+    expect(switchWeights(sf6, intro, 'guard', 'throw')).toEqual({ delayTech: 1 });
     // Parry is not part of the intro level.
-    expect(switchesFrom(sf6, intro, 'mash', 'meaty')).toEqual(['guard', 'reversal']);
-    expect(switchesFrom(sf6, level('advanced'), 'fuzzyJump', 'delayed')).toEqual(['guard', 'parry']);
-    // Guard and mash lose to the throw as well, so neither answers it.
-    expect(switchesFrom(sf6, level('advanced'), 'fuzzyJump', 'throw')).toEqual(['delayTech']);
+    expect(switchWeights(sf6, intro, 'mash', 'meaty')).toEqual({ guard: 1, reversal: 1 });
+    expect(switchWeights(sf6, level('advanced'), 'fuzzyJump', 'delayed')).toEqual({ guard: 1, parry: 1 });
+    // Kept up for good, the throw is mostly jumped and now and then teched.
+    expect(switchWeights(sf6, level('advanced'), 'guard', 'throw')).toEqual({ fastJump: 4, delayTech: 1 });
   });
 
   test('never counters a meaty that caught a jump with mash, which loses to it too', () => {
     const advanced = level('advanced');
-    expect(switchesFrom(sf6, advanced, 'fastJump', 'meaty')).toEqual(['guard', 'parry']);
+    expect(switchWeights(sf6, advanced, 'fastJump', 'meaty')).toEqual({ guard: 2, parry: 1 });
     const { parry: _, ...habitWeights } = advanced.habitWeights;
-    expect(switchesFrom(sf6, { ...advanced, habitWeights }, 'fastJump', 'meaty')).toEqual(['guard']);
+    expect(switchWeights(sf6, { ...advanced, habitWeights }, 'fastJump', 'meaty')).toEqual({ guard: 2 });
     expect(forecast(sf6, advanced, only(advanced, 'fastJump'), 'meaty').mash).toBe(0);
   });
 });
@@ -82,6 +82,14 @@ describe('the forecast for keeping one option up', () => {
       mash: expect.closeTo(0.5),
       reversal: 0,
     });
+  });
+
+  test('splits what moves by how likely each counter is', () => {
+    const advanced = level('advanced');
+    const after = forecast(sf6, advanced, only(advanced, 'guard'), 'throw');
+    expect(after.guard).toBeCloseTo(0.3);
+    expect(after.fastJump).toBeCloseTo(0.7 * 0.8);
+    expect(after.delayTech).toBeCloseTo(0.7 * 0.2);
   });
 
   test('moves every beaten habit at once and leaves the others their share', () => {

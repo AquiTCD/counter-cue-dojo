@@ -1,4 +1,4 @@
-import { cellOf, switchesFrom } from './judge';
+import { cellOf, switchWeights } from './judge';
 import type { Grade, Level, OptionId, Pack } from './types';
 
 /** How likely the opponent is to take each habit of the level on a wake-up. */
@@ -47,11 +47,12 @@ export function forecast(pack: Pack, level: Level, mix: Mix, option: OptionId): 
   for (const [habit, p] of Object.entries(mix)) {
     const { grade } = cellOf(pack, habit, option);
     if (p === 0 || grade === 'none' || grade === 'loss') continue;
-    const counters = switchesFrom(pack, level, habit, option);
+    const counters = Object.entries(switchWeights(pack, level, habit, option));
     if (counters.length === 0) continue;
+    const whole = counters.reduce((sum, [, weight]) => sum + weight, 0);
     const moved = p * counterShare[grade];
     next[habit] = next[habit]! - moved;
-    for (const id of counters) next[id] = next[id]! + moved / counters.length;
+    for (const [id, weight] of counters) next[id] = next[id]! + (moved * weight) / whole;
   }
   return next;
 }

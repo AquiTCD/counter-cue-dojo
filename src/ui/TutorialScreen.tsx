@@ -249,7 +249,7 @@ export function TutorialScreen({ scale, controlScheme, buttonLayout, doneLabel, 
             <span className="panel-en">COMPLETE</span>
             <h2 className="overlay-title">修了</h2>
             <p className="tutorial-lead">
-              相手は結果を受けて手を変える。反応を根拠に、次を読もう。
+              相手は結果を受けて手を変えることがある。反応を根拠に、次を読もう。
               <br />
               返すか当てるかできたら、【追】で攻めに持ち込もう。
             </p>

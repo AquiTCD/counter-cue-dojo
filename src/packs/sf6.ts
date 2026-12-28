@@ -1,4 +1,4 @@
-import type { Cell, Grade, OptionId, Pack } from '../core/types';
+import type { Adaptation, Cell, Grade, OptionId, Pack } from '../core/types';
 
 const c = (grade: Grade, observation: string): Cell => ({ grade, observation });
 
@@ -9,19 +9,31 @@ const row = (meaty: Cell, delayed: Cell, throwCell: Cell, shimmy: Cell): Record<
   shimmy,
 });
 
+/**
+ * Skilled opponents take a throw, as it ends cheap, and mostly keep guarding. The way out is a back jump,
+ * which a throw cannot catch but a meaty strike can, so one shown lately holds them down. Teching is a last resort.
+ */
+const thrownWhenSkilled: Pick<Adaptation, 'needs' | 'worn' | 'reluctance'> = {
+  needs: 'fastJump',
+  worn: { after: 3, to: { delayTech: 1 } },
+  reluctance: { factor: 0.55, wary: { option: 'meaty', within: 3, factor: 0.5 } },
+};
+
 export const sf6: Pack = {
   id: 'sf6-offense',
   version: 6,
   adaptations: [
-    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash', 'fuzzyJump'], to: ['delayTech'] },
-    { option: 'shimmy', from: ['reversal'], to: ['guard', 'mash'] },
-    { option: 'shimmy', from: ['delayTech'], to: ['guard', 'mash'] },
-    { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: ['mash', 'reversal', 'guard'] },
-    { option: 'meaty', from: ['mash'], to: ['guard', 'reversal', 'parry'] },
-    { option: 'meaty', from: ['fastJump'], to: ['guard', 'parry'] },
-    { option: 'delayed', from: ['fuzzyJump'], to: ['guard', 'parry'] },
-    { option: 'throw', from: ['parry'], to: ['delayTech', 'mash', 'fastJump'] },
-    { option: 'shimmy', from: ['parry'], to: ['guard', 'mash'] },
+    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash', 'fuzzyJump'], to: { fastJump: 4 }, ...thrownWhenSkilled },
+    { option: 'throw', from: ['parry'], to: { fastJump: 3, mash: 1 }, ...thrownWhenSkilled },
+    { option: 'shimmy', from: ['delayTech', 'reversal', 'parry'], to: { guard: 2, fastJump: 1 }, needs: 'fastJump' },
+    // Without a jump to get out with, a throw is teched and a shimmy is guarded or mashed.
+    { option: 'throw', from: ['guard', 'mash', 'fuzzyMash', 'fuzzyJump'], to: { delayTech: 1 } },
+    { option: 'throw', from: ['parry'], to: { delayTech: 1, mash: 1 } },
+    { option: 'shimmy', from: ['delayTech', 'reversal', 'parry'], to: { guard: 1, mash: 1 } },
+    { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: { mash: 1, reversal: 1, guard: 1 } },
+    { option: 'delayed', from: ['fuzzyJump'], to: { guard: 1, parry: 1 } },
+    { option: 'meaty', from: ['mash'], to: { guard: 1, reversal: 1, parry: 1 } },
+    { option: 'meaty', from: ['fastJump'], to: { guard: 2, parry: 1 } },
   ],
   options: [
     { id: 'meaty', label: '重ね打撃' },

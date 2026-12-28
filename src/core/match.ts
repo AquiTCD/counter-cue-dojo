@@ -27,7 +27,7 @@ import { briefingHoldMs, optionFor, scoutSlots } from './wakeup';
 export const maxOffenseGauge = 2;
 export const offenseEmptyLockMs = 520;
 /** Reading what was seen scores steadily; foreseeing the switch again and again scores most. */
-const verdictPoints: Partial<Record<Verdict, number>> = { foresee: 400, read: 300, safe: 150, probe: 80 };
+export const verdictPoints: Partial<Record<Verdict, number>> = { foresee: 400, read: 300, safe: 150, probe: 80 };
 /** Exchanges a match may lose to automatic interruptions and still count as a record. */
 export const toleratedInterruptions = 2;
 
@@ -858,7 +858,7 @@ export class Match {
       });
       this.history[slot.id] = next;
       if (punished) {
-        this.habits[slot.id] = adaptedHabit(this.pack, this.level, habitId, next, option, this.rng);
+        this.habits[slot.id] = adaptedHabit(this.pack, this.level, habitId, next, this.rng);
       }
     }
     if (isRead(decision.verdict)) {

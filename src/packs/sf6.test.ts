@@ -28,7 +28,7 @@ test('a throw catches the fuzzy jump, still on the ground, but not the fastest o
   expect(sf6.matrix.fuzzyJump!.throw).toEqual({ grade: 'gain', observation: 'thrown' });
   expect(sf6.matrix.fastJump!.throw).toEqual({ grade: 'loss', observation: 'throwJumped' });
   expect(bestOptions(sf6, advanced, 'fuzzyJump')).toEqual(['delayed', 'throw']);
-  // Thrown again and again, it turns to the tech like the other habits a throw beats.
+  // Thrown, it turns to the jump a throw cannot catch.
   const thrown = { option: 'throw', observation: 'thrown' } as const;
-  expect(adaptedHabit(sf6, advanced, 'fuzzyJump', [thrown, thrown, thrown], 'throw', () => 0)).toBe('delayTech');
+  expect(adaptedHabit(sf6, advanced, 'fuzzyJump', [thrown], () => 0)).toBe('fastJump');
 });

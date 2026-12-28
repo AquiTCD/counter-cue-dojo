@@ -1,4 +1,5 @@
-import type { Cell, Grade, Level, OptionId, Pack } from './types';
+import { weightedPick } from './random';
+import type { Adaptation, Cell, Grade, Level, OptionId, Pack } from './types';
 
 export type Verdict = 'foresee' | 'read' | 'safe' | 'probe' | 'repeat' | 'lucky' | 'miss' | 'timeout';
 
@@ -62,8 +63,9 @@ function believe(pack: Pack, level: Level, history: readonly Observed[]): Belief
     const left = [...stayed, ...moved];
     belief.fresh = !seen.scouted && !seen.unpunished && left.some((habit) => wins(pack, habit, seen.option));
     if (belief.fresh) {
+      const successes = streak(history.slice(0, i + 1), seen.option);
       belief.held = left;
-      belief.turned = [...new Set(left.flatMap((habit) => switchesFrom(pack, level, habit, seen.option)))];
+      belief.turned = [...new Set(left.flatMap((habit) => Object.keys(switchWeights(pack, level, habit, seen.option, successes))))];
       belief.wonWith = seen.option;
     } else if (stayed.length === 0) {
       belief.held = moved;
@@ -119,10 +121,26 @@ export function remember(pack: Pack, level: Level, history: readonly Observed[],
   return candidates(pack, level, next).length > 0 ? next : [seen];
 }
 
-/** The habits of the level the opponent may turn to once `option` has beaten `habitId`. */
-export function switchesFrom(pack: Pack, level: Level, habitId: string, option: OptionId): string[] {
-  const rule = pack.adaptations.find((a) => a.option === option && a.from.includes(habitId));
-  return rule?.to.filter((id) => id in level.habitWeights) ?? [];
+const ruleFor = (pack: Pack, level: Level, habitId: string, option: OptionId): Adaptation | undefined =>
+  pack.adaptations.find(
+    (a) => a.option === option && a.from.includes(habitId) && (a.needs === undefined || a.needs in level.habitWeights),
+  );
+
+/**
+ * What the opponent may turn to once `option` has beaten `habitId`, by relative likelihood.
+ * `successes` is how many times in a row it has won by now; left out, the option is kept up for good.
+ */
+export function switchWeights(
+  pack: Pack,
+  level: Level,
+  habitId: string,
+  option: OptionId,
+  successes = Infinity,
+): Record<string, number> {
+  const rule = ruleFor(pack, level, habitId, option);
+  if (!rule) return {};
+  const targets = { ...rule.to, ...(rule.worn && successes >= rule.worn.after ? rule.worn.to : {}) };
+  return Object.fromEntries(Object.entries(targets).filter(([id]) => id in level.habitWeights));
 }
 
 /** What the player can expect a switch to, if the last choice in the slot beat the opponent. */
@@ -134,25 +152,34 @@ export function switchTargets(pack: Pack, level: Level, history: readonly Observ
 /** Even a success repeated over and over can work once more. */
 const maxSwitchChance = 0.95;
 
-/** How likely the opponent is to switch after this many successes of one option in a row. */
-export function switchChance(level: Level, successes: number): number {
+/** How likely an opponent holding `habitId` is to switch, now that the last choice in `history` has beaten it. */
+export function switchChance(pack: Pack, level: Level, habitId: string, history: readonly Observed[]): number {
+  const { option } = history[history.length - 1]!;
   const { firstChance, chancePerRepeat } = level.adaptProfile;
-  return Math.min(maxSwitchChance, firstChance + chancePerRepeat * (successes - 1));
+  let chance = firstChance + chancePerRepeat * (Math.max(1, streak(history, option)) - 1);
+  const reluctance = ruleFor(pack, level, habitId, option)?.reluctance;
+  if (reluctance) {
+    const { factor, wary } = reluctance;
+    const shown = history.slice(-wary.within).some((seen) => seen.option === wary.option && !seen.scouted);
+    chance *= shown ? factor * wary.factor : factor;
+  }
+  return Math.min(maxSwitchChance, chance);
 }
 
-/** The habit the opponent holds after this choice: being beaten may make it switch. `history` includes the choice. */
+/** The habit the opponent holds after the last choice in `history`: being beaten by it may make it switch. */
 export function adaptedHabit(
   pack: Pack,
   level: Level,
   habitId: string,
   history: readonly Observed[],
-  option: OptionId,
   rng: () => number,
 ): string {
+  const { option } = history[history.length - 1]!;
   if (!wins(pack, habitId, option)) return habitId;
-  const targets = switchesFrom(pack, level, habitId, option);
-  if (targets.length === 0 || rng() >= switchChance(level, Math.max(1, streak(history, option)))) return habitId;
-  return targets[Math.min(targets.length - 1, Math.floor(rng() * targets.length))]!;
+  const weights = switchWeights(pack, level, habitId, option, Math.max(1, streak(history, option)));
+  const targets = Object.keys(weights);
+  if (targets.length === 0 || rng() >= switchChance(pack, level, habitId, history)) return habitId;
+  return weightedPick(targets, (id) => weights[id]!, rng);
 }
 
 /** The choices that are sound with what is known, without peeking at the habit. */

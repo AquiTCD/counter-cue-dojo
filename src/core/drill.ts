@@ -460,7 +460,7 @@ export class Drill {
         });
         this.history[record.slotId] = next;
         if (punished) {
-          this.habits[record.slotId] = adaptedHabit(this.pack, this.level, record.habitId, next, record.option, this.rng);
+          this.habits[record.slotId] = adaptedHabit(this.pack, this.level, record.habitId, next, this.rng);
         }
       }
       if (record.correct) {

@@ -195,7 +195,7 @@ test('a real match would call no choice of the script a mistake', () => {
 test('the opponent can turn to teching after a throw that worked, as in the script', () => {
   const blocked: Observed = { option: 'meaty', observation: 'blocked' };
   const thrown: Observed = { option: 'throw', observation: 'thrown' };
-  const after = (history: Observed[]) => adaptedHabit(sf6, intro, 'guard', history, 'throw', () => 0);
+  const after = (history: Observed[]) => adaptedHabit(sf6, intro, 'guard', history, () => 0);
   expect(after([blocked, thrown])).toBe('delayTech');
   expect(after([blocked, thrown, thrown])).toBe('delayTech');
   expect(judge(sf6, intro, [blocked, thrown, thrown], 'delayTech', 'shimmy')).toBe('foresee');

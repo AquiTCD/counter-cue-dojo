@@ -270,7 +270,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
               <li>
                 <span className="mini-seal slot-a">起</span> は倒した起き攻め、<span className="mini-seal slot-b">守</span> はガード後。癖は別々に読む
               </li>
-              <li>読み勝つと相手は手を変えてくる。それを倒す<b>先読み</b>が最高得点</li>
+              <li>読み勝てば相手は変わりうる。見る前に倒す<b>先読み</b>が最高得点</li>
             </ul>
           </section>
           <section className="howto-card">

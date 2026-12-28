@@ -68,12 +68,22 @@ export interface Level {
   assist?: AssistProfile;
 }
 
-/** Being beaten by an option can push the opponent into a habit that answers it. */
+/** Being beaten by an option can push the opponent into a habit that answers it. The first rule that holds counts. */
 export interface Adaptation {
   option: OptionId;
   from: string[];
-  /** Candidate target habits (filtered to habits present in the current level). */
-  to: string[];
+  /** Target habits by relative likelihood (filtered to habits present in the current level). */
+  to: Record<string, number>;
+  /** The rule holds only on levels with this habit. */
+  needs?: string;
+  /** Further targets, only once the option has won this many times in a row. */
+  worn?: { after: number; to: Record<string, number> };
+  /** How a cheap defeat is put up with: factors on the level's switch chance. */
+  reluctance?: {
+    factor: number;
+    /** A further factor while the player's last `within` choices in the slot include `option`. */
+    wary: { option: OptionId; within: number; factor: number };
+  };
 }
 
 export interface Pack {

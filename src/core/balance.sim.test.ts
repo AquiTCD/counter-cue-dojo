@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { cellOf, streak, switchChance, switchTargets, type Verdict } from './judge';
+import type { Verdict } from './judge';
 import { Match, timing, type MatchConfig } from './match';
 import type { TaskKind } from './neutral';
 import type { OptionId } from './types';
 import { sf6 } from '../packs/sf6';
 import { summarize } from './summary';
 import { mulberry32, type Rng, type Tempo } from './scheduler';
+import { foreseenOption } from './testSupport';
 
 /**
  * Self-play telemetry, not a hand-wavy "feels fine": drives real Match instances with a scripted
@@ -21,8 +22,8 @@ import { mulberry32, type Rng, type Tempo } from './scheduler';
  *  - casual: mean 340ms, sd 90ms, floored at 180ms — someone who hasn't trained the read yet.
  * Offense strategy is separate from reaction skill. 'evidence' picks among `match.slotAdvice`, i.e.
  * only what a player could deduce from the reactions seen so far. 'spam' always presses meaty and is
- * the negative control: read rate must not reward it. 'foresight' answers the switch before seeing it,
- * once its successes have made one likelier than not; otherwise it follows the evidence.
+ * the negative control: read rate must not reward it. 'foresight' answers the switch before seeing it
+ * whenever an answer is likelier than not to land (`foreseenOption`); otherwise it follows the evidence.
  * 'alternate' (throw, shimmy, throw, ... in each slot) and 'random' never look at a reaction.
  * 'evidence' has perfect memory, so it is an
  * upper bound that checks the game's advice and verdicts agree, not a measure of difficulty.
@@ -53,19 +54,6 @@ function reactionDelay(rng: Rng, profile: ReactionProfile): number {
 }
 
 type Strategy = 'evidence' | 'foresight' | 'spam' | 'alternate' | 'random';
-
-/** The option beating most of what the opponent may switch to, once a switch is likelier than not. */
-function foreseenOption(match: Match, slotId: string): OptionId | null {
-  const { level } = match;
-  const history = match.slotHistory(slotId);
-  const targets = switchTargets(sf6, level, history);
-  if (targets.length === 0) return null;
-  const last = history.at(-1)!.option;
-  if (switchChance(level, streak(history, last)) < 0.5) return null;
-  const beaten = (option: OptionId) =>
-    targets.filter((h) => ['gain', 'big'].includes(cellOf(sf6, h, option).grade)).length;
-  return level.optionIds.filter((o) => o !== last).sort((x, y) => beaten(y) - beaten(x))[0]!;
-}
 
 function runBot(
   levelId: string,
@@ -100,7 +88,7 @@ function runBot(
     if (strategy === 'spam') return 'meaty';
     if (strategy === 'alternate') return match.decisions.filter((d) => d.slotId === slotId).length % 2 === 0 ? 'throw' : 'shimmy';
     if (strategy === 'random') return match.level.optionIds[Math.floor(botRng() * match.level.optionIds.length)]!;
-    const foreseen = strategy === 'foresight' ? foreseenOption(match, slotId) : null;
+    const foreseen = strategy === 'foresight' ? foreseenOption(match.level, match.slotHistory(slotId)) : null;
     if (foreseen) return foreseen;
     const advised = match.slotAdvice(slotId);
     return advised[Math.floor(botRng() * advised.length)]!;
@@ -290,10 +278,11 @@ describe('difficulty balance (self-play telemetry, not vibes)', () => {
     };
     const scores = { spam: by('spam'), evidence: by('evidence'), foresight: by('foresight'), alternate: by('alternate'), random: by('random') };
     console.log(`[balance] ${levelId} score:`, JSON.stringify(scores));
-    // At the lower levels switches are rare, and guessing at them comes out about even with waiting.
+    // At the lower levels switches are rare, and foreseeing them comes out about even with waiting.
     const often = levelId === 'advanced' || levelId === 'expert';
     expect(scores.foresight.score).toBeGreaterThan(scores.evidence.score * (often ? 1 : 0.97));
     expect(scores.foresight.score).toBeGreaterThan(scores.alternate.score);
+    expect(scores.evidence.score).toBeGreaterThan(scores.alternate.score * 1.1);
     expect(scores.evidence.score).toBeGreaterThan(scores.random.score * 1.2);
     expect(scores.evidence.readRate!).toBeGreaterThan(scores.alternate.readRate! + 0.2);
     expect(scores.evidence.score).toBeGreaterThan(scores.spam.score * 2);
