@@ -154,7 +154,7 @@ roundStart
   - 攻撃ボタン配置入替: 既定 `{ tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' }`（`layoutVersion: 2`、旧配置からの自動移行あり）
   - キーボード対応（`src/ui/keyboard.ts`）: `W`/`A`/`S`/`D`（移動）、`U`/`I`/`J`/`K`（攻撃。画面の左上・右上・左下・右下に対応し、配置を変えるとキーも追従する。初期配置では弱・強・投・追）。マウスのある端末か、キーを一度使った端末では、ボタンにキー名を表示する
 
-### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v5）
+### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v6）
 
 呼び方: 守る側が遅らせる行動は `ファジー◯◯`、攻める側は `遅らせ` で統一します。`ファジー投げ抜け` が通称「遅らせグラップ」であることは、座学クイズの凡例で説明します。結果を伝える文（`投げ抜けされた` など）は短い呼び方のままです。
 
@@ -168,8 +168,13 @@ roundStart
 | ファジー暴れ (`fuzzyMash`) | △ (`blocked`) | ◎ (`counterHit`) | ○ (`thrown`) | △ (`lateJab`) |
 | 無敵暴れ (`reversal`) | × (`reversal`) | × (`reversal`) | × (`reversal`) | ◎ (`reversalWhiff`) |
 | 最速ジャンプ (`fastJump`) | ○ (`jumpCaught`) | △ (`jumped`) | × (`throwJumped`) | △ (`jumpedAway`) |
-| ファジージャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | × (`throwJumped`) | △ (`jumpedAway`) |
+| ファジージャンプ (`fuzzyJump`) | △ (`blocked`) | ○ (`jumpCaught`) | ○ (`thrown`) | △ (`jumpedAway`) |
 | パリィ (`parry`) | × (`parried`) | △ (`parried`) | ◎ (`parryThrown`) | ◎ (`parryWhiff`) |
+
+投げはすべて、起き上がりや硬直の終わりにぴったり重なるもの（完全な投げ重ね）として扱います。
+
+- ファジー行動は、動く前に数フレームのガードがあります。そこに重なった投げは、`ファジー投げ抜け` 以外のすべてを掴みます。
+- 起き上がりや不利フレームからの `最速ジャンプ` は、投げ無敵のうちに飛び、投げられる隙が残りません。このため投げでは掴めません。
 
 ### 3.7 判定・評価・スコア（`src/core/judge.ts`, `src/core/summary.ts`）
 
@@ -186,7 +191,7 @@ roundStart
 
 | トリガー | 自分の択 | 遷移元 (`from`) | 遷移先 (`to`) |
 | --- | --- | --- | --- |
-| `repeat` | `throw` | `guard`, `mash`, `fuzzyMash` | `delayTech` |
+| `repeat` | `throw` | `guard`, `mash`, `fuzzyMash`, `fuzzyJump` | `delayTech` |
 | `big` | `shimmy` | `reversal` | `guard`, `mash` |
 | `big` | `shimmy` | `delayTech` | `guard`, `mash` |
 | `big` | `delayed` | `delayTech`, `fuzzyMash` | `mash`, `reversal`, `guard` |

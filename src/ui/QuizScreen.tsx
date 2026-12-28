@@ -222,6 +222,11 @@ export function QuizScreen({
                 <p>差し合い＋記憶＋適応を通して90秒の読み合いスコアに挑戦！</p>
               </div>
             </div>
+            <p className="quiz-legend">
+              投げは、いつもぴったり重なる前提。ファジー行動は動く前に数フレームのガードがあり、ファジー投げ抜け以外は投げられる。
+              <br />
+              最速ジャンプは、投げ無敵が切れる前に飛ぶので投げられない。
+            </p>
             <div className="tutorial-foot row">
               <button
                 className="button"

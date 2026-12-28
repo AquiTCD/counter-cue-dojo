@@ -38,7 +38,7 @@ export interface RivalActionLabel {
 export const rivalActionLabels: Record<string, RivalActionLabel> = {
   blocked: { ja: '相手：ガード！', short: 'ガード', tone: 'guard' },
   guarding: { ja: '相手：ガード！', short: 'ガード', tone: 'guard' },
-  thrown: { ja: '相手：ガード！', short: 'ガード', tone: 'whiff' },
+  thrown: { ja: '相手：投げられた！', short: '投げられた', tone: 'whiff' },
   teched: { ja: '相手：投げ抜け！', short: '投げ抜け', tone: 'guard' },
   techWhiff: { ja: '相手：投げスカり！', short: '投げスカり', tone: 'whiff' },
   counterHit: { ja: '相手：最速暴れ！', short: '最速暴れ', tone: 'whiff' },

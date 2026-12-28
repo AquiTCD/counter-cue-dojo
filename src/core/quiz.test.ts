@@ -70,6 +70,8 @@ describe('the opponent mix', () => {
     // Parry is not part of the intro level.
     expect(counterHabits(sf6, intro, 'mash', 'meaty')).toEqual(['guard', 'reversal']);
     expect(counterHabits(sf6, level('advanced'), 'fuzzyJump', 'delayed')).toEqual(['guard', 'mash']);
+    // Guard and mash lose to the throw as well, so neither answers it.
+    expect(counterHabits(sf6, level('advanced'), 'fuzzyJump', 'throw')).toEqual(['delayTech']);
   });
 
   test('never counters a meaty that caught a jump with mash, which loses to it too', () => {

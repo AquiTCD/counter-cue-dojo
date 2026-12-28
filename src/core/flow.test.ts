@@ -120,7 +120,7 @@ describe('agreed numbers', () => {
       fuzzyMash: '△◎○△',
       reversal: '×××◎',
       fastJump: '○△×△',
-      fuzzyJump: '△○×△',
+      fuzzyJump: '△○○△',
       parry: '×△◎◎',
     });
     expect(sf6.levels[0]!.habitWeights).toEqual({ guard: 28, delayTech: 28, mash: 29, reversal: 15 });
