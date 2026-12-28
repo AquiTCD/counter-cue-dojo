@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { clearRecords } from '../storage';
 import { uiSound } from './audio';
+import { deleteAndReload } from './DataReset';
 
 const sections: { title: string; body: string }[] = [
   {
@@ -34,8 +34,9 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
     action();
   };
   const remove = () => {
+    if (deleteAndReload()) return;
     setAsking(false);
-    setStatus(clearRecords(window.localStorage) ? '削除しました' : '削除できませんでした');
+    setStatus('削除できませんでした');
   };
 
   return (
@@ -63,7 +64,7 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
                 削除する
               </button>
               <span className="copy-status" role="status">
-                成績と推移がすべて消えます
+                成績も設定もすべて消え、初回の画面に戻ります
               </span>
             </>
           ) : (
@@ -75,7 +76,7 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
                   setAsking(true);
                 })}
               >
-                稽古の記録を削除
+                データをすべて削除
               </button>
               <button className="button primary" onClick={press(onClose)}>
                 もどる

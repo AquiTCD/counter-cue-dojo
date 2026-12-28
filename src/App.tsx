@@ -16,7 +16,7 @@ import { buildShare, type Share } from './share';
 import { AboutScreen } from './ui/AboutScreen';
 import { setSoundEnabled, unlockAudio } from './ui/audio';
 import { CustomScreen } from './ui/CustomScreen';
-import { customMatch } from './ui/customRules';
+import { customMatch, customOf } from './ui/customRules';
 import { DrillScreen } from './ui/DrillScreen';
 import { GameScreen, type MatchRun } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
@@ -180,9 +180,9 @@ export function App() {
         )}
         {view.name === 'custom' && (
           <CustomScreen
-            settings={settings}
-            onChange={update}
-            onStart={() => play(customMatch(settings, newSeed()))}
+            custom={customOf(settings)}
+            onChange={(custom) => update({ ...settings, custom })}
+            onStart={() => play(customMatch(customOf(settings), newSeed()))}
             onBack={() => setView({ name: 'setup' })}
           />
         )}
@@ -234,7 +234,7 @@ export function App() {
             share={view.share}
             custom={view.config.custom !== undefined}
             revisit={view.revisit}
-            onAgain={() => play({ ...view.config, seed: newSeed() })}
+            onAgain={() => (view.config.custom ? setView({ name: 'custom' }) : play({ ...view.config, seed: newSeed() }))}
             onTitle={() => setView({ name: 'title' })}
             onRecords={() =>
               setView({ name: 'records', back: { ...view, revisit: true }, justPlayed: view.justPlayed ?? undefined })

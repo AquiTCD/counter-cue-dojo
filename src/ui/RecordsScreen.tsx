@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { sf6 } from '../packs/sf6';
 import {
   conditionKey,
   listConditions,
@@ -124,7 +123,7 @@ export function RecordsScreen({ justPlayed, onClose }: { justPlayed?: JustPlayed
   const selected = record ? Math.min(picked ?? record.entries.length - 1, record.entries.length - 1) : 0;
   const entry = record?.entries[selected];
   const notices = runNotices(justPlayed, records, switched);
-  const shown = record && conditionLabel(record.condition, sf6.version);
+  const shown = record && conditionLabel(record.condition);
 
   return (
     <div className="screen arena-backdrop">
@@ -138,7 +137,7 @@ export function RecordsScreen({ justPlayed, onClose }: { justPlayed?: JustPlayed
           <div className="records-body">
             <nav className="records-list" aria-label="記録のある条件" ref={list}>
               {records.map((r) => {
-                const label = conditionLabel(r.condition, sf6.version);
+                const label = conditionLabel(r.condition);
                 const on = r === record;
                 return (
                   <button

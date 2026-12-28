@@ -2,7 +2,7 @@ import type { TaskKind } from '../core/neutral';
 import { taskKinds } from '../core/neutral';
 import { levelFor } from '../core/presets';
 import { sf6 } from '../packs/sf6';
-import type { Settings } from '../storage';
+import type { CustomSettings } from '../storage';
 import { uiSound } from './audio';
 import { blockedReason, rulesOf, withLevel, withRules } from './customRules';
 import { Choice } from './screens';
@@ -28,16 +28,16 @@ const toggle = <T,>(list: readonly T[], item: T): T[] =>
   list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
 export function CustomScreen(props: {
-  settings: Settings;
-  onChange: (settings: Settings) => void;
+  custom: CustomSettings;
+  onChange: (custom: CustomSettings) => void;
   onStart: () => void;
   onBack: () => void;
 }) {
-  const { settings, onChange } = props;
-  const rules = rulesOf(settings);
-  const blocked = blockedReason(settings);
-  const level = levelFor(sf6, { levelId: settings.levelId, custom: rules });
-  const baseOptions = sf6.levels.find((l) => l.id === settings.levelId)?.optionIds ?? [];
+  const { custom, onChange } = props;
+  const rules = rulesOf(custom);
+  const blocked = blockedReason(custom);
+  const level = levelFor(sf6, { levelId: custom.levelId, custom: rules });
+  const baseOptions = sf6.levels.find((l) => l.id === custom.levelId)?.optionIds ?? [];
   const added = level.optionIds.includes('delayed') && !baseOptions.includes('delayed');
 
   return (
@@ -51,20 +51,20 @@ export function CustomScreen(props: {
         <div className="custom-body">
           <Choice
             name="土台"
-            value={settings.levelId}
+            value={custom.levelId}
             options={sf6.levels.map((l) => [l.id, l.label])}
-            onChange={(levelId) => onChange(withLevel(settings, levelId))}
+            onChange={(levelId) => onChange(withLevel(custom, levelId))}
           />
           <div className="custom-pair">
             <Choice
               name="本数"
-              value={settings.rounds}
+              value={custom.rounds}
               options={[
                 [1, '1本'],
                 [2, '2本'],
                 [3, '3本'],
               ]}
-              onChange={(rounds) => onChange({ ...settings, rounds })}
+              onChange={(rounds) => onChange({ ...custom, rounds })}
             />
             <Choice
               name="1本の時間"
@@ -75,18 +75,18 @@ export function CustomScreen(props: {
                 [90_000, '90秒'],
                 [180_000, '180秒'],
               ]}
-              onChange={(roundMs) => onChange(withRules(settings, { roundMs }))}
+              onChange={(roundMs) => onChange(withRules(custom, { roundMs }))}
             />
           </div>
           <div className="custom-pair">
             <Choice
               name="展開"
-              value={settings.tempo}
+              value={custom.tempo}
               options={[
                 ['slow', 'ゆっくり'],
                 ['fast', '速い'],
               ]}
-              onChange={(tempo) => onChange({ ...settings, tempo })}
+              onChange={(tempo) => onChange({ ...custom, tempo })}
             />
             <div className="choice" role="group" aria-label="立ち回り">
               <span className="choice-label">立ち回り</span>
@@ -96,7 +96,7 @@ export function CustomScreen(props: {
                     key={kind}
                     label={taskLabels[kind]}
                     on={rules.taskKinds.includes(kind)}
-                    onClick={() => onChange(withRules(settings, { taskKinds: toggle(rules.taskKinds, kind) }))}
+                    onClick={() => onChange(withRules(custom, { taskKinds: toggle(rules.taskKinds, kind) }))}
                   />
                 ))}
               </div>
@@ -110,7 +110,7 @@ export function CustomScreen(props: {
                   key={h.id}
                   label={h.label}
                   on={rules.habits.includes(h.id)}
-                  onClick={() => onChange(withRules(settings, { habits: toggle(rules.habits, h.id) }))}
+                  onClick={() => onChange(withRules(custom, { habits: toggle(rules.habits, h.id) }))}
                 />
               ))}
             </div>

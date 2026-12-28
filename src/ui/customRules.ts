@@ -4,7 +4,7 @@ import { taskKinds } from '../core/neutral';
 import { levelFor, presetFor, type CustomRules } from '../core/presets';
 import { canDeal, slotsFor } from '../core/scheduler';
 import { sf6 } from '../packs/sf6';
-import type { Settings } from '../storage';
+import type { CustomSettings, Settings } from '../storage';
 
 const habitsOfLevel = (levelId: string): string[] => {
   const weights = sf6.levels.find((l) => l.id === levelId)?.habitWeights ?? {};
@@ -17,38 +17,41 @@ const levelRules = (levelId: string): CustomRules => ({
   taskKinds: [...taskKinds],
 });
 
-/** What the custom screen shows: the stored choices, or the selected level as it is. */
-export const rulesOf = (settings: Settings): CustomRules => settings.customRules ?? levelRules(settings.levelId);
+/** What the custom screen opens with: its own stored choices, or the normal setup's level until there are any. */
+export const customOf = ({ custom, levelId }: Settings): CustomSettings =>
+  custom ?? { levelId, ...presetFor(levelId), rules: null };
+
+export const rulesOf = (custom: CustomSettings): CustomRules => custom.rules ?? levelRules(custom.levelId);
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && b.every((x) => a.includes(x));
 
 /** Applies a change; rules matching the level are not stored, so they keep following it. */
-export function withRules(settings: Settings, patch: Partial<CustomRules>): Settings {
-  const next = { ...rulesOf(settings), ...patch };
-  const base = levelRules(settings.levelId);
+export function withRules(custom: CustomSettings, patch: Partial<CustomRules>): CustomSettings {
+  const next = { ...rulesOf(custom), ...patch };
+  const base = levelRules(custom.levelId);
   const untouched =
     next.roundMs === base.roundMs && same(next.habits, base.habits) && same(next.taskKinds, base.taskKinds);
-  return { ...settings, customRules: untouched ? null : next };
+  return { ...custom, rules: untouched ? null : next };
 }
 
 /** Picking another base level starts over from its habits and tempo. */
-export function withLevel(settings: Settings, levelId: string): Settings {
-  if (levelId === settings.levelId) return settings;
-  const next = { ...settings, levelId, tempo: presetFor(levelId).tempo };
-  return settings.customRules ? withRules(next, { habits: habitsOfLevel(levelId) }) : next;
+export function withLevel(custom: CustomSettings, levelId: string): CustomSettings {
+  if (levelId === custom.levelId) return custom;
+  const next = { ...custom, levelId, tempo: presetFor(levelId).tempo };
+  return custom.rules ? withRules(next, { habits: habitsOfLevel(levelId) }) : next;
 }
 
 /** A match started from the custom screen always carries its rules, so it is never recorded. */
-export function customMatch(settings: Settings, seed: number): MatchConfig {
-  const { levelId, rounds, tempo } = settings;
-  return { levelId, rounds, tempo, seed, custom: rulesOf(settings) };
+export function customMatch(custom: CustomSettings, seed: number): MatchConfig {
+  const { levelId, rounds, tempo } = custom;
+  return { levelId, rounds, tempo, seed, custom: rulesOf(custom) };
 }
 
 /** Why the chosen set cannot be played, or null if it can. */
-export function blockedReason(settings: Settings): string | null {
-  const rules = rulesOf(settings);
+export function blockedReason(custom: CustomSettings): string | null {
+  const rules = rulesOf(custom);
   if (rules.habits.length === 0) return '相手の癖を1つ以上選んでください';
   if (rules.taskKinds.length === 0) return '立ち回りを1つ以上選んでください';
-  const level = levelFor(sf6, { levelId: settings.levelId, custom: rules });
-  return canDeal(sf6, level, slotsFor(sf6, settings.rounds)) ? null : '1つの手で全部取れる組です。癖を足してください';
+  const level = levelFor(sf6, { levelId: custom.levelId, custom: rules });
+  return canDeal(sf6, level, slotsFor(sf6, custom.rounds)) ? null : '1つの手で全部取れる組です。癖を足してください';
 }
