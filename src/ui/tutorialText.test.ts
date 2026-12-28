@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { tutorialSteps } from '../core/tutorial';
-import { hintFor, padMarks } from './tutorialText';
+import { hintFor, padMarks, reviewLines, stepLines } from './tutorialText';
 
 test('no button is lit or marked while the player is choosing a read', () => {
   for (const step of ['probe', 'exploit', 'again', 'shimmy'] as const) {
@@ -14,4 +14,12 @@ test('every wrong input on every step has a hint', () => {
       expect(hintFor(step, control).length).toBeGreaterThan(5);
     }
   }
+});
+
+test('the lines promise no switch after a win, and call foresight what the match does', () => {
+  // The opponent switches only by chance, likelier at the higher levels.
+  expect(stepLines.shimmy.why).toMatch(/ことがある.*上の級ほど/);
+  // Foresight beats a change that has happened but has not been seen yet.
+  expect(reviewLines.confirm).toMatch(/変化を見る前に.*【先読み】/);
+  expect(reviewLines.confirm).not.toContain('変わる前');
 });
