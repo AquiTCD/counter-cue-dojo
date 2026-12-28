@@ -123,6 +123,9 @@ function NextMix({ mix }: { mix: Mix }) {
   );
 }
 
+const freshQuiz = (levelId: string) => new Quiz(sf6, levelId, Date.now() >>> 0);
+
+/** Opens at the match's level; switching it here is only for the quiz. */
 export function QuizScreen({
   levelId,
   onGoDrill,
@@ -135,10 +138,9 @@ export function QuizScreen({
   onQuit: () => void;
 }) {
   const [tab, setTab] = useState<'guide' | 'quiz'>('guide');
-  const [quiz] = useState(() => new Quiz(sf6, levelId, Date.now() >>> 0));
+  const [quiz, setQuiz] = useState(() => freshQuiz(levelId));
   const [, setVersion] = useState(0);
   const refresh = () => setVersion((v) => v + 1);
-  const { level } = quiz;
   const slot = sf6.slots[0]!;
 
   const choose = (option: OptionId) => {
@@ -189,10 +191,24 @@ export function QuizScreen({
                 {slot.kanji}
               </span>
               <strong>{slot.label}</strong>
-              <span className="quiz-score">{level.label}</span>
+              <div className="quiz-levels" role="group" aria-label="レベル">
+                {sf6.levels.map((l) => (
+                  <button
+                    key={l.id}
+                    aria-pressed={l.id === quiz.level.id}
+                    className={l.id === quiz.level.id ? 'drill-tab active' : 'drill-tab'}
+                    onClick={() => {
+                      uiSound('uiClick');
+                      if (l.id !== quiz.level.id) setQuiz(freshQuiz(l.id));
+                    }}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
             </>
           ) : (
-            <span className="quiz-score" />
+            <span className="quiz-levels" />
           )}
           <button
             className="button"

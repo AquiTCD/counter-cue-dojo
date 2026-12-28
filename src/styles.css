@@ -2459,16 +2459,15 @@ button {
   font-size: 17px;
 }
 
-.quiz-score {
+.quiz-levels {
+  display: flex;
+  gap: 6px;
   margin-left: auto;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  color: var(--washi-muted);
 }
 
-.quiz-score strong {
-  color: var(--gold-bright);
-  font-size: 18px;
+.quiz-levels .drill-tab {
+  min-height: 36px;
+  padding: 0 13px;
 }
 
 .quiz-learn {

@@ -2,7 +2,7 @@
 // Runtime smoke test: drives a real (headless) browser through both first-run paths (skipping the
 // tutorial: Title -> HowTo -> Setup -> a few seconds of play; completing it: every step, then HowTo -> Setup),
 // plus a custom match through to its result, the interruptions of a match and of the drill, and the
-// drill's refusal of a memory run on a set one choice beats,
+// drill's refusal of a memory run on a set one choice beats, and the quiz's level switch,
 // and fails if the Pixi stage never renders, a path stalls, or the page logs any error. This is
 // the check mise run check can't do on its own (tsc/vitest/vite build never execute in a browser).
 //
@@ -218,6 +218,30 @@ async function drillSetPath() {
   return true;
 }
 
+// The quiz changes level on its own: each one starts over, and the match settings stay as they were.
+async function quizLevelPath() {
+  const page = await firstVisit();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await click(page, '戻る');
+  const saved = () => page.evaluate(() => localStorage.getItem('ccd.v1.settings'));
+  const before = await saved();
+  await page.getByRole('button', { name: '座学' }).click();
+  await page.getByRole('tab', { name: '座学クイズ', exact: true }).click();
+  for (const [name, habits, options] of [['中級', 6, 4], ['上級', 8, 4], ['達人', 8, 4], ['入門', 4, 3]]) {
+    await click(page, name);
+    await page.getByRole('button', { name, exact: true, pressed: true }).waitFor();
+    await page.getByText('相手はこのレベルのふだんの割合で動く').waitFor(); // the opening of a fresh quiz
+    const rows = page.locator('button.quiz-row');
+    const shown = [await page.locator('.quiz-row-head b').count(), await rows.count()];
+    if (shown.join() !== [habits, options].join()) throw new Error(`${name} shows ${shown.join(' x ')}`);
+    await rows.first().click();
+    await page.locator('.quiz-feedback').waitFor();
+  }
+  if ((await saved()) !== before) throw new Error('the quiz changed the match settings');
+  return true;
+}
+
 /** Runs one path, naming it when it fails or never ends. */
 async function run(path) {
   let timer;
@@ -241,8 +265,9 @@ try {
   const matchPause = await run(matchPausePath);
   const drillPause = await run(drillPausePath);
   const drillSet = await run(drillSetPath);
+  const quizLevel = await run(quizLevelPath);
 
-  const result = { url, ...skip, completed, customUnrecorded, matchPause, drillPause, drillSet, consoleErrors, pageErrors };
+  const result = { url, ...skip, completed, customUnrecorded, matchPause, drillPause, drillSet, quizLevel, consoleErrors, pageErrors };
   console.log(JSON.stringify(result, null, 2));
 
   const ok = customUnrecorded && skip.canvasCount > 0 && skip.svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;
