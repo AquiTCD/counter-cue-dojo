@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Runtime smoke test: drives a real (headless) browser through both first-run paths (skipping the
 // tutorial: Title -> HowTo -> Setup -> a few seconds of play; completing it: every step, then HowTo -> Setup),
-// plus a custom match through to its result and the interruptions of a match and of the drill,
+// plus a custom match through to its result, the interruptions of a match and of the drill, and the
+// drill's refusal of a memory run on a set one choice beats,
 // and fails if the Pixi stage never renders, a path stalls, or the page logs any error. This is
 // the check mise run check can't do on its own (tsc/vitest/vite build never execute in a browser).
 //
@@ -194,6 +195,29 @@ async function drillPausePath() {
   return true;
 }
 
+// A set of habits one choice beats may be drilled as reflexes, but no way leads into a memory run on it.
+async function drillSetPath() {
+  const page = await firstVisit();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await click(page, '戻る');
+  await click(page, '打ち込みドリル');
+  await click(page, '初級（4種）');
+  await click(page, 'ガード');
+  await click(page, '最速暴れ');
+  await click(page, '打ち込み開始');
+  await page.getByRole('tab', { name: '記憶連戦', exact: true }).click();
+  await page.getByText('1つの手で全部取れる組です').waitFor();
+  if (await page.getByRole('button', { name: '打ち込み開始' }).isEnabled()) throw new Error('the blocked set can be started');
+
+  await click(page, 'ガード'); // enough habits again
+  await click(page, '打ち込み開始');
+  await page.getByRole('tab', { name: '型打ち', exact: true }).click();
+  await page.getByRole('tab', { name: '記憶連戦', exact: true }).click();
+  await page.getByRole('tab', { name: '記憶連戦', exact: true, selected: true }).waitFor();
+  return true;
+}
+
 /** Runs one path, naming it when it fails or never ends. */
 async function run(path) {
   let timer;
@@ -216,8 +240,9 @@ try {
   const customUnrecorded = await run(customPath);
   const matchPause = await run(matchPausePath);
   const drillPause = await run(drillPausePath);
+  const drillSet = await run(drillSetPath);
 
-  const result = { url, ...skip, completed, customUnrecorded, matchPause, drillPause, consoleErrors, pageErrors };
+  const result = { url, ...skip, completed, customUnrecorded, matchPause, drillPause, drillSet, consoleErrors, pageErrors };
   console.log(JSON.stringify(result, null, 2));
 
   const ok = customUnrecorded && skip.canvasCount > 0 && skip.svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;

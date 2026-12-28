@@ -68,7 +68,8 @@ export function DrillScreen({
     [levelId, mode, reps, runKey, selectedHabits],
   );
   // A memory run on such a set would be won by holding one button.
-  const blocked = mode === 'memory' && !canDeal(sf6, drill.level, drill.slots);
+  const dealable = canDeal(sf6, drill.level, drill.slots);
+  const blocked = mode === 'memory' && !dealable;
   const clock = useRef(0);
   const paused = useRef(false);
   const [isPaused, setPaused] = useState(false);
@@ -368,6 +369,8 @@ export function DrillScreen({
               uiSound('uiClick');
               setMode('memory');
               setRunKey((k) => k + 1);
+              // The setup says what is missing and refuses to start until it is fixed.
+              if (!dealable) setStage('setup');
             }}
           >
             記憶連戦
