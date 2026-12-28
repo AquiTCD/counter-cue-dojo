@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runtime smoke test: drives a real (headless) browser through both first-run paths (skipping the
 // tutorial: Title -> HowTo -> Setup -> a few seconds of play; completing it: every step, then HowTo -> Setup),
-// plus a custom match through to its result,
+// plus a custom match through to its result and the interruptions of a match and of the drill,
 // and fails if the Pixi stage never renders, a path stalls, or the page logs any error. This is
 // the check mise run check can't do on its own (tsc/vitest/vite build never execute in a browser).
 //
@@ -11,6 +11,11 @@
 import { chromium } from 'playwright-core';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
+
+// Generous, since rendering is slow without a GPU: a healthy run never waits this long.
+const waitMs = 30_000;
+// A page stuck in a loop never answers `evaluate`, which has no timeout of its own.
+const pathLimitMs = 240_000;
 
 const consoleErrors = [];
 const pageErrors = [];
@@ -25,7 +30,7 @@ async function firstVisit() {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
   page.on('pageerror', (err) => pageErrors.push(String(err)));
-  page.setDefaultTimeout(10_000);
+  page.setDefaultTimeout(waitMs);
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.getByText('稽古を始める').click();
   return page;
@@ -109,16 +114,110 @@ async function customPath() {
   await click(page, '30秒');
   await click(page, '始め');
   await click(page, '開始');
-  await page.getByText('カスタム：記録に残りません').waitFor({ timeout: 90_000 });
+  // The match clock runs slower than real time when frames take too long.
+  await page.getByText('カスタム：記録に残りません').waitFor({ timeout: 150_000 });
   return (await page.getByRole('link', { name: 'Xでシェア' }).count()) === 0;
 }
 
-try {
-  const skip = await skipPath();
-  const completed = await completePath();
-  const customUnrecorded = await customPath();
+const landscape = { width: 1000, height: 600 };
+const portrait = { width: 600, height: 1000 };
 
-  const result = { url, ...skip, completed, customUnrecorded, consoleErrors, pageErrors };
+const pausedTitle = (page) => page.getByRole('heading', { name: '一時停止中' });
+// Headless pages never lose focus by themselves.
+const blur = (page) => page.evaluate(() => void window.dispatchEvent(new Event('blur')));
+
+/** Waits until what `selector` shows is no longer `before`: the screen's clock is running. */
+const waitForChange = (page, selector, before) =>
+  page.waitForFunction(([sel, old]) => document.querySelector(sel)?.outerHTML !== old, [selector, before]);
+const markup = (page, selector) => page.locator(selector).evaluate((el) => el.outerHTML);
+
+/** The pause must be up, hold the screen's clock still, and give it back on resume. */
+async function resumeFromPause(page, clockSelector) {
+  await pausedTitle(page).waitFor();
+  const held = await markup(page, clockSelector);
+  await page.waitForTimeout(1500);
+  if ((await markup(page, clockSelector)) !== held) throw new Error(`${clockSelector} moved while paused`);
+  await click(page, '再開する');
+  await pausedTitle(page).waitFor({ state: 'detached' });
+  await waitForChange(page, clockSelector, held);
+}
+
+async function matchPausePath() {
+  const page = await firstVisit();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await click(page, '始め');
+  await click(page, '開始');
+  await waitForChange(page, '.clock-num', await markup(page, '.clock-num'));
+  await blur(page);
+  await resumeFromPause(page, '.clock-num');
+  return true;
+}
+
+async function drillPausePath() {
+  const page = await firstVisit();
+  await click(page, 'スキップ');
+  await click(page, 'わかった');
+  await click(page, '戻る');
+  await click(page, '打ち込みドリル');
+
+  // Started upright, where the turn-your-device screen covers the button but Enter still presses it.
+  await page.setViewportSize(portrait);
+  await page.getByRole('button', { name: '打ち込み開始' }).press('Enter');
+  await pausedTitle(page).waitFor();
+  await page.setViewportSize(landscape);
+  await resumeFromPause(page, '.drill-screen'); // turning back does not resume by itself
+  await page.locator('.drill-result').waitFor(); // unanswered prompts time out, so the drill goes on
+
+  await blur(page);
+  await resumeFromPause(page, '.drill-screen');
+
+  // Each tab starts a new run, which the interruptions must follow.
+  const tab = (name) => page.getByRole('tab', { name, exact: true });
+  const selected = (name) => page.getByRole('tab', { name, exact: true, selected: true }).waitFor();
+  const freshRun = () => page.locator('.drill-stats').getByText('0/20', { exact: true }).waitFor();
+  await tab('記憶連戦').click();
+  await selected('記憶連戦');
+  await freshRun();
+  await blur(page);
+  await pausedTitle(page).waitFor();
+  await click(page, '再開する');
+  await pausedTitle(page).waitFor({ state: 'detached' });
+  await click(page, '開始');
+  await page.locator('.drill-result').waitFor();
+  await tab('型打ち').click();
+  await selected('型打ち');
+  await freshRun();
+  await blur(page);
+  await resumeFromPause(page, '.drill-screen');
+  await page.locator('.drill-result').waitFor();
+  return true;
+}
+
+/** Runs one path, naming it when it fails or never ends. */
+async function run(path) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`still running after ${pathLimitMs / 1000}s`)), pathLimitMs);
+  });
+  try {
+    return await Promise.race([path(), limit]);
+  } catch (cause) {
+    console.error(JSON.stringify({ consoleErrors, pageErrors }, null, 2));
+    throw new Error(`SMOKE TEST FAILED in ${path.name}`, { cause });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+try {
+  const skip = await run(skipPath);
+  const completed = await run(completePath);
+  const customUnrecorded = await run(customPath);
+  const matchPause = await run(matchPausePath);
+  const drillPause = await run(drillPausePath);
+
+  const result = { url, ...skip, completed, customUnrecorded, matchPause, drillPause, consoleErrors, pageErrors };
   console.log(JSON.stringify(result, null, 2));
 
   const ok = customUnrecorded && skip.canvasCount > 0 && skip.svgFallbackCount === 0 && consoleErrors.length === 0 && pageErrors.length === 0;
