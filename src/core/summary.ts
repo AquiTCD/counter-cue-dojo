@@ -19,6 +19,8 @@ export interface Summary {
   readRate: number | null;
   neutralRate: number | null;
   voided: boolean;
+  /** Lost too many exchanges to automatic interruptions to be a record. */
+  interruptedTooOften: boolean;
   official: boolean;
   slots: SlotSummary[];
 }
@@ -30,7 +32,8 @@ export function summarize(match: Match): Summary {
     readRate: readRate(match.decisions),
     neutralRate,
     voided: match.voided,
-    official: !match.voided && neutralRate !== null && neutralRate >= neutralFloor,
+    interruptedTooOften: match.interruptedTooOften,
+    official: !match.voided && !match.interruptedTooOften && neutralRate !== null && neutralRate >= neutralFloor,
     slots: match.slots.map((slot) => {
       const habitId = match.habits[slot.id]!;
       const decisions = match.decisions.filter((d) => d.slotId === slot.id);

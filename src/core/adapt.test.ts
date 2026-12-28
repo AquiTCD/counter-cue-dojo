@@ -115,7 +115,7 @@ describe('scouting is not the player attacking', () => {
   });
 });
 
-test('only a pause by hand during a choice voids the match', () => {
+test('one automatic interruption during a choice costs nothing, a pause by hand voids the match', () => {
   const match = new Match(sf6, { levelId: 'intro', rounds: 1, tempo: 'fast', seed: 1 }, 0);
   let now = untilDecide(match, 0);
   match.interrupt(now);

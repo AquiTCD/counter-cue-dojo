@@ -65,6 +65,7 @@ const summary = (over: Partial<Summary> = {}): Summary => ({
   readRate: 0.5,
   neutralRate: 0.8,
   voided: false,
+  interruptedTooOften: false,
   official: true,
   slots: [],
   ...over,

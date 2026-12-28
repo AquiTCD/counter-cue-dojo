@@ -16,6 +16,7 @@ import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
 import { stageView } from './pixi/stageView';
 import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
+import { interruptedLabel } from './records';
 import { failureReasonLabels, gradeMarks, rivalActionLabels, taskCorrectInputLabels } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 
@@ -327,6 +328,13 @@ export function GameScreen({
   const read = decision?.verdict === 'read';
   const timeLeft = match.roundEndsAt === 0 || phase === 'roundStart' ? match.roundLengthMs : match.roundEndsAt - now;
   const secondsLeft = Math.max(0, Math.ceil(timeLeft / 1000));
+
+  // A custom match is never a record, so it has no standing to lose to interruptions.
+  const pauseWarning = match.voided
+    ? '選択中に停止したため、この試合は無効です'
+    : match.interruptedTooOften && !match.config.custom
+      ? `${interruptedLabel}あったため、この試合は参考記録です`
+      : undefined;
 
   const rawView = stageView(match, visualNow());
   const u = match.upcomingTask;
@@ -738,7 +746,7 @@ export function GameScreen({
         <PauseOverlay
           eyebrow="GAME PAUSED"
           quitLabel="試合をやめる"
-          warning={match.voided ? '選択中に停止したため、この試合は無効です' : undefined}
+          warning={pauseWarning}
           onQuit={onQuit}
           onResume={resume}
         />

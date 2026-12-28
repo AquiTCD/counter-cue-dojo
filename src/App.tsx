@@ -20,7 +20,7 @@ import { customMatch } from './ui/customRules';
 import { DrillScreen } from './ui/DrillScreen';
 import { GameScreen, type MatchRun } from './ui/GameScreen';
 import { QuizScreen } from './ui/QuizScreen';
-import type { JustPlayed } from './ui/records';
+import { unsavedReason, type JustPlayed } from './ui/records';
 import { RecordsScreen } from './ui/RecordsScreen';
 import { HowTo, Result, Setup, Title } from './ui/screens';
 import { TutorialScreen } from './ui/TutorialScreen';
@@ -126,7 +126,7 @@ export function App() {
     const saved = recordMatch(store, { runId, playedAt, config: match.config, packVersion, hintsUsed, summary });
     const condition = matchCondition(match.config, packVersion, hintsUsed);
     const previousBest = saved ? recordBest(store, condition, summary.readRate!) : null;
-    const unsaved = saved ? null : summary.official ? 'noReadRate' : 'unofficial';
+    const unsaved = saved ? null : unsavedReason(summary);
     const levelLabel = sf6.levels.find((l) => l.id === match.config.levelId)?.label ?? match.config.levelId;
     const share = buildShare({ ...summary, levelLabel }, Math.random);
     const justPlayed: JustPlayed = { condition, unsaved };

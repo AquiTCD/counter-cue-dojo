@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { DrillCondition, MatchCondition } from '../storage';
-import { chartX, chartY, conditionLabel, habitTrail, newestFirst, pickCondition, runNotices } from './records';
+import { chartX, chartY, conditionLabel, habitTrail, newestFirst, pickCondition, resultStatus, runNotices, unsavedReason } from './records';
 
 const intro: MatchCondition = { kind: 'match', levelId: 'intro', rounds: 2, tempo: 'slow', packVersion: 3, hints: true };
 const drill: DrillCondition = {
@@ -59,6 +59,28 @@ test('a run that was not saved is not passed off as part of the chart', () => {
     '今回は読み率が出ていないため、推移に含まれません。',
   ]);
   expect(runNotices(run, [], false)).toEqual([unsaved]);
+  expect(runNotices({ condition: intro, unsaved: 'interrupted' }, series, false)).toEqual([
+    '今回は選択中の中断が3回以上あり参考記録になったため、推移に含まれません。',
+  ]);
+});
+
+test('the reason a match was not saved tells interruptions from a pause by hand', () => {
+  const official = { voided: false, interruptedTooOften: false, official: true };
+  expect(unsavedReason(official)).toBe('noReadRate');
+  expect(unsavedReason({ ...official, official: false })).toBe('unofficial');
+  const interrupted = { ...official, official: false, interruptedTooOften: true };
+  expect(unsavedReason(interrupted)).toBe('interrupted');
+  expect(unsavedReason({ ...interrupted, voided: true })).toBe('unofficial');
+});
+
+test('the result says why a match is not a record', () => {
+  const official = { voided: false, interruptedTooOften: false, official: true };
+  expect(resultStatus(official, 0.6)).toEqual({ kind: 'official', text: '自己最高 60%' });
+  const reference = { ...official, official: false };
+  expect(resultStatus(reference, null)).toEqual({ kind: 'ref', text: '参考記録 (差し合い 70% 未満)' });
+  const interrupted = { ...reference, interruptedTooOften: true };
+  expect(resultStatus(interrupted, null)).toEqual({ kind: 'ref', text: '参考記録 (選択中の中断が3回以上)' });
+  expect(resultStatus({ ...interrupted, voided: true }, null)).toEqual({ kind: 'void', text: '無効試合' });
 });
 
 test('another condition shown in place of this one is announced until the player switches', () => {

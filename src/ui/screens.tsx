@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { presetFor } from '../core/presets';
 import type { Summary } from '../core/summary';
-import { neutralFloor } from '../core/summary';
 import { sf6 } from '../packs/sf6';
 import {
   applyPwaUpdate,
@@ -17,7 +16,7 @@ import { play, uiSound } from './audio';
 import { withLevel } from './customRules';
 import { InstallButton } from './InstallButton';
 import { FeedbackLink, PrLink, useOnline } from './links';
-import { habitTrail } from './records';
+import { habitTrail, resultStatus } from './records';
 import { gradeMarks, percent, verdictLabels } from './text';
 
 const labelOf = (list: { id: string; label: string }[], id: string) => list.find((i) => i.id === id)?.label ?? id;
@@ -474,14 +473,9 @@ export function Result(props: {
   const readRate = useCountUp(summary.readRate, !props.revisit, true);
   const neutralRate = useCountUp(summary.neutralRate, !props.revisit);
 
-  const statusText = custom
-    ? 'カスタム：記録に残りません'
-    : summary.voided
-      ? '無効試合'
-      : summary.official
-        ? `自己最高 ${percent(previousBest)}`
-        : `参考記録 (差し合い ${percent(neutralFloor)} 未満)`;
-  const badgeKind = custom ? 'ref' : summary.voided ? 'void' : summary.official ? 'official' : 'ref';
+  const status = custom
+    ? { kind: 'ref', text: 'カスタム：記録に残りません' }
+    : resultStatus(summary, previousBest);
 
   const missedSlot = summary.slots.find((s) => s.firstRead === null && s.decisions.length > 0);
   const readSlot = summary.slots.find((s) => s.firstRead !== null);
@@ -505,8 +499,8 @@ export function Result(props: {
             <span className="result-stat-label">差し合い</span>
             <strong>{percent(neutralRate)}</strong>
           </div>
-          <div className={`result-badge ${badgeKind}`}>
-            {statusText}
+          <div className={`result-badge ${status.kind}`}>
+            {status.text}
           </div>
         </div>
 

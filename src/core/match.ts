@@ -26,6 +26,8 @@ import { briefingHoldMs, optionFor, scoutSlots } from './wakeup';
 
 export const maxOffenseGauge = 2;
 export const offenseEmptyLockMs = 520;
+/** Exchanges a match may lose to automatic interruptions and still count as a record. */
+export const toleratedInterruptions = 2;
 
 export const timing = {
   roundStart: 1500,
@@ -169,6 +171,8 @@ export class Match {
   lastKeisei: { result: 'guard' | 'hit' | 'whiff'; at: number; strength: 'light' | 'heavy' } | null = null;
   /** A voided match keeps playing but never counts as a record. */
   voided = false;
+  /** Exchanges discarded by automatic interruptions (focus lost, page hidden, device upright). */
+  private autoDiscards = 0;
   private events: MatchEvent[] = [{ type: 'roundStart' }];
   private rng: Rng;
   private spacing: Spacing;
@@ -219,6 +223,11 @@ export class Match {
     for (const slot of this.slots) this.history[slot.id] = [this.scout[slot.id]!];
     this.spacing = new Spacing(config.seed ^ (this.round * 0x1000193));
     this.phaseStartedAt = now;
+  }
+
+  /** Such a match keeps playing as a reference record: looking away over and over would buy thinking time too. */
+  get interruptedTooOften(): boolean {
+    return this.autoDiscards > toleratedInterruptions;
   }
 
   drainEvents(): MatchEvent[] {
@@ -467,12 +476,14 @@ export class Match {
    * Drops an interrupt cut short by a pause, so it never counts as seen.
    * Pausing by hand would buy thinking time: while a choice is pending it voids the match,
    * and once the foe's neutral motion shows (the task or its wind-up) it counts as a miss.
+   * An automatic interruption is only counted, and only when it discards an exchange.
    * What the player cannot see yet, or is still committed to, carries on after the pause.
    */
   interrupt(now: number, byHand = false): void {
     this.gate.reset();
     if (this.phase === 'cutIn' || this.phase === 'decide' || this.phase === 'shimmyConfirm') {
       if (byHand) this.voided = true;
+      else this.autoDiscards += 1;
       this.offenseGauge = Math.min(maxOffenseGauge, this.offenseGauge + this.chaseCost);
       this.shimmyPrompt = null;
       this.pendingShimmy = null;

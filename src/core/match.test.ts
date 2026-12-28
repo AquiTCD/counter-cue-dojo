@@ -12,6 +12,7 @@ import {
   keiseiWhiffLockMs,
   taskLimits,
 } from './neutral';
+import { summarize } from './summary';
 import {
   advanceUntil,
   autoplayUntil,
@@ -808,6 +809,46 @@ describe('interrupting', () => {
     until(() => match.phase === 'neutral');
     match.interrupt(now(), true);
     expect(match.offenseGauge).toBe(1);
+  });
+
+  /** Wins a neutral task, takes the free chase and stops in the given phase. */
+  const freeExchange = ({ match, until, now }: ReturnType<typeof start>, phase: 'cutIn' | 'decide' | 'shimmyConfirm') => {
+    until(() => match.task !== null);
+    clearTask(match, now());
+    match.press('offense', now());
+    if (phase !== 'cutIn') until(() => match.phase === 'decide');
+    if (phase === 'shimmyConfirm') {
+      match.habits[match.slot!.id] = 'delayTech';
+      match.press('back', now());
+      match.release('back');
+    }
+    expect(match.phase).toBe(phase);
+  };
+
+  test('the third exchange discarded automatically makes the match a reference record', () => {
+    const run = start();
+    const { match, now } = run;
+    for (const [i, phase] of (['cutIn', 'decide', 'shimmyConfirm'] as const).entries()) {
+      freeExchange(run, phase);
+      match.interrupt(now());
+      match.interrupt(now()); // the blur and the hidden page are one interruption
+      expect(match.interruptedTooOften).toBe(i === 2);
+    }
+    expect(match.voided).toBe(false);
+    expect(summarize(match)).toMatchObject({ neutralRate: 1, voided: false, interruptedTooOften: true, official: false });
+  });
+
+  test('automatic interruptions in neutral and pauses by hand are not counted as discarded exchanges', () => {
+    const run = start();
+    const { match, until, now } = run;
+    for (let i = 0; i < 3; i += 1) {
+      until(() => match.task !== null);
+      match.interrupt(now());
+      freeExchange(run, 'decide');
+      match.interrupt(now(), true);
+    }
+    expect(match.interruptedTooOften).toBe(false);
+    expect(match.voided).toBe(true);
   });
 
   test('a free chase cut short refunds nothing', () => {
