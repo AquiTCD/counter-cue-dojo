@@ -67,6 +67,8 @@ const summary = (over: Partial<Summary> = {}): Summary => ({
   voided: false,
   interruptedTooOften: false,
   official: true,
+  foresights: 0,
+  score: 0,
   slots: [],
   ...over,
 });

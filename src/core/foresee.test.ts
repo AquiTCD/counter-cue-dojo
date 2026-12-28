@@ -12,6 +12,7 @@ import {
   judge,
   readRate,
   remember,
+  soundAttempt,
   switchChance,
   switchTargets,
   switchWeights,
@@ -340,6 +341,30 @@ describe('foresight counts as a success', () => {
     expect(readRate([{ verdict: 'foresee', informed: true }, { verdict: 'miss', informed: true }])).toBe(0.5);
   });
 
+  test('and one that did not come is left out of it, but only if it was likely', () => {
+    const attempt = (id: string, wins: Observed[], option: OptionId, habit = 'guard') =>
+      soundAttempt(sf6, level(id), [stated('guard'), ...wins], option, judge(sf6, level(id), [stated('guard'), ...wins], habit, option));
+    // Middle switches at 35% after one throw and 70% after two.
+    expect(attempt('middle', [thrown], 'shimmy')).toBe(false);
+    expect(attempt('middle', [thrown, thrown], 'shimmy')).toBe(true);
+    // Expert holds on at 47%, then jumps at 77%; a strike shown lately keeps it down.
+    expect(attempt('expert', [thrown], 'meaty')).toBe(false);
+    expect(attempt('expert', [thrown, thrown], 'meaty')).toBe(true);
+    expect(attempt('expert', [{ option: 'meaty', observation: 'blocked' }, thrown, thrown], 'meaty')).toBe(false);
+    // Neither the same option again, nor one that could lose, nor one no switch loses to.
+    expect(attempt('expert', [thrown, thrown], 'throw')).toBe(false);
+    expect(attempt('expert', [thrown, thrown], 'delayed')).toBe(false);
+    expect(attempt('expert', [], 'meaty')).toBe(false);
+    // Landing it is a success like any other.
+    expect(attempt('expert', [thrown, thrown], 'meaty', 'fastJump')).toBe(false);
+
+    const read = { verdict: 'read', informed: true } as const;
+    const unmet = { verdict: 'probe', informed: true, unmetForesight: true } as const;
+    expect(readRate([read, unmet])).toBe(1);
+    expect(readRate([read, { ...unmet, unmetForesight: undefined }])).toBe(0.5);
+    expect(readRate([unmet])).toBeNull();
+  });
+
   const tap = (match: Match, control: Control, now: number) => {
     match.press(control, now);
     match.release(control);
@@ -365,6 +390,27 @@ describe('foresight counts as a success', () => {
     expect(summarize(match).slots.find((s) => s.slotId === 'A')!.firstRead).toBe(2);
     expect(match.slotStatus('A')).toBe('read');
     expect(face('fastJump', 'light')).toEqual({ verdict: 'read', points: 300, gauge: 1 });
+  });
+
+  test('in the summary, which leaves a likely attempt that did not come out of the rate', () => {
+    const match = new Match(sf6, { levelId: 'expert', rounds: 2, tempo: 'fast', seed: 3 }, 0);
+    let now = 0;
+    const face = (habit: string, control: Control) => {
+      now = untilDecide(match, now + 20);
+      expect(match.slot!.id).toBe('A');
+      match.habits.A = habit;
+      tap(match, control, now);
+      return match.lastDecision()!;
+    };
+    (match as unknown as { history: Record<string, Observed[]> }).history.A = [stated('guard')];
+    expect(face('guard', 'throw').verdict).toBe('read');
+    expect(face('guard', 'throw').verdict).toBe('read');
+    expect(face('guard', 'light')).toMatchObject({ verdict: 'probe', unmetForesight: true });
+    expect(summarize(match)).toMatchObject({ readRate: 1, foresights: 0, score: match.score });
+    expect(face('guard', 'throw').verdict).toBe('read');
+    expect(face('fastJump', 'light')).toMatchObject({ verdict: 'foresee' });
+    expect(match.lastDecision()!.unmetForesight).toBeUndefined();
+    expect(summarize(match)).toMatchObject({ readRate: 1, foresights: 1, score: match.score });
   });
 
   test('but a whiff left unpunished is no success to foresee from', () => {

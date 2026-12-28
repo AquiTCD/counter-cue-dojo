@@ -1,5 +1,5 @@
 import { InputGate, type Control } from '../input/gate';
-import { adaptedHabit, advise, cellOf, isRead, judge, remember, type Observed, type Verdict } from './judge';
+import { adaptedHabit, advise, cellOf, isRead, judge, remember, soundAttempt, type Observed, type Verdict } from './judge';
 import {
   answerTask,
   canKeisei,
@@ -104,6 +104,8 @@ export interface Decision {
   /** 1 for the first time this slot appears. */
   appearance: number;
   sinceLastMs: number | null;
+  /** A sound attempt at foresight that did not come; left out of the read rate. */
+  unmetForesight?: boolean;
   shimmyFailed?: 'wrongButton' | 'late';
   shimmyConfirmed?: boolean;
 }
@@ -851,6 +853,7 @@ export class Match {
     punished = true,
   ): void {
     if (option && cell) {
+      if (soundAttempt(this.pack, this.level, history, option, decision.verdict)) decision.unmetForesight = true;
       const next = remember(this.pack, this.level, history, {
         option,
         observation: cell.observation,

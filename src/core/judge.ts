@@ -248,9 +248,46 @@ export function judge(
   return worn ? 'repeat' : 'probe';
 }
 
-/** Read rate: justified choices over every decision made after something was seen. */
-export function readRate(decisions: readonly { verdict: Verdict; informed: boolean }[]): number | null {
-  const judged = decisions.filter((d) => d.informed);
+/**
+ * How likely `option` is, on what the player has seen, to beat a switch right after a success.
+ * Zero when nothing was just won, or for the option that won, which expects no switch.
+ */
+export function foresightOdds(pack: Pack, level: Level, history: readonly Observed[], option: OptionId): number {
+  if (switchTargets(pack, level, history).length === 0) return 0;
+  const last = history[history.length - 1]!.option;
+  if (option === last) return 0;
+  const beaten = candidates(pack, level, history);
+  return beaten.reduce((sum, habit) => {
+    const weights = Object.entries(switchWeights(pack, level, habit, last, streak(history, last)));
+    const total = (list: typeof weights) => list.reduce((all, [, weight]) => all + weight, 0);
+    if (weights.length === 0) return sum;
+    const share = total(weights.filter(([to]) => wins(pack, to, option))) / total(weights);
+    return sum + (switchChance(pack, level, habit, history) * share) / beaten.length;
+  }, 0);
+}
+
+/**
+ * Whether a choice was an attempt at foresight that did not come, could not lose, and was at least as
+ * likely as not to land. Anything less likely is a guess, and stays in the read rate.
+ */
+export function soundAttempt(
+  pack: Pack,
+  level: Level,
+  history: readonly Observed[],
+  option: OptionId,
+  verdict: Verdict,
+): boolean {
+  return verdict === 'probe' && foresightOdds(pack, level, history, option) >= 0.5;
+}
+
+/**
+ * Read rate: justified choices over every decision made after something was seen,
+ * leaving out sound attempts at foresight that did not come.
+ */
+export function readRate(
+  decisions: readonly { verdict: Verdict; informed: boolean; unmetForesight?: boolean }[],
+): number | null {
+  const judged = decisions.filter((d) => d.informed && !d.unmetForesight);
   if (judged.length === 0) return null;
   return judged.filter((d) => isSuccess(d.verdict)).length / judged.length;
 }

@@ -2175,7 +2175,7 @@ button {
 .result-hero {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   padding: 5px 18px;
   border-radius: 5px;
   background: linear-gradient(90deg, #140e09 0%, #2b1f15 50%, #140e09 100%);
@@ -2198,6 +2198,7 @@ button {
 }
 
 .result-stat-label {
+  white-space: nowrap;
   font-size: 12.5px;
   color: var(--washi-muted);
 }
@@ -2230,13 +2231,41 @@ button {
   background: linear-gradient(180deg, transparent, rgb(232 184 75 / 60%), transparent);
 }
 
+/* Beside the rates, never as loud: what counts is how well the choices were made. */
+.result-extra {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.result-extra > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.result-extra dt {
+  color: var(--washi-muted);
+}
+
+.result-extra dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--washi-text);
+}
+
 .result-badge {
   margin-left: auto;
   padding: 4px 12px;
   border-radius: 4px;
   font-size: 11.5px;
   font-weight: 800;
-  white-space: nowrap;
+  /* The longest reason takes two lines rather than squeezing the figures. */
+  text-align: center;
+  text-wrap: balance;
   border: 1px solid var(--gold);
   background: rgb(232 184 75 / 14%);
   color: var(--gold-bright);

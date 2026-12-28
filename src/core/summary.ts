@@ -22,6 +22,9 @@ export interface Summary {
   /** Lost too many exchanges to automatic interruptions to be a record. */
   interruptedTooOften: boolean;
   official: boolean;
+  /** Switches foreseen and beaten. */
+  foresights: number;
+  score: number;
   slots: SlotSummary[];
 }
 
@@ -34,6 +37,8 @@ export function summarize(match: Match): Summary {
     voided: match.voided,
     interruptedTooOften: match.interruptedTooOften,
     official: !match.voided && !match.interruptedTooOften && neutralRate !== null && neutralRate >= neutralFloor,
+    foresights: match.decisions.filter((d) => d.verdict === 'foresee').length,
+    score: match.score,
     slots: match.slots.map((slot) => {
       const habitId = match.habits[slot.id]!;
       const decisions = match.decisions.filter((d) => d.slotId === slot.id);

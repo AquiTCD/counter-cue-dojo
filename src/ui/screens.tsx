@@ -499,6 +499,16 @@ export function Result(props: {
             <span className="result-stat-label">差し合い</span>
             <strong>{percent(neutralRate)}</strong>
           </div>
+          <dl className="result-extra">
+            <div>
+              <dt>先読み成功回数</dt>
+              <dd>{summary.foresights}回</dd>
+            </div>
+            <div>
+              <dt>得点</dt>
+              <dd>{summary.score.toLocaleString('en-US')}</dd>
+            </div>
+          </dl>
           <div className={`result-badge ${status.kind}`}>
             {status.text}
           </div>
