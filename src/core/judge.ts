@@ -140,7 +140,10 @@ export function switchWeights(
   const rule = ruleFor(pack, level, habitId, option);
   if (!rule) return {};
   const targets = { ...rule.to, ...(rule.worn && successes >= rule.worn.after ? rule.worn.to : {}) };
-  return Object.fromEntries(Object.entries(targets).filter(([id]) => id in level.habitWeights));
+  const held = (from: Record<string, number>) =>
+    Object.fromEntries(Object.entries(from).filter(([id]) => id in level.habitWeights));
+  const found = held(targets);
+  return Object.keys(found).length > 0 ? found : held(rule.otherwise ?? {});
 }
 
 /** What the player can expect a switch to, if the last choice in the slot beat the opponent. */

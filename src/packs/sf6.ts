@@ -33,7 +33,13 @@ export const sf6: Pack = {
     { option: 'delayed', from: ['delayTech', 'fuzzyMash'], to: { mash: 1, reversal: 1, guard: 1 } },
     { option: 'delayed', from: ['fuzzyJump'], to: { guard: 1, parry: 1 } },
     { option: 'meaty', from: ['mash'], to: { guard: 1, reversal: 1, parry: 1 } },
-    { option: 'meaty', from: ['fastJump'], to: { guard: 2, parry: 1 } },
+    {
+      option: 'meaty',
+      from: ['fastJump'],
+      to: { guard: 2, parry: 1 },
+      // Custom practice can leave out both.
+      otherwise: { delayTech: 1, fuzzyMash: 1, fuzzyJump: 1, reversal: 1 },
+    },
   ],
   options: [
     { id: 'meaty', label: '重ね打撃' },

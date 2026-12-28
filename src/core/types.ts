@@ -74,6 +74,8 @@ export interface Adaptation {
   from: string[];
   /** Target habits by relative likelihood (filtered to habits present in the current level). */
   to: Record<string, number>;
+  /** Targets for a set of habits that holds none of `to`, so the habit still has a way out. */
+  otherwise?: Record<string, number>;
   /** The rule holds only on levels with this habit. */
   needs?: string;
   /** Further targets, only once the option has won this many times in a row. */
