@@ -13,7 +13,6 @@ import {
 import { type Share } from '../share';
 import { type AttackControl, type ButtonLayout, type ButtonPosition, type Settings } from '../storage';
 import { play, uiSound } from './audio';
-import { withLevel } from './customRules';
 import { InstallButton } from './InstallButton';
 import { FeedbackLink, PrLink, useOnline } from './links';
 import { habitTrail, resultStatus } from './records';
@@ -393,7 +392,7 @@ export function Setup(props: {
               name="レベル"
               value={settings.levelId}
               options={sf6.levels.map((l) => [l.id, l.label])}
-              onChange={(levelId) => onChange(withLevel(settings, levelId))}
+              onChange={(levelId) => onChange({ ...settings, levelId })}
             />
             <p className="level-assist-note" role="note">
               {settings.levelId === 'intro'
@@ -463,6 +462,7 @@ export function Result(props: {
   custom: boolean;
   /** Coming back from another screen: show the figures without counting them up again. */
   revisit: boolean;
+  /** Plays again, or for a custom match goes back to its screen: only that one starts them. */
   onAgain: () => void;
   onTitle: () => void;
   onRecords: () => void;
@@ -612,7 +612,7 @@ export function Result(props: {
                 props.onAgain();
               }}
             >
-              もう一度
+              {custom ? 'カスタム設定へ' : 'もう一度'}
             </button>
           </div>
         </div>

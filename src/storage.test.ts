@@ -25,8 +25,8 @@ function memory(initial: Record<string, string> = {}): Store {
 
 test('settings survive a round trip and broken data falls back', () => {
   const store = memory();
-  saveSettings(store, { ...defaultSettings, rounds: 3 });
-  expect(loadSettings(store).rounds).toBe(3);
+  saveSettings(store, { ...defaultSettings, levelId: 'expert' });
+  expect(loadSettings(store).levelId).toBe('expert');
   expect(loadSettings(memory({ 'ccd.v1.settings': '{oops' }))).toEqual(defaultSettings);
 });
 
@@ -314,16 +314,18 @@ test('a storage that refuses the deletion is reported', () => {
   expect(deleteAllData({ length: 1, key: () => 'ccd.v1.settings', removeItem })).toBe(false);
 });
 
-test('custom rules default to none and survive a round trip', () => {
-  expect(loadSettings(memory()).customRules).toBeNull();
+test('the custom screen keeps its own choices, which leave the normal setup alone', () => {
+  expect(loadSettings(memory()).custom).toBeNull();
   const store = memory();
-  saveSettings(store, { ...defaultSettings, customRules });
-  expect(loadSettings(store).customRules).toEqual(customRules);
+  const custom = { levelId: 'expert', rounds: 3, tempo: 'fast' as const, rules: customRules };
+  saveSettings(store, { ...defaultSettings, custom });
+  expect(loadSettings(store)).toEqual({ ...defaultSettings, custom });
 });
 
 test('broken custom rules are cleaned or dropped', () => {
   const load = (value: unknown) =>
-    loadSettings(memory({ 'ccd.v1.settings': JSON.stringify({ customRules: value, layoutVersion: 2 }) })).customRules;
+    loadSettings(memory({ 'ccd.v1.settings': JSON.stringify({ custom: { levelId: 'intro', rounds: 2, tempo: 'slow', rules: value } }) }))
+      .custom?.rules;
   expect(load({ roundMs: 30_000, habits: ['x', 'guard', 'guard'], taskKinds: ['rush', 'fly'] })).toEqual({
     roundMs: 30_000,
     habits: ['guard'],
@@ -343,9 +345,9 @@ test('broken custom rules are cleaned or dropped', () => {
   }
 });
 
-test('broken rounds and tempo fall back to the defaults', () => {
-  const store = memory({ 'ccd.v1.settings': JSON.stringify({ rounds: 9, tempo: 'warp' }) });
-  expect(loadSettings(store)).toMatchObject({ rounds: defaultSettings.rounds, tempo: defaultSettings.tempo });
+test.each([{ rounds: 9 }, { tempo: 'warp' }, { levelId: 'nope' }])('bad custom choices are dropped: %j', (bad) => {
+  const custom = { levelId: 'intro', rounds: 2, tempo: 'slow', rules: null, ...bad };
+  expect(loadSettings(memory({ 'ccd.v1.settings': JSON.stringify({ custom }) })).custom).toBeNull();
 });
 
 test.each([
@@ -359,9 +361,9 @@ test.each([
   ['buttonLayout', { tl: 'light', tr: 'heavy', bl: 'throw', br: 'jump' }],
 ] as const)('a bad stored %s (%j) falls back to the default', (key, value) => {
   for (const layoutVersion of [undefined, 2]) {
-    const store = memory({ 'ccd.v1.settings': JSON.stringify({ rounds: 3, layoutVersion, [key]: value }) });
+    const store = memory({ 'ccd.v1.settings': JSON.stringify({ sound: false, layoutVersion, [key]: value }) });
     const loaded = loadSettings(store);
     expect(loaded[key]).toEqual(defaultSettings[key]);
-    expect(loaded.rounds).toBe(3);
+    expect(loaded.sound).toBe(false);
   }
 });

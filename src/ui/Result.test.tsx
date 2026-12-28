@@ -54,4 +54,11 @@ describe('Result', () => {
     }
     expect(render({ foresights: 0 })).toMatch(/先読み成功回数<\/dt><dd>0回/);
   });
+
+  it('offers a rematch, or the custom screen after a custom match', () => {
+    expect(render()).toContain('もう一度');
+    const custom = render({}, { custom: true });
+    expect(custom).toContain('カスタム設定へ');
+    expect(custom).not.toContain('もう一度');
+  });
 });

@@ -25,10 +25,17 @@ export type ButtonLayout = Record<ButtonPosition, AttackControl>;
 const legacyDefaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'offense', bl: 'throw', br: 'heavy' };
 export const defaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' };
 
-export interface Settings {
+/** The custom screen's own choices, apart from the normal setup's. */
+export interface CustomSettings {
   levelId: string;
   rounds: number;
   tempo: Tempo;
+  /** Null follows the base level. */
+  rules: CustomRules | null;
+}
+
+export interface Settings {
+  levelId: string;
   sound: boolean;
   hints: boolean;
   seenHowTo: boolean;
@@ -37,14 +44,12 @@ export interface Settings {
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
   layoutVersion: number;
-  /** The custom practice screen's choices; null follows the selected level. */
-  customRules: CustomRules | null;
+  /** Null until something is chosen on the custom screen. */
+  custom: CustomSettings | null;
 }
 
 export const defaultSettings: Settings = {
   levelId: 'intro',
-  rounds: 2,
-  tempo: 'slow',
   sound: true,
   hints: true,
   seenHowTo: false,
@@ -52,7 +57,7 @@ export const defaultSettings: Settings = {
   controlScheme: 'lever',
   buttonLayout: defaultButtonLayout,
   layoutVersion: currentLayoutVersion,
-  customRules: null,
+  custom: null,
 };
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -108,6 +113,13 @@ function cleanCustomRules(value: unknown): CustomRules | null {
     : null;
 }
 
+function cleanCustom(value: unknown): CustomSettings | null {
+  if (!isObject(value)) return null;
+  const { levelId, rounds, tempo, rules } = value as unknown as CustomSettings;
+  if (!isKnownLevel(levelId) || ![1, 2, 3].includes(rounds) || (tempo !== 'slow' && tempo !== 'fast')) return null;
+  return { levelId, rounds, tempo, rules: cleanCustomRules(rules) };
+}
+
 export function loadSettings(store: Store): Settings {
   const saved = read<Partial<Settings>>(store, 'settings', {}, isObject);
   const merged: Settings = { ...defaultSettings, ...saved };
@@ -117,14 +129,12 @@ export function loadSettings(store: Store): Settings {
     }
     merged.layoutVersion = currentLayoutVersion;
   }
-  if (![1, 2, 3].includes(merged.rounds)) merged.rounds = defaultSettings.rounds;
-  if (merged.tempo !== 'slow' && merged.tempo !== 'fast') merged.tempo = defaultSettings.tempo;
   if (!isKnownLevel(merged.levelId)) merged.levelId = defaultSettings.levelId;
   if (merged.controlScheme !== 'lever' && merged.controlScheme !== 'stick') {
     merged.controlScheme = defaultSettings.controlScheme;
   }
   if (!isButtonLayout(merged.buttonLayout)) merged.buttonLayout = { ...defaultButtonLayout };
-  merged.customRules = cleanCustomRules(merged.customRules);
+  merged.custom = cleanCustom(merged.custom);
   return merged;
 }
 

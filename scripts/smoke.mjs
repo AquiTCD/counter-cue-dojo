@@ -105,19 +105,30 @@ async function completePath() {
   return true;
 }
 
-// A custom match runs to its result, which says it is not recorded and offers no share.
+// A custom match runs to its result, which says it is not recorded, offers no share and leads back to the
+// custom screen. What was chosen there stays there.
 async function customPath() {
   const page = await firstVisit();
   await click(page, 'スキップ');
   await click(page, 'わかった');
   await click(page, 'カスタム');
+  await click(page, '達人');
   await click(page, '1本');
   await click(page, '30秒');
   await click(page, '始め');
   await click(page, '開始');
   // The match clock runs slower than real time when frames take too long.
   await page.getByText('カスタム：記録に残りません').waitFor({ timeout: 150_000 });
-  return (await page.getByRole('link', { name: 'Xでシェア' }).count()) === 0;
+  const shares = await page.getByRole('link', { name: 'Xでシェア' }).count();
+  const pressed = (name) => page.getByRole('button', { name, exact: true, pressed: true }).waitFor();
+  await click(page, 'カスタム設定へ');
+  await page.getByRole('heading', { name: 'カスタム稽古' }).waitFor();
+  await pressed('達人');
+  await pressed('30秒');
+  await click(page, '戻る');
+  await page.getByRole('heading', { name: '稽古の設定' }).waitFor();
+  await pressed('初級');
+  return shares === 0;
 }
 
 // Deleting the data takes the settings and the seen marks too: the next start offers the tutorial again.
