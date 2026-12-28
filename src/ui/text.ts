@@ -1,4 +1,5 @@
 import type { Verdict } from '../core/judge';
+import type { DrillRecord } from '../core/drill';
 import type { MissReason } from '../core/match';
 import type { Grade, OptionId } from '../core/types';
 
@@ -14,6 +15,15 @@ export const verdictLabels: Record<Verdict, string> = {
   miss: '見落とし',
   timeout: '時間切れ',
 };
+
+/** What the drill says about an answer, beside the mark of how the exchange went. */
+export function drillBadge(record: Pick<DrillRecord, 'verdict' | 'grade' | 'correct' | 'shimmyFailed'>): string {
+  if (record.shimmyFailed) return '確反ミス';
+  if (record.verdict === 'timeout') return verdictLabels.timeout;
+  if (record.verdict === 'safe' && record.grade === 'loss') return '判断は妥当・相手が変化';
+  if (!record.correct) return '最適逃し';
+  return record.verdict === 'foresee' ? verdictLabels.foresee : '正解！';
+}
 
 export const percent = (rate: number | null): string => (rate === null ? '―' : `${Math.round(rate * 100)}%`);
 

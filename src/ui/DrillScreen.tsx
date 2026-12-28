@@ -14,7 +14,7 @@ import { PauseOverlay } from './PauseOverlay';
 import { Stage } from './pixi/FighterSprite';
 import { drillStageView } from './pixi/stageView';
 import { useGameLoop, useInterruption, usePadKeys, useStageJuice } from './playHooks';
-import { gradeMarks, percent, verdictLabels } from './text';
+import { drillBadge, gradeMarks, percent } from './text';
 import { ShimmyConfirmBar } from './ShimmyConfirmBar';
 
 const slotStanceLabels: Record<string, string> = { A: 'DOWN・起き攻め', B: '立ちガード有利' };
@@ -476,15 +476,6 @@ export function DrillScreen({
       {/* Result Editorial Matchup Card — always shows opponent text & coach on miss in Drill */}
       {phase === 'result' && record && (() => {
         const effectiveGrade = record.shimmyFailed || record.verdict === 'timeout' ? 'loss' : record.grade;
-        const subBadge = record.shimmyFailed
-          ? '確反ミス'
-          : record.verdict === 'timeout'
-            ? '時間切れ'
-            : record.correct
-              ? record.verdict === 'foresee'
-                ? verdictLabels.foresee
-                : '正解！'
-              : '最適逃し';
         const bestLabels = bestOptions(sf6, drill.level, record.habitId).map(optionLabel).join('・');
         return (
           <div className="result-editorial drill-result" role="status" key={record.index}>
@@ -493,7 +484,7 @@ export function DrillScreen({
               <span className="grade-symbol">{gradeMarks[effectiveGrade]}</span>
             </div>
             <div className="drill-result-meta">
-              <span className={`grade-sub-badge grade-${effectiveGrade}`}>{subBadge}</span>
+              <span className={`grade-sub-badge grade-${effectiveGrade}`}>{drillBadge(record)}</span>
               {record.reactionMs !== null && <span className="drill-speed-badge">{formatSec(record.reactionMs)}</span>}
             </div>
             {record.shimmyFailed && (

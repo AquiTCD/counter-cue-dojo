@@ -378,7 +378,8 @@ export class Drill {
 
     const history = this.slotHistory(this.slot.id);
     const verdict: Verdict = option ? judge(this.pack, this.level, history, this.habitId, option) : 'timeout';
-    const correct = isSuccess(verdict);
+    // Sound on what was known, but the opponent had switched and won: no mistake, and no success either.
+    const correct = isSuccess(verdict) && cell?.grade !== 'loss';
     this.finalizeRecord(
       {
         index: this.records.length,

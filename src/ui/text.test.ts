@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { rivalAction } from './text';
+import { drillBadge, rivalAction } from './text';
 
 const seen = sf6.habits.flatMap((habit) =>
   sf6.options.map(({ id: option }) => ({ habit, option, ...sf6.matrix[habit.id]![option] })),
@@ -25,4 +25,15 @@ test('a caption never names a habit the opponent does not have', () => {
     const named = sf6.habits.find((h) => h.label === short && h.id !== 'guard');
     if (named) expect(named.label, `${habit.id} x ${option}`).toBe(habit.label);
   }
+});
+
+test('the drill badge never calls a loss correct', () => {
+  const record = { verdict: 'read', grade: 'big', correct: true } as const;
+  expect(drillBadge(record)).toBe('正解！');
+  expect(drillBadge({ ...record, verdict: 'foresee' })).toBe('先読み！');
+  expect(drillBadge({ verdict: 'safe', grade: 'none', correct: true })).toBe('正解！');
+  expect(drillBadge({ verdict: 'safe', grade: 'loss', correct: false })).toBe('判断は妥当・相手が変化');
+  expect(drillBadge({ verdict: 'miss', grade: 'loss', correct: false })).toBe('最適逃し');
+  expect(drillBadge({ verdict: 'timeout', grade: 'loss', correct: false })).toBe('時間切れ');
+  expect(drillBadge({ verdict: 'miss', grade: 'loss', correct: false, shimmyFailed: 'late' })).toBe('確反ミス');
 });

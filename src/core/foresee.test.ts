@@ -347,6 +347,19 @@ describe('foresight counts as a success', () => {
   });
 });
 
+test('the memory drill does not count a sound choice that lost to a switch as correct', () => {
+  const drill = new Drill(sf6, 'expert', 'memory', 3, 0, 20);
+  drill.begin(0);
+  const { history } = drill as unknown as { history: Record<string, Observed[]> };
+  history[drill.slot.id] = [stated('mash'), { option: 'meaty', observation: cellOf(sf6, 'mash', 'meaty').observation }];
+  drill.habitId = 'reversal';
+  drill.streak = 4;
+  drill.press('light', 300);
+  expect(drill.lastRecord()).toMatchObject({ verdict: 'safe', grade: 'loss', correct: false });
+  expect(drill.streak).toBe(0);
+  expect(drill.summarize().correctCount).toBe(0);
+});
+
 test('right after a success the candidates are what it beat, and the switch targets stand apart', () => {
   for (const l of sf6.levels) {
     for (const [habit, option] of pairs) {
