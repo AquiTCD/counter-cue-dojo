@@ -55,6 +55,12 @@ describe('Result', () => {
     expect(render({ foresights: 0 })).toMatch(/先読み成功回数<\/dt><dd>0回/);
   });
 
+  it('shares through a button, as content blockers hide links to the post page', () => {
+    const html = render({}, { share: { text: 't', url: 'https://x.com/intent/tweet?text=t' } });
+    expect(html).toMatch(/<button[^>]*aria-label="Xでシェア"/);
+    expect(html).not.toContain('x.com/intent');
+  });
+
   it('offers a rematch, or the custom screen after a custom match', () => {
     expect(render()).toContain('もう一度');
     const custom = render({}, { custom: true });

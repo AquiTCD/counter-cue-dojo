@@ -587,15 +587,14 @@ export function Result(props: {
                 推移を見る
               </button>
             )}
+            {/* Not a link: content blockers hide links to X's post page, and the button with them. */}
             {share && online && (
-              <a
+              <button
                 className="button share-button"
-                href={share.url}
-                target="_blank"
-                rel="noopener"
                 aria-label="Xでシェア"
                 onClick={() => {
                   uiSound('uiClick');
+                  window.open(share.url, '_blank', 'noopener');
                 }}
               >
                 {/* Drawn, not typed: the bundled fonts have no X-logo glyph. */}
@@ -603,7 +602,7 @@ export function Result(props: {
                   <path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.9 2h6.4l4.4 5.9zm-1.1 18h1.7L8.4 3.9H6.5z" />
                 </svg>
                 シェア
-              </a>
+              </button>
             )}
             <button
               className="button primary large"
