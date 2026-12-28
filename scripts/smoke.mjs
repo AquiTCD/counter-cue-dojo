@@ -119,7 +119,7 @@ async function customPath() {
   await click(page, '開始');
   // The match clock runs slower than real time when frames take too long.
   await page.getByText('カスタム：記録に残りません').waitFor({ timeout: 150_000 });
-  const shares = await page.getByRole('link', { name: 'Xでシェア' }).count();
+  const shares = await page.getByRole('button', { name: 'Xでシェア' }).count();
   const pressed = (name) => page.getByRole('button', { name, exact: true, pressed: true }).waitFor();
   await click(page, 'カスタム設定へ');
   await page.getByRole('heading', { name: 'カスタム稽古' }).waitFor();
