@@ -401,13 +401,14 @@ roundStart
 
 | パス | 責務 |
 | --- | --- |
-| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `shimmy`, `presets`, `summary`, `types`, `testSupport`, `balance.sim.test`） |
+| `src/core/` | DOM・Pixi 非依存の純粋ゲームロジックと単体テスト（`match`, `drill`, `quiz`, `tutorial`, `judge`, `neutral`, `spacing`, `scheduler`, `wakeup`, `shimmy`, `presets`, `summary`, `types`, `testSupport`, `balance.sim.test`） |
 | `src/input/` | 押しっぱなし無効化付き入力ゲート（`gate.ts`） |
 | `src/packs/` | タイトル別読み合いパック（現行: `sf6.ts`） |
 | `src/main.tsx`, `src/App.tsx` | 起動、画面遷移（`View`）と全体レイアウト |
 | `src/ui/` 画面 | `screens`（タイトル・遊び方・設定・結果）, `CustomScreen`, `GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `RecordsScreen`, `AboutScreen` |
-| `src/ui/` 部品 | `AttackPad`, `VirtualStick`, `ShimmyConfirmBar`, `QuizTable`, `InstallButton`, `UpdateToast`, `links`, `Fighter`（SVG の代替表示） |
-| `src/ui/` 音声・文言・画面用の純粋関数 | `audio`, `feedback`, `scenes`, `text`, `quizText`, `tutorialText`, `tutorialStage`, `customRules`, `records`, `keyboard` |
+| `src/ui/` 部品 | `ControlPad`, `AttackPad`, `VirtualStick`, `exchange`（読み合いの表示）, `ShimmyConfirmBar`, `PauseOverlay`, `QuizTable`, `InstallButton`, `UpdateToast`, `links`, `Fighter`（SVG の代替表示） |
+| `src/ui/playHooks.ts` | プレイ画面で共有するフック（ゲームループ、キー入力、中断の検知、ステージ演出） |
+| `src/ui/` 音声・文言・画面用の純粋ロジック | `audio`, `feedback`, `juice`, `exchangeFaces`, `scenes`, `text`, `quizText`, `tutorialText`, `tutorialStage`, `customRules`, `records`, `keyboard` |
 | `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`）。`pokeReach.test.ts` は絵と判定のリーチの一致を検査 |
 | `src/styles.css` | 全画面のスタイル |
 | `src/storage.ts` | `localStorage` 永続化・マイグレーション |
@@ -416,7 +417,7 @@ roundStart
 | `src/install.ts` | ホーム画面への追加 |
 | `src/pwaUpdate.ts` | Service Worker 更新監視・適用ストア |
 | `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、フォント `fonts/`、PWAアイコン、リンクカード `ogp.png` |
-| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路、カスタム稽古の結果まで） |
+| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路、カスタム稽古の結果まで、実戦とドリルの中断・再開、ドリルのモード切り替え） |
 | `scripts/offline-check.mjs` | 初回表示の後に通信を切り、再読み込みで画面と3フォントが出ることの検証 |
 | `scripts/subset-fonts.mjs`, `scripts/make-ogp.mjs` | 和文フォントのサブセット生成、`ogp.png` の生成 |
 | `docs/licenses.md` | 同梱素材の利用条件 |
