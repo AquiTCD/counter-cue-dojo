@@ -151,7 +151,7 @@ roundStart
   - 制限時間内の正解で確反成立（`PUNISH`、適応判定を実行）。誤ボタン・時間切れは `miss`（`Match` では `grade: 'none'`、`Drill` では `grade: 'loss'` / `timeout` として `shimmyFailed` を記録し、適応判定はスキップ）。
 - **操作デバイス**:
   - 移動: レバーレス（`lever`、離散4方向ボタン） / 仮想スティック（`stick`、8方向45°セクタ、`deadZone = 10px`、`src/ui/VirtualStick.tsx`）
-  - 攻撃ボタン配置入替: 既定 `{ tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' }`（`layoutVersion: 2`、旧配置からの自動移行あり）
+  - 攻撃ボタン配置入替: 既定 `{ tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' }`
   - キーボード対応（`src/ui/keyboard.ts`）: `W`/`A`/`S`/`D`（移動）、`U`/`I`/`J`/`K`（攻撃。画面の左上・右上・左下・右下に対応し、配置を変えるとキーも追従する。初期配置では弱・強・投・追）。マウスのある端末か、キーを一度使った端末では、ボタンにキー名を表示する
 
 ### 3.6 SF6 8手癖マトリクス（`src/packs/sf6.ts` v6）
@@ -394,16 +394,17 @@ roundStart
 - `localStorage` キープレフィックス: `ccd.v1.`（`settings`, `bestsByCondition`, `history`）
 - 「このアプリについて」の「データをすべて削除」（確認あり）で、推移・自己最高・設定・既読の印（遊び方、チュートリアル）をすべて消し、再読み込みして初回の状態に戻す（`deleteAllData`）。
 - `settings.seenTutorial` は体験チュートリアルを修了かスキップすると `true`。
-- `settings.layoutVersion` によるボタン配置マイグレーション（現行 `2`、旧既定配置のみ新既定へ自動移行）。
+- 旧データの移行はしない。設定に足りない値は既定値で補う。値が不正なとき、記録が壊れているとき、別のパックの版の記録が残っているときは「使えないデータ」とみなす（`hasUnusableData`）。
+- 使えないデータがあれば、起動時にアプリの代わりに「データを一度削除してください」と、全データを削除して再読み込みするボタンを出す（`src/ui/DataReset.tsx`）。何も保存されていない初回は出さない。描画中のエラーでも同じ画面を出し（`CrashGuard`）、そのときは再読み込みも選べる。
 
 ### 5.6 成績の推移（`history`, `src/ui/RecordsScreen.tsx`）
 
 - 条件ごとに直近 `100` 件。実行ごとの `runId` で同じ回は1度だけ保存する。
-  - 実戦: レベル・本数・展開・パックの版・ヒントの有無（初級のみ。試合中に一度でも ON なら「あり」）。公式記録で読み率がある試合だけ。カスタム稽古は含まない。現行版の一覧では、本数と展開は固定なので表示しない。
+  - 実戦: レベル・本数・展開・パックの版・ヒントの有無（初級のみ。試合中に一度でも ON なら「あり」）。公式記録で読み率がある試合だけ。カスタム稽古は含まない。本数と展開はレベルで決まるので一覧に表示しない。
   - ドリル: モード・セット・レベル・パックの版・カンペの有無（記憶連戦のみ）。最後まで終えた用意済みセットだけで、自由に組んだセットは保存しない。
 - 記録のある条件だけを、直近に遊んだ順に並べる。初期表示は先頭。`推移を見る` から開くと今の試合の条件を選ぶ（記録がなければ直近の条件を出し、手で切り替えるまでその旨を表示する）。
 - 今の試合が保存されなかった場合（参考記録・無効試合・読み率なし）は、推移に含まれないことを表示する。中断が多くて参考記録になった試合は、その理由も示す。
-- 自己最高は履歴と同じ条件（パックの版・ヒントの有無を含む）ごと。以前の `bests` は引き継がない。
+- 自己最高は履歴と同じ条件（パックの版・ヒントの有無を含む）ごと。
 - グラフは自前の SVG。実戦は読み率と差し合い率、ドリルは正答率（平均速度は数値表示）。0件と1件はそれぞれ専用の表示。
 
 ### 5.7 外部リンク（`src/links.ts`）
@@ -446,18 +447,18 @@ roundStart
 | `src/packs/` | タイトル別読み合いパック（現行: `sf6.ts`） |
 | `src/main.tsx`, `src/App.tsx` | 起動、画面遷移（`View`）と全体レイアウト |
 | `src/ui/` 画面 | `screens`（タイトル・遊び方・設定・結果）, `CustomScreen`, `GameScreen`, `DrillScreen`, `QuizScreen`, `TutorialScreen`, `RecordsScreen`, `AboutScreen` |
-| `src/ui/` 部品 | `ControlPad`, `AttackPad`, `VirtualStick`, `exchange`（読み合いの表示）, `ShimmyConfirmBar`, `PauseOverlay`, `QuizTable`, `InstallButton`, `UpdateToast`, `links`, `Fighter`（SVG の代替表示） |
+| `src/ui/` 部品 | `ControlPad`, `AttackPad`, `VirtualStick`, `exchange`（読み合いの表示）, `ShimmyConfirmBar`, `PauseOverlay`, `QuizTable`, `InstallButton`, `UpdateToast`, `DataReset`（使えないデータとエラーの画面）, `links`, `Fighter`（SVG の代替表示） |
 | `src/ui/playHooks.ts` | プレイ画面で共有するフック（ゲームループ、キー入力、中断の検知、ステージ演出） |
 | `src/ui/` 音声・文言・画面用の純粋ロジック | `audio`, `feedback`, `juice`, `exchangeFaces`, `scenes`, `text`, `quizText`, `tutorialText`, `tutorialStage`, `customRules`, `records`, `keyboard` |
 | `src/ui/pixi/` | PixiJS 描画層（`FighterSprite.tsx`）と純粋プロジェクション層（`stageView.ts`）。`pokeReach.test.ts` は絵と判定のリーチの一致を検査 |
 | `src/styles.css` | 全画面のスタイル |
-| `src/storage.ts` | `localStorage` 永続化・マイグレーション |
+| `src/storage.ts` | `localStorage` の永続化、検証、全削除 |
 | `src/links.ts` | 外部リンクの定数 |
 | `src/share.ts` | X 共有の本文と URL |
 | `src/install.ts` | ホーム画面への追加 |
 | `src/pwaUpdate.ts` | Service Worker 更新監視・適用ストア |
 | `public/` | 背景 `bg/dojo.webp`、SFX 26本 `sfx/*.mp3`、スプライト 31枚 `sprites/{ink,foe}/*.png`、フォント `fonts/`、PWAアイコン、リンクカード `ogp.png` |
-| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路、カスタム稽古の結果まで、実戦とドリルの中断・再開、ドリルのモード切り替え、座学のレベル切り替えと割合の見通し） |
+| `scripts/smoke.mjs` | ヘッドレス Chromium による実ブラウザ描画・エラー検証（チュートリアルのスキップと修了の両経路、カスタム稽古の結果からカスタム画面に戻るまで、全データの削除と使えないデータの画面、実戦とドリルの中断・再開、ドリルのモード切り替え、座学のレベル切り替えと割合の見通し） |
 | `scripts/offline-check.mjs` | 初回表示の後に通信を切り、再読み込みで画面と3フォントが出ることの検証 |
 | `scripts/subset-fonts.mjs`, `scripts/make-ogp.mjs` | 和文フォントのサブセット生成、`ogp.png` の生成 |
 | `docs/licenses.md` | 同梱素材の利用条件 |

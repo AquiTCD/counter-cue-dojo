@@ -10,6 +10,7 @@ const drill: DrillCondition = {
   levelId: 'middle',
   packVersion: 3,
   cheatSheet: false,
+  reps: 20,
 };
 const series = [
   { condition: intro, lastPlayedAt: '2026-01-02T00:00:00Z' },
@@ -17,14 +18,11 @@ const series = [
 ];
 
 test('conditions that split a series are told apart in words', () => {
-  // The level fixes the length and tempo of current records, so they are not repeated.
-  expect(conditionLabel(intro, 3)).toEqual({ title: '実戦・初級', detail: 'ヒントあり' });
-  expect(conditionLabel({ ...intro, hints: false }, 3).detail).toBe('ヒントなし');
-  expect(conditionLabel({ ...intro, levelId: 'middle', hints: false }, 3).detail).toBe('');
-  expect(conditionLabel(drill, 3)).toEqual({ title: '記憶連戦・中級', detail: '初級セット・カンペなし' });
-  expect(conditionLabel({ ...drill, mode: 'reflex' }, 3)).toEqual({ title: '型打ち・中級', detail: '初級セット' });
-  expect(conditionLabel(intro, 4).detail).toBe('2本・ゆっくり・ヒントあり・旧版');
-  expect(conditionLabel({ ...intro, levelId: 'expert', rounds: 3, tempo: 'fast' }, 4).detail).toBe('3本・速い・旧版');
+  expect(conditionLabel(intro)).toEqual({ title: '実戦・初級', detail: 'ヒントあり' });
+  expect(conditionLabel({ ...intro, hints: false }).detail).toBe('ヒントなし');
+  expect(conditionLabel({ ...intro, levelId: 'middle', hints: false }).detail).toBe('');
+  expect(conditionLabel(drill)).toEqual({ title: '記憶連戦・中級', detail: '初級セット・カンペなし・20本' });
+  expect(conditionLabel({ ...drill, mode: 'reflex' })).toEqual({ title: '型打ち・中級', detail: '初級セット・20本' });
 });
 
 test('the preferred condition wins, otherwise the one played last', () => {

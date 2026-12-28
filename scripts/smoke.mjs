@@ -148,6 +148,13 @@ async function deletePath() {
   await click(page, 'スキップ');
   await click(page, 'わかった');
   await page.getByRole('button', { name: '初級', exact: true, pressed: true }).waitFor();
+
+  // Data the app cannot use is offered for deletion instead of the app.
+  await page.evaluate(() => localStorage.setItem('ccd.v1.history', '{oops'));
+  await page.reload();
+  await page.getByRole('heading', { name: 'データを一度削除してください' }).waitFor();
+  await Promise.all([page.waitForEvent('load'), click(page, 'データをすべて削除')]);
+  await page.getByText('稽古を始める').waitFor();
   return true;
 }
 

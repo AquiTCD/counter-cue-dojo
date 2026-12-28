@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
 import type { DrillSummary } from './core/drill';
 import type { Summary } from './core/summary';
+import { sf6 } from './packs/sf6';
 import {
   defaultSettings,
   deleteAllData,
+  hasUnusableData,
   listConditions,
   loadHistory,
   loadSettings,
@@ -43,24 +45,6 @@ test('a storage that throws does not break the game', () => {
   expect(() => saveSettings(broken, defaultSettings)).not.toThrow();
 });
 
-test('migrates legacy v1 default layout to v2 while preserving custom layouts', () => {
-  const legacy = memory({
-    'ccd.v1.settings': JSON.stringify({
-      levelId: 'middle',
-      buttonLayout: { tl: 'light', tr: 'offense', bl: 'throw', br: 'heavy' },
-    }),
-  });
-  const upgraded = loadSettings(legacy);
-  expect(upgraded.buttonLayout).toEqual({ tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' });
-  expect(upgraded.layoutVersion).toBe(2);
-
-  const customLayout = { tl: 'heavy', tr: 'light', bl: 'offense', br: 'throw' } as const;
-  const custom = memory({
-    'ccd.v1.settings': JSON.stringify({ buttonLayout: customLayout }),
-  });
-  expect(loadSettings(custom).buttonLayout).toEqual(customLayout);
-});
-
 const summary = (over: Partial<Summary> = {}): Summary => ({
   readRate: 0.5,
   neutralRate: 0.8,
@@ -77,7 +61,7 @@ const match = (runId: string, over: Partial<Parameters<typeof recordMatch>[1]> =
   runId,
   playedAt: '2026-01-01T00:00:00.000Z',
   config: { levelId: 'intro', rounds: 2, tempo: 'slow' as const, seed: 1 },
-  packVersion: 3,
+  packVersion: sf6.version,
   hintsUsed: false,
   summary: summary(),
   ...over,
@@ -99,7 +83,7 @@ const drill = (runId: string, over: Partial<Parameters<typeof recordDrill>[1]> =
   runId,
   playedAt: '2026-01-01T00:00:00.000Z',
   summary: drillSummary,
-  packVersion: 3,
+  packVersion: sf6.version,
   preset: 'standard' as const,
   cheatSheet: false,
   ...over,
@@ -110,7 +94,7 @@ const matchCondition: MatchCondition = {
   levelId: 'intro',
   rounds: 2,
   tempo: 'slow',
-  packVersion: 3,
+  packVersion: sf6.version,
   hints: false,
 };
 
@@ -119,7 +103,7 @@ const drillCondition: DrillCondition = {
   mode: 'memory',
   preset: 'standard',
   levelId: 'middle',
-  packVersion: 3,
+  packVersion: sf6.version,
   cheatSheet: false,
   reps: 15,
 };
@@ -128,7 +112,6 @@ test('match history is kept per condition, hints included, in saved order', () =
   const store = memory();
   recordMatch(store, match('a'));
   recordMatch(store, match('b', { hintsUsed: true }));
-  recordMatch(store, match('c', { packVersion: 4 }));
   recordMatch(store, match('d', { summary: summary({ readRate: 0.75 }) }));
   expect(loadHistory(store, matchCondition)).toEqual([
     { runId: 'a', playedAt: '2026-01-01T00:00:00.000Z', readRate: 0.5, neutralRate: 0.8 },
@@ -138,7 +121,6 @@ test('match history is kept per condition, hints included, in saved order', () =
   expect(listConditions(store)).toEqual([
     matchCondition,
     { ...matchCondition, hints: true },
-    { ...matchCondition, packVersion: 4 },
   ]);
 });
 
@@ -170,15 +152,6 @@ test('drill history separates the cheat sheet and skips custom sets', () => {
   ]);
   expect(loadHistory(store, { ...drillCondition, cheatSheet: true }).map((e) => e.runId)).toEqual(['b']);
   expect(listConditions(store)).toHaveLength(2);
-});
-
-test('drill history separates pack versions', () => {
-  const store = memory();
-  recordDrill(store, drill('a'));
-  recordDrill(store, drill('b', { packVersion: 4 }));
-  expect(loadHistory(store, drillCondition).map((e) => e.runId)).toEqual(['a']);
-  expect(loadHistory(store, { ...drillCondition, packVersion: 4 }).map((e) => e.runId)).toEqual(['b']);
-  expect(listConditions(store)).toEqual([drillCondition, { ...drillCondition, packVersion: 4 }]);
 });
 
 test('the cheat sheet does not split reflex drills, which never show it', () => {
@@ -238,12 +211,11 @@ test('corrupted or foreign history values are ignored and can be saved over', ()
   expect(loadHistory(mixed, matchCondition)).toEqual([good]);
 });
 
-test('the tutorial is unseen for new and existing players until it is saved', () => {
+test('the tutorial is unseen until it is saved', () => {
   expect(loadSettings(memory()).seenTutorial).toBe(false);
-  const existing = memory({ 'ccd.v1.settings': JSON.stringify({ seenHowTo: true, layoutVersion: 2 }) });
-  expect(loadSettings(existing).seenTutorial).toBe(false);
-  saveSettings(existing, { ...loadSettings(existing), seenTutorial: true });
-  expect(loadSettings(existing).seenTutorial).toBe(true);
+  const store = memory();
+  saveSettings(store, { ...defaultSettings, seenTutorial: true });
+  expect(loadSettings(store).seenTutorial).toBe(true);
 });
 
 test('the condition of a run just played is the one it was saved under', () => {
@@ -252,7 +224,7 @@ test('the condition of a run just played is the one it was saved under', () => {
   recordMatch(store, run);
   expect(listConditions(store)).toEqual([toCondition(run.config, run.packVersion, run.hintsUsed)]);
   // Hints only exist at the intro level.
-  expect(toCondition({ levelId: 'middle', rounds: 1, tempo: 'fast' }, 3, true).hints).toBe(false);
+  expect(toCondition({ levelId: 'middle', rounds: 1, tempo: 'fast' }, sf6.version, true).hints).toBe(false);
 });
 
 test('each run gets its own id', () => {
@@ -260,14 +232,12 @@ test('each run gets its own id', () => {
 });
 
 test('the best rate only goes up, split like the history', () => {
-  const store = memory({ 'ccd.v1.bests': JSON.stringify({ 'intro-2-slow': 0.9 }) });
-  // Bests saved before they were split by pack version and hints are not carried over.
+  const store = memory();
   expect(recordBest(store, matchCondition, 0.5)).toBeNull();
   expect(recordBest(store, matchCondition, 0.25)).toBe(0.5);
   expect(recordBest(store, matchCondition, 0.75)).toBe(0.5);
   expect(recordBest(store, matchCondition, 0.1)).toBe(0.75);
   expect(recordBest(store, { ...matchCondition, hints: true }, 0.1)).toBeNull();
-  expect(recordBest(store, { ...matchCondition, packVersion: 4 }, 0.1)).toBeNull();
   expect(recordBest(store, { ...matchCondition, rounds: 3 }, 0.1)).toBeNull();
 });
 
@@ -322,48 +292,79 @@ test('the custom screen keeps its own choices, which leave the normal setup alon
   expect(loadSettings(store)).toEqual({ ...defaultSettings, custom });
 });
 
-test('broken custom rules are cleaned or dropped', () => {
-  const load = (value: unknown) =>
-    loadSettings(memory({ 'ccd.v1.settings': JSON.stringify({ custom: { levelId: 'intro', rounds: 2, tempo: 'slow', rules: value } }) }))
-      .custom?.rules;
-  expect(load({ roundMs: 30_000, habits: ['x', 'guard', 'guard'], taskKinds: ['rush', 'fly'] })).toEqual({
-    roundMs: 30_000,
-    habits: ['guard'],
-    taskKinds: ['rush'],
-  });
-  for (const value of [
-    'x',
-    5,
-    [],
-    {},
-    { ...customRules, roundMs: 45_000 },
-    { ...customRules, habits: 'guard' },
-    { ...customRules, habits: ['x'] },
-    { ...customRules, taskKinds: [] },
-  ]) {
-    expect(load(value)).toBeNull();
-  }
+const savedSettings = (value: unknown) => memory({ 'ccd.v1.settings': JSON.stringify(value) });
+const custom = { levelId: 'intro', rounds: 2, tempo: 'slow', rules: customRules };
+
+test('nothing stored, everything the app writes, and an unreadable storage are no reason to delete', () => {
+  expect(hasUnusableData(memory())).toBe(false);
+  const store = memory();
+  // An empty list is what the custom screen stores while the player is choosing.
+  const choosing = { levelId: 'middle', rounds: 1, tempo: 'fast' as const, rules: { ...customRules, habits: [] } };
+  saveSettings(store, { ...defaultSettings, custom: choosing });
+  recordMatch(store, match('a'));
+  recordBest(store, matchCondition, 0.5);
+  recordDrill(store, drill('b'));
+  expect(listConditions(store)).toHaveLength(2);
+  expect(hasUnusableData(store)).toBe(false);
+  expect(loadSettings(store).custom).toEqual(choosing);
+  const denied = () => {
+    throw new Error('denied');
+  };
+  expect(hasUnusableData({ getItem: denied, setItem: denied })).toBe(false);
 });
 
-test.each([{ rounds: 9 }, { tempo: 'warp' }, { levelId: 'nope' }])('bad custom choices are dropped: %j', (bad) => {
-  const custom = { levelId: 'intro', rounds: 2, tempo: 'slow', rules: null, ...bad };
-  expect(loadSettings(memory({ 'ccd.v1.settings': JSON.stringify({ custom }) })).custom).toBeNull();
+test('settings with a value missing are completed from the defaults', () => {
+  const store = savedSettings({ sound: false });
+  expect(loadSettings(store)).toEqual({ ...defaultSettings, sound: false });
+  expect(hasUnusableData(store)).toBe(false);
 });
 
 test.each([
-  ['levelId', 'nope'],
-  ['levelId', 3],
-  ['controlScheme', 'pad'],
-  ['buttonLayout', null],
-  ['buttonLayout', 'x'],
-  ['buttonLayout', { tl: 'light' }],
-  ['buttonLayout', { tl: 'light', tr: 'light', bl: 'throw', br: 'offense' }],
-  ['buttonLayout', { tl: 'light', tr: 'heavy', bl: 'throw', br: 'jump' }],
-] as const)('a bad stored %s (%j) falls back to the default', (key, value) => {
-  for (const layoutVersion of [undefined, 2]) {
-    const store = memory({ 'ccd.v1.settings': JSON.stringify({ sound: false, layoutVersion, [key]: value }) });
-    const loaded = loadSettings(store);
-    expect(loaded[key]).toEqual(defaultSettings[key]);
-    expect(loaded.sound).toBe(false);
+  null,
+  [],
+  { levelId: 'nope' },
+  { levelId: 3 },
+  { sound: 'yes' },
+  { seenHowTo: null },
+  { controlScheme: 'pad' },
+  { buttonLayout: null },
+  { buttonLayout: 'x' },
+  { buttonLayout: { tl: 'light' } },
+  { buttonLayout: { tl: 'light', tr: 'light', bl: 'throw', br: 'offense' } },
+  { buttonLayout: { tl: 'light', tr: 'heavy', bl: 'throw', br: 'jump' } },
+  { custom: 5 },
+  { custom: {} },
+  { custom: { ...custom, rounds: 9 } },
+  { custom: { ...custom, tempo: 'warp' } },
+  { custom: { ...custom, levelId: 'nope' } },
+  { custom: { ...custom, rules: { ...customRules, roundMs: 45_000 } } },
+  { custom: { ...custom, rules: { ...customRules, habits: 'guard' } } },
+  { custom: { ...custom, rules: { ...customRules, habits: ['x'] } } },
+  { custom: { ...custom, rules: { ...customRules, taskKinds: ['fly'] } } },
+])('bad settings (%j) are unusable, and load as the defaults', (value) => {
+  expect(hasUnusableData(savedSettings(value))).toBe(true);
+  expect(loadSettings(savedSettings(value))).toEqual(defaultSettings);
+});
+
+test('broken records, and those of another pack version, are unusable', () => {
+  const entry = { runId: 'a', playedAt: 'x', readRate: 1, neutralRate: null };
+  const history = (condition: unknown, entries: unknown = [entry]) =>
+    memory({ 'ccd.v1.history': JSON.stringify([{ condition, entries }]) });
+  expect(hasUnusableData(history(matchCondition))).toBe(false);
+  const { reps: _, ...withoutReps } = drillCondition;
+  for (const store of [
+    history({ ...matchCondition, packVersion: sf6.version - 1 }),
+    history({ ...matchCondition, levelId: 'nope' }),
+    history({ ...drillCondition, preset: 'nope' }, []),
+    history(withoutReps, []),
+    history(matchCondition, [{ ...entry, readRate: 'high' }]),
+    history(matchCondition, 'x'),
+    memory({ 'ccd.v1.history': '{oops' }),
+    memory({ 'ccd.v1.history': 'null' }),
+    memory({ 'ccd.v1.bestsByCondition': '{"a":"high"}' }),
+  ]) {
+    expect(hasUnusableData(store)).toBe(true);
+    expect(listConditions(store)).toEqual([]);
+    expect(recordBest(store, matchCondition, 0.5)).toBeNull();
   }
 });

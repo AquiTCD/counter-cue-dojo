@@ -1,4 +1,4 @@
-import type { DrillMode, DrillPresetId, DrillSummary } from './core/drill';
+import { drillPresets, type DrillMode, type DrillPresetId, type DrillSummary } from './core/drill';
 import type { MatchConfig } from './core/match';
 import { taskKinds } from './core/neutral';
 import type { CustomRules } from './core/presets';
@@ -8,7 +8,6 @@ import type { Control } from './input/gate';
 import { sf6 } from './packs/sf6';
 
 export const schemaVersion = 1;
-export const currentLayoutVersion = 2;
 const prefix = `ccd.v${schemaVersion}.`;
 const historyLimit = 100;
 
@@ -22,7 +21,6 @@ export type AttackControl = Extract<Control, 'light' | 'heavy' | 'throw' | 'offe
 export type ButtonPosition = 'tl' | 'tr' | 'bl' | 'br';
 export type ButtonLayout = Record<ButtonPosition, AttackControl>;
 
-const legacyDefaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'offense', bl: 'throw', br: 'heavy' };
 export const defaultButtonLayout: ButtonLayout = { tl: 'light', tr: 'heavy', bl: 'throw', br: 'offense' };
 
 /** The custom screen's own choices, apart from the normal setup's. */
@@ -43,7 +41,6 @@ export interface Settings {
   seenTutorial: boolean;
   controlScheme: ControlScheme;
   buttonLayout: ButtonLayout;
-  layoutVersion: number;
   /** Null until something is chosen on the custom screen. */
   custom: CustomSettings | null;
 }
@@ -56,13 +53,12 @@ export const defaultSettings: Settings = {
   seenTutorial: false,
   controlScheme: 'lever',
   buttonLayout: defaultButtonLayout,
-  layoutVersion: currentLayoutVersion,
   custom: null,
 };
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Storage can be unavailable or hold stale data; the game must still start. */
+/** Storage can be unavailable or hold bad data; the game must still start. */
 function read<T>(store: Store, key: string, fallback: T, valid: (value: unknown) => boolean): T {
   try {
     const raw = store.getItem(prefix + key);
@@ -84,10 +80,6 @@ function write(store: Store, key: string, value: unknown): void {
 
 const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function isSameLayout(a: ButtonLayout, b: ButtonLayout): boolean {
-  return a.tl === b.tl && a.tr === b.tr && a.bl === b.bl && a.br === b.br;
-}
-
 const isKnownLevel = (value: unknown): boolean => sf6.levels.some((level) => level.id === value);
 
 /** Every attack control in exactly one corner, or one of them could never be pressed. */
@@ -100,43 +92,52 @@ function isButtonLayout(value: unknown): boolean {
 
 const customRoundMs = [30_000, 60_000, 90_000, 180_000];
 
-/** Drops unknown habits and task kinds; rules left unplayable are dropped as a whole. */
-function cleanCustomRules(value: unknown): CustomRules | null {
-  if (!isObject(value)) return null;
+const isTempo = (value: unknown): boolean => value === 'slow' || value === 'fast';
+
+const isListOf = (value: unknown, known: readonly string[]): boolean =>
+  Array.isArray(value) && value.every((item) => known.includes(item));
+
+/** Empty lists are valid: the custom screen stores them while the player is choosing. */
+function isCustomRules(value: unknown): boolean {
+  if (!isObject(value)) return false;
   const { roundMs, habits, taskKinds: kinds } = value as Fields;
-  if (typeof roundMs !== 'number' || !customRoundMs.includes(roundMs)) return null;
-  if (!Array.isArray(habits) || !Array.isArray(kinds)) return null;
-  const knownHabits = sf6.habits.map((h) => h.id).filter((id) => habits.includes(id));
-  const knownKinds = taskKinds.filter((kind) => kinds.includes(kind));
-  return knownHabits.length > 0 && knownKinds.length > 0
-    ? { roundMs, habits: knownHabits, taskKinds: knownKinds }
-    : null;
+  return (
+    customRoundMs.includes(roundMs as number) &&
+    isListOf(habits, sf6.habits.map((h) => h.id)) &&
+    isListOf(kinds, taskKinds)
+  );
 }
 
-function cleanCustom(value: unknown): CustomSettings | null {
-  if (!isObject(value)) return null;
-  const { levelId, rounds, tempo, rules } = value as unknown as CustomSettings;
-  if (!isKnownLevel(levelId) || ![1, 2, 3].includes(rounds) || (tempo !== 'slow' && tempo !== 'fast')) return null;
-  return { levelId, rounds, tempo, rules: cleanCustomRules(rules) };
+function isCustomSettings(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const { levelId, rounds, tempo, rules } = value as Fields;
+  return (
+    isKnownLevel(levelId) &&
+    [1, 2, 3].includes(rounds as number) &&
+    isTempo(tempo) &&
+    (rules === null || isCustomRules(rules))
+  );
 }
 
-export function loadSettings(store: Store): Settings {
-  const saved = read<Partial<Settings>>(store, 'settings', {}, isObject);
-  const merged: Settings = { ...defaultSettings, ...saved };
-  if ((saved.layoutVersion ?? 1) < currentLayoutVersion) {
-    if (!saved.buttonLayout || isSameLayout(saved.buttonLayout, legacyDefaultButtonLayout)) {
-      merged.buttonLayout = { ...defaultButtonLayout };
-    }
-    merged.layoutVersion = currentLayoutVersion;
-  }
-  if (!isKnownLevel(merged.levelId)) merged.levelId = defaultSettings.levelId;
-  if (merged.controlScheme !== 'lever' && merged.controlScheme !== 'stick') {
-    merged.controlScheme = defaultSettings.controlScheme;
-  }
-  if (!isButtonLayout(merged.buttonLayout)) merged.buttonLayout = { ...defaultButtonLayout };
-  merged.custom = cleanCustom(merged.custom);
-  return merged;
+const flags = ['sound', 'hints', 'seenHowTo', 'seenTutorial'] as const;
+
+/** A missing value takes its default; a wrong one makes the settings unusable. */
+function isSettings(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const s = { ...defaultSettings, ...(value as Partial<Settings>) };
+  return (
+    isKnownLevel(s.levelId) &&
+    flags.every((flag) => typeof s[flag] === 'boolean') &&
+    (s.controlScheme === 'lever' || s.controlScheme === 'stick') &&
+    isButtonLayout(s.buttonLayout) &&
+    (s.custom === null || isCustomSettings(s.custom))
+  );
 }
+
+export const loadSettings = (store: Store): Settings => ({
+  ...defaultSettings,
+  ...read<Partial<Settings>>(store, 'settings', {}, isSettings),
+});
 
 export const saveSettings = (store: Store, settings: Settings): void => write(store, 'settings', settings);
 
@@ -157,8 +158,8 @@ export interface DrillCondition {
   levelId: string;
   packVersion: number;
   cheatSheet: boolean;
-  /** Accuracy over 10 reps moves twice as far per miss as over 20. Missing on early records. */
-  reps?: number;
+  /** Accuracy over 10 reps moves twice as far per miss as over 20. */
+  reps: number;
 }
 
 export type HistoryCondition = MatchCondition | DrillCondition;
@@ -192,7 +193,7 @@ export function conditionKey(c: HistoryCondition): string {
   return JSON.stringify(
     c.kind === 'match'
       ? [c.kind, c.levelId, c.rounds, c.tempo, c.packVersion, c.hints]
-      : [c.kind, c.mode, c.preset, c.levelId, c.packVersion, c.cheatSheet, c.reps ?? null],
+      : [c.kind, c.mode, c.preset, c.levelId, c.packVersion, c.cheatSheet, c.reps],
   );
 }
 
@@ -200,19 +201,18 @@ type Fields = Record<string, unknown>;
 
 const isNumberOrNull = (value: unknown): boolean => value === null || Number.isFinite(value);
 
+/** Records of another pack version were played on other rules, so they cannot be used either. */
 function isCondition(value: unknown): value is HistoryCondition {
   if (!isObject(value)) return false;
   const c = value as Fields;
-  if (typeof c.levelId !== 'string' || !Number.isFinite(c.packVersion)) return false;
-  if (c.kind === 'match') {
-    return (
-      Number.isFinite(c.rounds) &&
-      typeof c.tempo === 'string' &&
-      typeof c.hints === 'boolean'
-    );
-  }
+  if (!isKnownLevel(c.levelId) || c.packVersion !== sf6.version) return false;
+  if (c.kind === 'match') return Number.isFinite(c.rounds) && isTempo(c.tempo) && typeof c.hints === 'boolean';
   return (
-    c.kind === 'drill' && typeof c.mode === 'string' && typeof c.preset === 'string' && typeof c.cheatSheet === 'boolean'
+    c.kind === 'drill' &&
+    (c.mode === 'reflex' || c.mode === 'memory') &&
+    Object.hasOwn(drillPresets, String(c.preset)) &&
+    typeof c.cheatSheet === 'boolean' &&
+    Number.isFinite(c.reps)
   );
 }
 
@@ -262,12 +262,14 @@ export function matchCondition(
   return { kind: 'match', levelId, rounds, tempo, packVersion, hints: levelId === 'intro' && hintsUsed };
 }
 
-/** Bests are split like the history. The older `bests` key, keyed without pack version or hints, is left unread. */
+/** Bests are split like the history. */
 const bestsKey = 'bestsByCondition';
+
+const isBests = (value: unknown): boolean => isObject(value) && Object.values(value as Fields).every(Number.isFinite);
 
 /** Saves the rate if it beats the condition's best, and returns the previous best. */
 export function recordBest(store: Store, condition: MatchCondition, rate: number): number | null {
-  const bests = read<Record<string, number>>(store, bestsKey, {}, isObject);
+  const bests = read<Record<string, number>>(store, bestsKey, {}, isBests);
   const key = conditionKey(condition);
   const previous = bests[key] ?? null;
   if (previous === null || rate > previous) write(store, bestsKey, { ...bests, [key]: rate });
@@ -320,6 +322,37 @@ export function loadHistory<C extends HistoryCondition>(store: Store, condition:
   const key = conditionKey(condition);
   const series = loadSeries(store).find((s) => conditionKey(s.condition) === key);
   return (series?.entries ?? []) as HistoryEntry<C>[];
+}
+
+const isHistory = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every((item) => {
+    if (!isObject(item)) return false;
+    const { condition, entries } = item as Fields;
+    return isCondition(condition) && Array.isArray(entries) && entries.every((e) => isEntry(e, condition.kind));
+  });
+
+/** Whether something is stored that the app cannot use as it is. Nothing stored, or no storage at all, is fine. */
+export function hasUnusableData(store: Store): boolean {
+  const checks: [string, (value: unknown) => boolean][] = [
+    ['settings', isSettings],
+    ['history', isHistory],
+    [bestsKey, isBests],
+  ];
+  return checks.some(([key, valid]) => {
+    let raw: string | null;
+    try {
+      raw = store.getItem(prefix + key);
+    } catch {
+      return false;
+    }
+    if (raw === null) return false;
+    try {
+      return !valid(JSON.parse(raw));
+    } catch {
+      return true;
+    }
+  });
 }
 
 /** Deletes everything the app has stored, settings included. Says whether storage allowed it. */

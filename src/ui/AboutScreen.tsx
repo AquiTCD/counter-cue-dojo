@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { deleteAllData } from '../storage';
 import { uiSound } from './audio';
+import { deleteAndReload } from './DataReset';
 
 const sections: { title: string; body: string }[] = [
   {
@@ -34,11 +34,7 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
     action();
   };
   const remove = () => {
-    // A fresh start is the first visit itself: nothing in memory can write the old state back.
-    if (deleteAllData(window.localStorage)) {
-      window.location.reload();
-      return;
-    }
+    if (deleteAndReload()) return;
     setAsking(false);
     setStatus('削除できませんでした');
   };

@@ -7,21 +7,19 @@ import { percent } from './text';
 
 const levelLabel = (id: string) => sf6.levels.find((l) => l.id === id)?.label ?? id;
 
-export function conditionLabel(c: HistoryCondition, packVersion: number): { title: string; detail: string } {
+export function conditionLabel(c: HistoryCondition): { title: string; detail: string } {
   let title: string;
   let detail: string[];
   if (c.kind === 'match') {
     title = `実戦・${levelLabel(c.levelId)}`;
-    // Only older versions let length and tempo vary; now the level fixes them.
-    detail = c.packVersion === packVersion ? [] : [`${c.rounds}本`, c.tempo === 'slow' ? 'ゆっくり' : '速い'];
-    if (c.levelId === 'intro') detail.push(c.hints ? 'ヒントあり' : 'ヒントなし');
+    // The level fixes the length and tempo, so they are not repeated.
+    detail = c.levelId === 'intro' ? [c.hints ? 'ヒントあり' : 'ヒントなし'] : [];
   } else {
     title = `${c.mode === 'reflex' ? '型打ち' : '記憶連戦'}・${levelLabel(c.levelId)}`;
-    detail = [drillPresets[c.preset]?.label ?? c.preset];
+    detail = [drillPresets[c.preset].label];
     if (c.mode === 'memory') detail.push(c.cheatSheet ? 'カンペあり' : 'カンペなし');
-    if (c.reps) detail.push(`${c.reps}本`);
+    detail.push(`${c.reps}本`);
   }
-  if (c.packVersion !== packVersion) detail.push('旧版');
   return { title, detail: detail.join('・') };
 }
 
