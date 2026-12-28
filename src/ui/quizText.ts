@@ -20,23 +20,30 @@ export function moved(before: Mix, after: Mix, habit: string): boolean {
   return Math.abs(after[habit]! - before[habit]!) > 1e-9 && percents(before)[habit] !== percents(after)[habit];
 }
 
-/** The habits taking a larger share than before, the largest rise first. */
+/** The habits taking a visibly larger share than before, the largest rise first. */
 function risen(before: Mix, after: Mix): string[] {
   const rise = (habit: string) => after[habit]! - before[habit]!;
+  const [from, to] = [percents(before), percents(after)];
+  // Rounding can show a habit that grew a little as a point lower, so both must agree.
   return Object.keys(after)
-    .filter((habit) => rise(habit) > 0 && moved(before, after, habit))
+    .filter((habit) => rise(habit) > 1e-9 && to[habit]! > from[habit]!)
     .sort((x, y) => rise(y) - rise(x));
+}
+
+/** How much of the opponent an option beats, as shown, at the first odds and at the second. */
+function beatenShares(pack: Pack, option: OptionId, before: Mix, after: Mix): [number, number] {
+  const beaten = Object.keys(before).filter((habit) => beats(cellOf(pack, habit, option).grade));
+  const sum = (shares: Record<string, number>) => beaten.reduce((total, habit) => total + shares[habit]!, 0);
+  return [sum(percents(before)), sum(percents(after))];
 }
 
 /** Where the odds on screen come from and how to read them, as three short steps. */
 export function reasonSteps(pack: Pack, mix: Mix, cause: Cause | null): string[] {
   if (!cause) return ['相手を転ばせた（起き攻め）', '相手はこのレベルのふだんの割合で動く', '期待値がいちばん高い★が丸い手'];
-  const [from, to] = [percents(cause.before), percents(mix)];
-  const beaten = Object.keys(mix).filter((habit) => beats(cellOf(pack, habit, cause.option).grade));
-  const sum = (shares: Record<string, number>) => beaten.reduce((total, habit) => total + shares[habit]!, 0);
+  const [from, to] = beatenShares(pack, cause.option, cause.before, mix);
   return [
     `${optionLabel(pack, cause.option)}を通し続けた`,
-    `それに負ける行動が合計${sum(from)}%→${sum(to)}%に減った`,
+    `それに負ける行動が合計${from}%→${to}%に減った`,
     `代わりに${risen(cause.before, mix)
       .map((habit) => habitLabel(pack, habit))
       .join('・')}が増えた`,
@@ -71,7 +78,8 @@ export function lesson(pack: Pack, level: Level, mix: Mix, selected: OptionId): 
   const best = bestChoices(pack, level, mix);
   const values = expectedValues(pack, level, mix);
   const shares = percents(mix);
-  const habits = Object.keys(mix).filter((habit) => mix[habit]! > 0);
+  // An action shown as 0% is no reason to pick anything.
+  const habits = Object.keys(mix).filter((habit) => shares[habit]! > 0);
   const top = best.includes(selected) ? selected : best[0]!;
   const others = best.filter((option) => option !== top).map((option) => optionLabel(pack, option));
 
@@ -111,6 +119,7 @@ export function lesson(pack: Pack, level: Level, mix: Mix, selected: OptionId): 
 }
 
 export interface Outlook {
+  moves: true;
   after: Mix;
   /** The habits the opponent leans to, with their share before and after. */
   rises: { name: string; before: number; after: number }[];
@@ -119,14 +128,23 @@ export interface Outlook {
   value: string;
 }
 
-/** What keeping an option up leads to; null when it beats nobody and the odds stay. */
-export function outlook(pack: Pack, level: Level, mix: Mix, option: OptionId): Outlook | null {
+/** Keeping the option up changes nothing the player could see. */
+export interface Standstill {
+  moves: false;
+  /** The share it still beats, as shown: 0, or too little to change the odds. */
+  beaten: number;
+}
+
+/** What keeping an option up leads to. */
+export function outlook(pack: Pack, level: Level, mix: Mix, option: OptionId): Outlook | Standstill {
   const after = forecast(pack, level, mix, option);
   const up = risen(mix, after);
-  if (up.length === 0) return null;
+  const [beaten, left] = beatenShares(pack, option, mix, after);
+  if (up.length === 0 || left >= beaten) return { moves: false, beaten };
   const [from, to] = [percents(mix), percents(after)];
   const best = bestChoices(pack, level, after);
   return {
+    moves: true,
     after,
     rises: up.map((habit) => ({ name: habitLabel(pack, habit), before: from[habit]!, after: to[habit]! })),
     best: best.map((id) => optionLabel(pack, id)).join('・'),

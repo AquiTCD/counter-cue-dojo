@@ -59,7 +59,7 @@ function QuizLesson({ level }: { level: Level }) {
         </p>
       </div>
       <div className="quiz-outlook">
-        {next ? (
+        {next.moves ? (
           <>
             <p>
               <span className="quiz-chunk">
@@ -89,7 +89,10 @@ function QuizLesson({ level }: { level: Level }) {
           </>
         ) : (
           <p>
-            <b>{optionLabel(sf6, selected)}を通し続けても</b>、勝てる行動がないので相手の割合は変わらない
+            <b>{optionLabel(sf6, selected)}を通し続けても</b>、
+            {next.beaten === 0
+              ? '勝てる行動がないので相手の割合は変わらない'
+              : `勝てる行動は合計${next.beaten}%だけなので、相手の割合はほとんど変わらない`}
           </p>
         )}
       </div>
