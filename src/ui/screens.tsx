@@ -274,7 +274,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             </ul>
           </section>
           <section className="howto-card">
-            <h3>入門レベルの補助</h3>
+            <h3>初級レベルの補助</h3>
             <ul>
               <li>決着時に次の最適手ガイドを表示（右上「ヒント」で切替）</li>
               <li>N を外した時は原因と正解ボタンを表示</li>
@@ -397,7 +397,7 @@ export function Setup(props: {
             />
             <p className="level-assist-note" role="note">
               {settings.levelId === 'intro'
-                ? '入門：4手癖・カンペ／敵文字／コーチあり'
+                ? '初級：4手癖・カンペ／敵文字／コーチあり'
                 : settings.levelId === 'middle'
                   ? '中級：+パリィ・ファジー暴れ / カンペOFF・ミス時コーチ'
                   : settings.levelId === 'advanced'

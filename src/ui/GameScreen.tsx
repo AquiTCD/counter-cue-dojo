@@ -24,7 +24,7 @@ const taskLabels: Record<TaskKind, string> = { jump: '飛', rush: '突', whiff: 
 const taskEnglish: Record<TaskKind, string> = { jump: 'JUMP', rush: 'RUSH', whiff: 'WHIFF' };
 const counterCallouts: Record<TaskKind, string> = { jump: '対空！', rush: '止め！', whiff: '差し返し！' };
 const levelBadges: Record<string, string> = {
-  intro: '入門',
+  intro: '初級',
   middle: '中級',
   advanced: '上級',
   expert: '達人',

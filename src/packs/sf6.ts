@@ -75,7 +75,7 @@ export const sf6: Pack = {
   levels: [
     {
       id: 'intro',
-      label: '入門',
+      label: '初級',
       optionIds: ['meaty', 'throw', 'shimmy'],
       habitWeights: { guard: 28, delayTech: 28, mash: 29, reversal: 15 },
       adaptProfile: { firstChance: 0.2, chancePerRepeat: 0.25 },

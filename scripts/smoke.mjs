@@ -229,7 +229,7 @@ async function lessonPath() {
   await page.getByRole('button', { name: '座学' }).click();
   await page.getByRole('tab', { name: '座学', exact: true }).click();
   const text = (selector) => page.locator(selector).innerText();
-  for (const [name, habits, options] of [['中級', 6, 4], ['上級', 8, 4], ['達人', 8, 4], ['入門', 4, 3]]) {
+  for (const [name, habits, options] of [['中級', 6, 4], ['上級', 8, 4], ['達人', 8, 4], ['初級', 4, 3]]) {
     await click(page, name);
     await page.getByRole('button', { name, exact: true, pressed: true }).waitFor();
     await page.getByText('相手はこのレベルのふだんの割合で動く').waitFor();

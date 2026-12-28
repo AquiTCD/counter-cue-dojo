@@ -18,7 +18,7 @@ const series = [
 
 test('conditions that split a series are told apart in words', () => {
   // The level fixes the length and tempo of current records, so they are not repeated.
-  expect(conditionLabel(intro, 3)).toEqual({ title: '実戦・入門', detail: 'ヒントあり' });
+  expect(conditionLabel(intro, 3)).toEqual({ title: '実戦・初級', detail: 'ヒントあり' });
   expect(conditionLabel({ ...intro, hints: false }, 3).detail).toBe('ヒントなし');
   expect(conditionLabel({ ...intro, levelId: 'middle', hints: false }, 3).detail).toBe('');
   expect(conditionLabel(drill, 3)).toEqual({ title: '記憶連戦・中級', detail: '初級セット・カンペなし' });
