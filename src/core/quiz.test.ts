@@ -1,32 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import { sf6 } from '../packs/sf6';
-import { bestChoices, counterHabits, expectedValues, initialMix, nextMix, percents, Quiz, type Mix } from './quiz';
-import { mulberry32, type Rng } from './scheduler';
-import type { Level, OptionId } from './types';
+import { bestChoices, counterHabits, expectedValues, forecast, initialMix, percents, type Mix } from './quiz';
+import type { Level } from './types';
 
 const level = (id: string): Level => sf6.levels.find((l) => l.id === id)!;
 const intro = level('intro');
-const seeds = Array.from({ length: 100 }, (_, i) => i + 1);
 
 const total = (mix: Mix) => Object.values(mix).reduce((a, b) => a + b, 0);
-const live = (mix: Mix) => Object.keys(mix).filter((habit) => mix[habit]! > 0);
 
-/** A mix with everything on one habit, so the sampled habit is known. */
+/** A mix with everything on one habit, so what one habit does stands out. */
 const only = (l: Level, habit: string): Mix =>
   Object.fromEntries(Object.keys(l.habitWeights).map((id) => [id, id === habit ? 1 : 0]));
-
-/** Draws that land on the given habits in turn. */
-function rigged(quiz: Quiz, habits: string[]): Rng {
-  return () => {
-    const habit = habits.shift()!;
-    let below = 0;
-    for (const [id, p] of Object.entries(quiz.mix)) {
-      if (id === habit) return below + p / 2;
-      below += p;
-    }
-    throw new Error(`unknown habit: ${habit}`);
-  };
-}
 
 describe('the opponent mix', () => {
   test('starts from the normalised weights of the level', () => {
@@ -79,128 +63,81 @@ describe('the opponent mix', () => {
     expect(counterHabits(sf6, advanced, 'fastJump', 'meaty')).toEqual(['guard', 'parry']);
     const { parry: _, ...habitWeights } = advanced.habitWeights;
     expect(counterHabits(sf6, { ...advanced, habitWeights }, 'fastJump', 'meaty')).toEqual(['guard']);
-    expect(nextMix(sf6, advanced, initialMix(advanced), 'fastJump', 'meaty').mash).toBe(0);
+    expect(forecast(sf6, advanced, only(advanced, 'fastJump'), 'meaty').mash).toBe(0);
+  });
+});
+
+describe('the forecast for keeping one option up', () => {
+  test('moves most of a habit it beats to the counters, and all of one it punishes', () => {
+    expect(forecast(sf6, intro, only(intro, 'guard'), 'throw')).toEqual({
+      guard: expect.closeTo(0.3),
+      delayTech: expect.closeTo(0.7),
+      mash: 0,
+      reversal: 0,
+    });
+    expect(forecast(sf6, intro, only(intro, 'delayTech'), 'shimmy')).toEqual({
+      guard: expect.closeTo(0.5),
+      delayTech: 0,
+      mash: expect.closeTo(0.5),
+      reversal: 0,
+    });
   });
 
-  test('leans to the counter after the player scores', () => {
-    const next = nextMix(sf6, intro, only(intro, 'guard'), 'guard', 'throw');
-    expect(next).toEqual({ guard: expect.closeTo(0.3), delayTech: expect.closeTo(0.7), mash: 0, reversal: 0 });
+  test('moves every beaten habit at once and leaves the others their share', () => {
+    // The shimmy punishes the tech and the reversal (0.43 together); guard and mash split what they leave.
+    expect(forecast(sf6, intro, initialMix(intro), 'shimmy')).toEqual({
+      guard: expect.closeTo(0.28 + 0.215),
+      delayTech: expect.closeTo(0),
+      mash: expect.closeTo(0.29 + 0.215),
+      reversal: expect.closeTo(0),
+    });
   });
 
-  test('drops the habit entirely after a big punish', () => {
-    const next = nextMix(sf6, intro, initialMix(intro), 'delayTech', 'shimmy');
-    expect(next).toEqual({ guard: expect.closeTo(0.5), delayTech: 0, mash: expect.closeTo(0.5), reversal: 0 });
+  test('changes nothing where the option beats nobody', () => {
+    for (const habit of ['guard', 'reversal']) {
+      expect(forecast(sf6, intro, only(intro, habit), 'meaty')).toEqual(only(intro, habit));
+    }
   });
 
-  test('keeps the habit that just worked for the opponent', () => {
-    const next = nextMix(sf6, intro, initialMix(intro), 'reversal', 'meaty');
-    expect(next.reversal).toBeCloseTo(0.6);
-    expect(next.guard).toBeCloseTo((0.4 * 28) / 85);
-    expect(next.mash).toBeCloseTo((0.4 * 29) / 85);
-  });
-
-  test('changes nothing when nobody scores', () => {
+  test('leaves the mix it was given alone', () => {
     const mix = initialMix(intro);
-    expect(nextMix(sf6, intro, mix, 'guard', 'meaty')).toEqual(mix);
+    forecast(sf6, intro, mix, 'throw');
+    expect(mix).toEqual(initialMix(intro));
   });
 
-  test('always adds up to one', () => {
+  test('always adds up to one, however often it is applied', () => {
     for (const l of sf6.levels) {
-      for (const habit of Object.keys(l.habitWeights)) {
-        for (const option of l.optionIds) {
-          const next = nextMix(sf6, l, initialMix(l), habit, option);
-          expect(total(next), `${l.id} ${habit} ${option}`).toBeCloseTo(1, 10);
+      for (const first of l.optionIds) {
+        for (const second of l.optionIds) {
+          const next = forecast(sf6, l, forecast(sf6, l, initialMix(l), first), second);
+          expect(total(next), `${l.id} ${first} ${second}`).toBeCloseTo(1, 10);
           expect(Object.keys(next)).toEqual(Object.keys(l.habitWeights));
           expect(Math.min(...Object.values(next))).toBeGreaterThanOrEqual(0);
         }
       }
     }
   });
-});
 
-describe('quiz', () => {
-  test('keeps the read going: thrown, so they tech; shimmied, so they stop teching', () => {
-    const quiz = new Quiz(sf6, 'intro', 1);
-    const rng = rigged(quiz, ['guard', 'delayTech']);
-
-    const thrown = quiz.choose('throw', rng);
-    expect(thrown).toMatchObject({ habit: 'guard', grade: 'gain', observation: 'thrown', counters: ['delayTech'] });
-    expect(thrown.after.delayTech).toBeCloseTo(0.7);
-    // The table still shows what the choice was made against.
-    expect(quiz.mix).toEqual(initialMix(intro));
-    quiz.next();
-    expect(quiz.mix).toEqual(thrown.after);
-    expect(quiz.cause).toBe(thrown);
-    expect(bestChoices(sf6, intro, quiz.mix)).toContain('shimmy');
-
-    const punished = quiz.choose('shimmy', rng);
-    expect(punished).toMatchObject({ habit: 'delayTech', grade: 'big' });
-    quiz.next();
-    expect(quiz.mix.delayTech).toBe(0);
-  });
-
-  test('ignores a second choice and a next without a choice', () => {
-    const quiz = new Quiz(sf6, 'intro', 1);
-    quiz.next();
-    expect(quiz.turn).toBeNull();
-    expect(quiz.cause).toBeNull();
-    const turn = quiz.choose('throw');
-    expect(quiz.choose('meaty')).toBe(turn);
-  });
-
-  test('only draws habits the opponent may actually have', () => {
+  test('makes an option worth less the longer it is kept up', () => {
     for (const l of sf6.levels) {
-      for (const seed of seeds.slice(0, 20)) {
-        const quiz = new Quiz(sf6, l.id, seed);
-        const rng = mulberry32(seed + 1000);
-        for (let step = 0; step < 100; step++) {
-          const turn = quiz.choose(l.optionIds[Math.floor(rng() * l.optionIds.length)]!);
-          expect(live(turn.before)).toContain(turn.habit);
-          expect(total(turn.after)).toBeCloseTo(1, 10);
-          quiz.next();
-        }
+      for (const option of l.optionIds) {
+        const before = expectedValues(sf6, l, initialMix(l))[option]!;
+        const after = expectedValues(sf6, l, forecast(sf6, l, initialMix(l), option))[option]!;
+        expect(after, `${l.id} ${option}`).toBeLessThan(before);
       }
     }
   });
 
-  test('never lets one option stay the single best', () => {
+  test('never leaves the recommended option the only best one for long', () => {
     for (const l of sf6.levels) {
-      // A level only ever reaches a handful of mixes, so each is weighed once.
-      const known = new Map<string, OptionId[]>();
-      const bestOf = (mix: Mix): OptionId[] => {
-        const key = Object.values(mix).join();
-        const best = known.get(key) ?? bestChoices(sf6, l, mix);
-        known.set(key, best);
-        return best;
-      };
-      for (const seed of seeds) {
-        const quiz = new Quiz(sf6, l.id, seed);
-        const seen = new Set<string>();
-        let previous: OptionId | null = null;
-        let run = 0;
-        let longest = 0;
-        // Always taking the recommended option is the strongest way to try to hold the opponent still.
-        for (let step = 0; step < 300; step++) {
-          const best = bestOf(quiz.mix);
-          const single = best.length === 1 ? best[0]! : null;
-          run = single && single === previous ? run + 1 : single ? 1 : 0;
-          longest = Math.max(longest, run);
-          previous = single;
-          seen.add(best.join());
-          quiz.choose(best[0]!);
-          quiz.next();
-        }
-        expect(seen.size, `${l.id} seed ${seed}`).toBeGreaterThan(1);
-        expect(longest, `${l.id} seed ${seed}`).toBeLessThan(30);
+      let mix = initialMix(l);
+      let run = 0;
+      for (let step = 0; step < 50; step++) {
+        const best = bestChoices(sf6, l, mix);
+        mix = forecast(sf6, l, mix, best[0]!);
+        run = bestChoices(sf6, l, mix).join() === best.join() ? run + 1 : 0;
+        expect(run, `${l.id} step ${step}`).toBeLessThan(3);
       }
     }
   });
-});
-
-test('a shimmy that punishes a parry is a ◎: the opponent drops the parry', () => {
-  const middle = level('middle');
-  const after = nextMix(sf6, middle, only(middle, 'parry'), 'parry', 'shimmy');
-  expect(after.parry).toBe(0);
-  expect(live(after).sort()).toEqual(['guard', 'mash']);
-  expect(expectedValues(sf6, middle, only(middle, 'parry')).shimmy).toBe(2);
 });
