@@ -419,6 +419,8 @@ roundStart
 - 結果画面の `シェア` は `x.com/intent/tweet` を新しいタブで開く。本文はレベル・読み率・読み率帯ごとの一言（`shareLines` から抽選）・URL・ハッシュタグ。
 - カスタム稽古にはボタンを出さない。
 - 差し合い不足の参考記録は公式記録と同じ本文にする。無効試合、中断が多くて参考記録になった試合、読み率なしではボタンを出さない。
+- ページタイトルと説明文は検索向けに `index.html` へ直接書き、OGP と構造化データ（`WebApplication`）も同じ文にする。ホーム画面のアイコン名は別指定の `COUNTER-CUE`（`apple-mobile-web-app-title` と manifest）のまま。
+- `#root` には、アプリが表示を差し替えるまでの紹介文を置く。
 - リンクカードは静的な OGP / Twitter Card。画像 `public/ogp.png`（1200×630）は `node scripts/make-ogp.mjs` で作り直す。事前キャッシュには含めない。
 - オフラインのときは「シェア」ボタンを出しません。
 
